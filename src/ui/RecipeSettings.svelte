@@ -141,15 +141,16 @@
 </section>
 
 <style>
-  /* floats above the panel, with a faint glow: it is what you are working on */
+  /* floats a gap above the panel, with a faint glow: it is what you are working on */
   section {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
-    margin: 12px 10px;
+    margin-bottom: 8px;
     padding: 14px;
     border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
-    border-radius: 10px;
+    border-top: none;
+    border-radius: 0 0 10px 10px;
     background: var(--raised);
     box-shadow:
       0 0 18px -4px color-mix(in srgb, var(--accent) 22%, transparent),

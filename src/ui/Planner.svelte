@@ -244,7 +244,7 @@
 {/snippet}
 
 <div class="planner" style:grid-template-columns={columns}>
-  <aside inert={panels.leftHidden}>
+  <aside class="left" inert={panels.leftHidden}>
     <section {@attach flash('progress')}>
       <h3>Progress</h3>
       <div class="row">
@@ -391,10 +391,7 @@
     min={220}
     max={560}
   />
-  <aside inert={panels.rightHidden}>
-    {#if focus}
-      <RecipeSettings run={focus} {input} {data} {actions} onclose={() => (inspected = null)} />
-    {/if}
+  <aside class="right" inert={panels.rightHidden}>
     {#if stale.changed.length || stale.gone.length}
       <section class="notice">
         <h3>Game data changed</h3>
@@ -511,13 +508,57 @@
       {/if}
     {/if}
   </aside>
+  <!-- above the right panel, a gap apart; with the panel hidden, over the canvas -->
+  {#if focus}
+    <div
+      class="settings"
+      class:float={panels.rightHidden}
+      style:width={panels.rightHidden ? `${panels.right}px` : undefined}
+    >
+      <RecipeSettings run={focus} {input} {data} {actions} onclose={() => (inspected = null)} />
+    </div>
+  {/if}
 </div>
 
 <style>
+  /* row 1 holds only the recipe settings, over the right panel; the rest spans both rows */
   .planner {
+    position: relative;
     display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
     height: 100%;
     min-height: 0;
+  }
+  .planner > :global(*) {
+    grid-row: 1 / -1;
+  }
+  .left {
+    grid-column: 1;
+  }
+  .planner > :global(.splitter.left) {
+    grid-column: 2;
+  }
+  .results {
+    grid-column: 3;
+  }
+  .planner > :global(.splitter.right) {
+    grid-column: 4;
+    grid-row: 2;
+  }
+  .right {
+    grid-column: 5;
+    grid-row: 2;
+  }
+  .settings {
+    grid-column: 5;
+    grid-row: 1;
+    position: relative;
+    z-index: 7;
+  }
+  .settings.float {
+    position: absolute;
+    top: 0;
+    right: 0;
   }
   aside {
     overflow-y: auto;
