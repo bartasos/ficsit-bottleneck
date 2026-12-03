@@ -82,11 +82,17 @@ documentation costs more than none.
 ## Layout
 
 ```
-docs/          one topic per file, indexed in the table above
+docs/              one topic per file, indexed in the table above
+local-data/        real game exports for manual checks (gitignored)
 src/
-  core/        framework-free TypeScript: schema, importers, solver
-  App.svelte   app shell
-  main.ts      entry point
+  core/            framework-free TypeScript: schema, importers, solver
+    pack.ts        internal schema (data pack) and its helpers
+    import/        one importer per export format
+  ui/              Svelte components
+  App.svelte       app shell
+  state.svelte.ts  app state (runes)
+  storage.ts       IndexedDB access
+  main.ts          entry point
 index.html
 vite.config.ts
 ```

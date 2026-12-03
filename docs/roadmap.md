@@ -30,7 +30,7 @@ Status: ✅ done, ▶ current.
 
 Docs and conventions, Svelte + Vite stack, first core function.
 
-### M1 — Game data in ▶
+### M1 — Game data in ✅
 
 The `.kdata` export ([game-data.md](game-data.md)) becomes a data pack.
 
@@ -44,7 +44,7 @@ The `.kdata` export ([game-data.md](game-data.md)) becomes a data pack.
 
 **Done when:** your SF+ export imports, and recipe numbers match the game.
 
-### M2 — Planner core
+### M2 — Planner core ▶
 
 The goal above, as a linear program solved by HiGHS in a Web Worker.
 

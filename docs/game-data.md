@@ -19,8 +19,8 @@ instead of guessing.
 
 ## `.kdata` structure
 
-Verified on an export with SF+, KLib, FicsitFarming and AB_FluidExtras:
-1,035 parts, 629 machines, 1,358 recipes, about 184 MB.
+Verified on an export with SF+, KLib, FicsitFarming, AB_FluidExtras and
+Refined Power: 1,035 parts, 629 machines, 1,358 recipes, about 184 MB.
 
 A zip archive, entries **stored without compression**:
 
@@ -49,13 +49,38 @@ Rules learned from the data:
 - **Icons:** an `icon` value such as
   `/KLib/Assets/Parts/Production/Crushed/UI/Icon_CrushedIron_256` is the
   file `assets/static/wiki/KLib/Assets/Parts/Production/Crushed/UI/Icon_CrushedIron_256.png`.
-- **Unlocked tier:** a recipe is available at tier _N_ when one of its
-  `progressionIds` points at a progression entry with `tier ≤ N`. Event
-  schematics (FICSMAS etc.) sit in the same list.
+- **Unlocks:** `progressionIds` mixes milestones, MAM research, alternate
+  schematics and events, and `tier` alone can't tell them apart (MAM
+  research is listed as tier 0). The kind is read from the id's path,
+  checked in this order:
+  - `/Events/` or `XMas` → event (FICSMAS)
+  - `/MAM/` or `/Research/` → research
+  - `/Alternative/` (SF+) or `/Alternate` (vanilla) → alternate
+  - anything else → milestone, at its `tier` (`Tutorial` and
+    `Schem_GameStart` are tier 0)
+
+  A recipe can have several unlocks (Gas Filter: MAM and milestone 8). 12
+  usable recipes have none (Air, Steam, seed extraction, …): available from
+  the start.
+
 - Ids are game asset paths, stable across re-exports.
 
-Read only the entries the planner needs (`kdata.json`, `catalog/*` except
-`i18n.json`, the icons); skip `wiki/`.
+## What the importer keeps
+
+Read only `kdata.json` and `catalog/*` except `i18n.json`, then the icons
+of what was kept; `wiki/` is never read. On the SF+ export above that
+takes under 0.1 s in Node and gives:
+
+- **Recipes:** not `excludedFromModeler` — 603. A recipe naming an unknown
+  item is dropped with a warning (none so far).
+- **Items:** parts with a known `form` that a kept recipe uses or makes — 362. Equipment, trophies and building descriptors drop out.
+- **Machines:** those kept recipes run on — 28.
+- **Icons:** 421 PNGs, 24 MB. An icon missing from the zip becomes `null`.
+- **Special:** recipes with an `assemblyId` (39) are flagged; they run on
+  SF+ special buildings (roadmap M6).
+
+The pack's id is the export's `dataVersion`, so importing the same export
+again replaces it.
 
 ## Known gaps
 
@@ -69,8 +94,10 @@ Read only the entries the planner needs (`kdata.json`, `catalog/*` except
 
 ## Test data
 
-- The real export stays outside the repo. Importer tests use small
-  hand-written fixtures in the `.kdata` shape.
+- The real export never enters git. Importer tests use small hand-written
+  fixtures in the `.kdata` shape.
+- For manual checks, copy an export into `local-data/` (gitignored). The
+  dev server serves it at `/local-data/ProductionModeler.kdata`.
 - The old KMods wiki dumps from the original brief
   (`Satisfactory-KMods/SatisfactoryPlusWiki`,
   `Satisfactory-KMods/contentlib_compare_tool`) have no license and are

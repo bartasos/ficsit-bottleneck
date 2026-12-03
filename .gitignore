@@ -25,3 +25,6 @@ dist-ssr
 
 # Personal Claude Code overrides
 .claude/settings.local.json
+
+# Real game exports for local testing (no license, never committed)
+local-data/

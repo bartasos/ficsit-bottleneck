@@ -1,0 +1,241 @@
+import { strToU8, zipSync } from 'fflate'
+import { describe, expect, it } from 'vitest'
+import { availableAtTier, indexPack } from '../pack'
+import { importKdata, parseNumber } from './kdata'
+
+const ORE = '/Game/Parts/Desc_OreIron'
+const INGOT = '/Game/Parts/Desc_IronIngot'
+const WATER = '/Game/Parts/Desc_Water'
+const SMELTER = '/Game/Buildable/Build_Smelter'
+const T0 = '/Game/Schematics/Milestones/Schem_Tier0'
+const T2 = '/Game/Schematics/Milestones/T2/Schem_Tier2'
+const MAM = '/Game/Schematics/MAM/Research_Water'
+const ALT = '/Game/Schematics/Alternate/Schem_AltIngot'
+
+const part = (id: string, form: string, icon: string | null = `/icons${id}`) => ({
+  id,
+  name: id.split('_')[1],
+  form,
+  icon,
+  stackSize: 100,
+  sinkPoints: 2,
+  sourceMod: 'FactoryGame',
+})
+
+const recipe = (id: string, ports: object[], extra: object = {}) => ({
+  id,
+  name: id,
+  icon: null,
+  alternate: false,
+  duration: '6',
+  ports,
+  producerIds: [SMELTER],
+  progressionIds: [T0],
+  excludedFromModeler: false,
+  assemblyId: null,
+  sourceMod: 'FactoryGame',
+  ...extra,
+})
+
+const port = (partId: string, direction: string, perMinute: string) => ({
+  partId,
+  direction,
+  perMinute,
+  amount: '1',
+})
+
+const PNG = new Uint8Array([137, 80, 78, 71])
+
+function kdata(overrides: Record<string, unknown> = {}) {
+  const files: Record<string, unknown> = {
+    'kdata.json': { kind: 'production-modeler-game-data', schemaVersion: 2 },
+    'catalog/parts.json': {
+      dataVersion: 'test-1',
+      parts: [
+        part(ORE, 'solid'),
+        part(INGOT, 'solid', '/icons/missing'),
+        part(WATER, 'liquid'),
+        part('/Game/Buildable/Desc_Smelter', 'unknown'),
+        part('/Game/Equipment/Desc_Jetpack', 'solid'),
+      ],
+    },
+    'catalog/recipes.json': {
+      recipes: [
+        recipe('Recipe_IronIngot', [port(ORE, 'input', '30'), port(INGOT, 'output', '30')]),
+        recipe('Recipe_Wet', [port(WATER, 'input', '80000'), port(INGOT, 'output', '5/2')], {
+          progressionIds: [T2, MAM],
+          duration: '193/146',
+        }),
+        recipe('Recipe_Alt', [port(INGOT, 'output', '1')], {
+          progressionIds: [ALT],
+          alternate: true,
+        }),
+        recipe('Recipe_Crop', [port(ORE, 'output', '1')], {
+          progressionIds: [],
+          assemblyId: 'Farm',
+        }),
+        recipe('Recipe_Building', [port(INGOT, 'input', '1')], { excludedFromModeler: true }),
+        recipe('Recipe_Ghost', [port('/Game/Parts/Desc_Nope', 'input', '1')]),
+      ],
+    },
+    'catalog/machines.json': {
+      machines: [
+        {
+          id: SMELTER,
+          name: 'Smelter',
+          icon: '/icons/smelter',
+          clock: { canChange: true, min: '1/100', max: '5/2' },
+          power: { consumption: { average: '4' }, exponent: '193/146' },
+          productionBoost: { slots: 1 },
+          sourceMod: 'FactoryGame',
+        },
+        {
+          id: '/Game/Buildable/Build_Unused',
+          name: 'Unused',
+          icon: null,
+          clock: { min: '1', max: '1' },
+          power: { consumption: { average: '0' }, exponent: '1' },
+          productionBoost: { slots: 0 },
+          sourceMod: 'FactoryGame',
+        },
+      ],
+    },
+    'catalog/progression.json': {
+      progression: [
+        { id: T0, name: 'Onboarding', tier: 0 },
+        { id: T2, name: 'Part Assembly', tier: 2 },
+        { id: MAM, name: 'Water Research', tier: 0 },
+        { id: ALT, name: 'Alternate: Ingot', tier: 0 },
+      ],
+    },
+    ...overrides,
+  }
+  const entries: Record<string, Uint8Array> = {
+    [`assets/static/wiki/icons${ORE}.png`]: PNG,
+    [`assets/static/wiki/icons${WATER}.png`]: PNG,
+    'assets/static/wiki/icons/smelter.png': PNG,
+  }
+  for (const [name, value] of Object.entries(files)) {
+    if (value !== undefined) entries[name] = strToU8(JSON.stringify(value))
+  }
+  return zipSync(entries)
+}
+
+describe('parseNumber', () => {
+  it('reads integers, decimals and fractions', () => {
+    expect(parseNumber('6')).toBe(6)
+    expect(parseNumber('0.5')).toBe(0.5)
+    expect(parseNumber('5/2')).toBe(2.5)
+    expect(parseNumber(3)).toBe(3)
+  })
+})
+
+describe('importKdata', () => {
+  const { pack, icons, warnings } = importKdata(kdata())
+  const byId = new Map(pack.recipes.map((r) => [r.id, r]))
+
+  it('keeps items that recipes use or make', () => {
+    expect(pack.items.map((i) => i.id)).toEqual([ORE, INGOT, WATER])
+  })
+
+  it('converts rates, fractions and fluids', () => {
+    const ingot = byId.get('Recipe_IronIngot')
+    expect(ingot?.inputs).toEqual([{ itemId: ORE, ratePerMin: 30 }])
+    expect(ingot?.outputs).toEqual([{ itemId: INGOT, ratePerMin: 30 }])
+    expect(ingot?.durationSec).toBe(6)
+    const wet = byId.get('Recipe_Wet')
+    expect(wet?.inputs).toEqual([{ itemId: WATER, ratePerMin: 80 }])
+    expect(wet?.outputs[0]?.ratePerMin).toBe(2.5)
+    expect(wet?.durationSec).toBeCloseTo(193 / 146)
+  })
+
+  it('drops excluded recipes and warns about unknown items', () => {
+    expect(byId.has('Recipe_Building')).toBe(false)
+    expect(byId.has('Recipe_Ghost')).toBe(false)
+    expect(warnings).toEqual([expect.stringContaining('Desc_Nope')])
+  })
+
+  it('classifies unlocks and flags special recipes', () => {
+    expect(byId.get('Recipe_Wet')?.unlocks.map((u) => [u.kind, u.tier])).toEqual([
+      ['milestone', 2],
+      ['research', 0],
+    ])
+    expect(byId.get('Recipe_Alt')?.unlocks[0]?.kind).toBe('alternate')
+    expect(byId.get('Recipe_Crop')?.special).toBe(true)
+    expect(byId.get('Recipe_IronIngot')?.special).toBe(false)
+  })
+
+  it('keeps only machines that recipes use', () => {
+    expect(pack.machines).toEqual([
+      {
+        id: SMELTER,
+        name: 'Smelter',
+        icon: '/icons/smelter',
+        clockMin: 0.01,
+        clockMax: 2.5,
+        powerMW: 4,
+        powerExponent: 193 / 146,
+        somersloopSlots: 1,
+        mod: 'FactoryGame',
+      },
+    ])
+  })
+
+  it('extracts icons and clears missing ones', () => {
+    expect(icons.get(`/icons${ORE}`)).toEqual(PNG)
+    expect(pack.items.find((i) => i.id === INGOT)?.icon).toBeNull()
+    expect(icons.size).toBe(3)
+  })
+
+  it('stamps the source', () => {
+    expect(pack.source).toEqual({ format: 'kdata', formatVersion: 2, dataVersion: 'test-1' })
+    expect(pack.mods).toEqual(['FactoryGame'])
+  })
+
+  it('rejects unsupported schema versions', () => {
+    const file = kdata({ 'kdata.json': { kind: 'production-modeler-game-data', schemaVersion: 3 } })
+    expect(() => importKdata(file)).toThrow('Unsupported .kdata schema version 3')
+  })
+
+  it('rejects files that are not zips or not exports', () => {
+    expect(() => importKdata(new Uint8Array([1, 2, 3]))).toThrow('not a zip')
+    expect(() => importKdata(kdata({ 'catalog/recipes.json': undefined }))).toThrow(
+      'catalog/recipes.json is missing',
+    )
+  })
+
+  it('names the file and path of invalid data', () => {
+    const file = kdata({
+      'catalog/progression.json': { progression: [{ id: T0, name: 'x', tier: 'one' }] },
+    })
+    expect(() => importKdata(file)).toThrow(/catalog\/progression\.json[\s\S]*progression\.0\.tier/)
+  })
+})
+
+describe('pack helpers', () => {
+  const { pack } = importKdata(kdata())
+  const byId = new Map(pack.recipes.map((r) => [r.id, r]))
+
+  it('indexes made by and used in', () => {
+    const index = indexPack(pack)
+    expect(index.madeBy.get(INGOT)?.map((r) => r.id)).toEqual([
+      'Recipe_IronIngot',
+      'Recipe_Wet',
+      'Recipe_Alt',
+    ])
+    expect(index.usedIn.get(WATER)?.map((r) => r.id)).toEqual(['Recipe_Wet'])
+  })
+
+  it('filters by tier and research', () => {
+    const wet = byId.get('Recipe_Wet')
+    const alt = byId.get('Recipe_Alt')
+    const crop = byId.get('Recipe_Crop')
+    if (!wet || !alt || !crop) throw new Error('fixture recipes missing')
+    expect(availableAtTier(wet, 1)).toBe(false)
+    expect(availableAtTier(wet, 2)).toBe(true)
+    expect(availableAtTier(wet, 1, true)).toBe(true)
+    expect(availableAtTier(alt, 9)).toBe(false)
+    expect(availableAtTier(alt, 0, true)).toBe(true)
+    expect(availableAtTier(crop, 0)).toBe(true)
+  })
+})

@@ -1,6 +1,20 @@
 :root {
   color-scheme: dark;
+  --bg: light-dark(#f4f4f5, #141518);
+  --panel: light-dark(#ffffff, #1b1d21);
+  --raised: light-dark(#ececee, #24272c);
+  --border: light-dark(#d9d9de, #30333a);
+  --text: light-dark(#18181b, #e6e6e9);
+  --muted: light-dark(#6b6b74, #8d9099);
+  --accent: #f5a623;
+  --accent-text: #1a1206;
+  --danger: light-dark(#c62828, #ff6b6b);
+  --radius: 6px;
+
   font-family: system-ui, sans-serif;
+  font-size: 14px;
+  background: var(--bg);
+  color: var(--text);
 }
 
 html,
@@ -8,4 +22,39 @@ body,
 #app {
   height: 100%;
   margin: 0;
+}
+
+button,
+select,
+input,
+.button {
+  font: inherit;
+  color: inherit;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px 10px;
+}
+
+button,
+.button {
+  cursor: pointer;
+}
+
+button:hover,
+.button:hover {
+  border-color: var(--muted);
+}
+
+.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+code {
+  background: var(--raised);
+  border-radius: 4px;
+  padding: 1px 5px;
 }

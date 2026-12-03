@@ -23,6 +23,10 @@ which the user is happy with — but **dark**.
 | Bottom left                   | Zoom controls, fit view, grid snap                                        |
 | Bottom right                  | Minimap                                                                   |
 
+Until the canvas lands (roadmap M3), the main area is the **data
+browser**: a list on the left (search, items / recipes, tier filter), the
+selected item's "made by" / "used in" or the selected recipe on the right.
+
 ## Node card
 
 - **Header:** icon, recipe name, building name, rate pill (machine count
@@ -35,6 +39,7 @@ which the user is happy with — but **dark**.
 
 ## Colours
 
-Defined once as custom properties in `src/app.css` when the first real UI
-lands (roadmap M1 data browser); components use the variables, never
-literal colours.
+Defined once as custom properties in `src/app.css`: `--bg`, `--panel`,
+`--raised`, `--border`, `--text`, `--muted`, `--accent` (with
+`--accent-text` on top of it), `--danger`, plus `--radius`. Components use
+the variables, never literal colours.

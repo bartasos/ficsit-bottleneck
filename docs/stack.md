@@ -15,6 +15,9 @@ data comes from files the user imports, plans are stored in the browser.
 | **svelte-check**                        | Type check        | Type-checks `.ts` and `.svelte` files together, plus Svelte's a11y warnings                                                             |
 | **Prettier** + `prettier-plugin-svelte` | Formatting        | One formatter for TS, Svelte, Markdown, JSON                                                                                            |
 | **pnpm**                                | Package manager   | Fast, strict `node_modules` (no undeclared dependencies)                                                                                |
+| **fflate**                              | Zip reading       | Small; reads only the needed entries of the 184 MB `.kdata`                                                                             |
+| **Valibot**                             | Import validation | Small, tree-shakeable schemas that check imported files at the trust boundary and name the failing path                                 |
+| **IndexedDB** (native, no wrapper)      | Persistence       | Holds data packs and icons, too big for `localStorage`; a few lines of promise wrapping in `src/storage.ts` cover it                    |
 
 Plain Vite + Svelte, **not SvelteKit**: one page, no routing, no server
 rendering. Styling is **plain CSS** — Svelte's component-scoped `<style>` plus
@@ -37,12 +40,6 @@ TypeScript 7 native compiler yet. Revisit when it does.
 
 Added when the feature that needs them is built, not before:
 
-- **Zip reading:** fflate (small, streaming) to read only the needed
-  entries of the 184 MB `.kdata` — roadmap M1.
-- **Import validation:** Valibot (small, tree-shakeable) to check imported
-  files at the trust boundary — roadmap M1.
-- **Persistence:** IndexedDB for data packs, icons and plans (exports are
-  too big for `localStorage`) — roadmap M1.
 - **LP solver:** HiGHS compiled to WebAssembly (`highs` on npm), run in a
   Web Worker — roadmap M2. Both the automatic planner and balancing a
   hand-edited graph are linear programs. GLPK (`glpk.js`) is the fallback.

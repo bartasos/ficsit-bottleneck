@@ -5,8 +5,9 @@
 - **`src/core/`** — the planner itself, plain TypeScript: internal schema,
   importers, rate calculation, solver. No Svelte imports, no DOM, no
   `window`. Every function is testable with Vitest in Node.
-- **UI** (`src/*.svelte`, later `src/ui/`) — Svelte components that render
-  core data and turn user actions into core calls. No game logic lives here:
+- **UI** — `src/App.svelte` and components in `src/ui/` render core data
+  and turn user actions into core calls; `src/state.svelte.ts` holds app
+  state, `src/storage.ts` the IndexedDB access. No game logic lives here:
   if a component computes a rate, that computation belongs in core.
 
 The split keeps the expensive-to-get-right logic independent of the canvas
@@ -16,8 +17,8 @@ library, and lets the solver run in a Web Worker without touching the UI.
 
 ```
 game export file ──► importer ──► data pack ──► plan ──► solver ──► UI
-  (game_data.json,    (core/import/)  (internal     (nodes,    (rates, machines,
-   .kdata, …)                          schema)       links)     clock, power)
+  (.kdata)            (core/import/)  (internal     (nodes,    (rates, machines,
+                                       schema)       links)     clock, power)
 ```
 
 1. The user exports data from their running game (see
@@ -34,8 +35,18 @@ game export file ──► importer ──► data pack ──► plan ──►
 
 ## Internal schema
 
-Not defined yet — it is designed against a real `game_data.json` export, see
-[roadmap.md](roadmap.md). Fixed so far:
+`src/core/pack.ts` defines the **data pack**: items, recipes and machines,
+plus the mod list and a source stamp.
+
+- **Item:** solid, liquid or gas; icon, stack size, sink points.
+- **Recipe:** inputs and outputs as rates at 100 % clock, the machines that
+  run it, its unlocks (kind and tier; none = available from the start),
+  and a `special` flag for recipes on SF+ special buildings.
+- **Machine:** clock range, average power at 100 %, power exponent,
+  somersloop slots.
+
+`indexPack` builds the lookups (made by, used in); `availableAtTier` says
+whether a recipe is unlocked at a tier.
 
 - The schema is ours. Exporter formats change with mods and game versions;
   only the importers absorb that.
@@ -58,6 +69,8 @@ A name carries its unit where it is not obvious: `durationSec`,
 
 ## Versioning
 
-Every data pack and every saved plan carries a version stamp (game version,
-mod list with versions, import time, schema version). On re-import, plans
-whose recipes changed or disappeared are flagged, not silently recomputed.
+A data pack carries `schemaVersion` (our schema), its source (format,
+format version and the export's `dataVersion`) and its mod list; storage
+adds the import time. Saved plans (roadmap M5) will carry the pack's stamp,
+so after a re-import plans whose recipes changed or disappeared are
+flagged, not silently recomputed.
