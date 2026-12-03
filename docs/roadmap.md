@@ -71,6 +71,9 @@ balanced chain whose numbers check out in game.
 - Node cards: recipe, building, machine count, clock, per-port rates.
 - Edges with rates; belts / pipes needed per connection.
 - Side panel: inputs, outputs, materials to supply.
+- Modules: lines of the chain grouped into one card each, opened and
+  closed at will, regrouped by hand; click a node to trace it
+  ([ui.md](ui.md#modules)).
 
 **Done when:** the M2 result is readable at a glance.
 
@@ -121,7 +124,7 @@ data_ below.
 
 ### M8 — Big factories
 
-- Factory containers: a group of nodes shown as one node; enter / leave.
+- A group of nodes shown as one node came early, as M3's modules.
 - A saved plan used as a node in another plan.
 
 **Done when:** a multi-floor factory stays readable.

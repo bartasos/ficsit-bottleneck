@@ -1,11 +1,13 @@
 <script lang="ts">
   import type { Highs } from 'highs'
-  import { chainGraph } from '../core/graph'
+  import { chainGraph, moduleGraph } from '../core/graph'
   import { planMachines } from '../core/machines'
+  import { assign, autoModules, inGraph, type Module } from '../core/modules'
   import type { Flow } from '../core/pack'
   import { planChain, type PlanInput, type RecipeRun, type Target } from '../core/planner'
   import { loadSolver } from '../solver'
   import type { LoadedPack } from '../state.svelte'
+  import type { ChainActions, Win } from './chain-context'
   import ChainCanvas from './ChainCanvas.svelte'
   import { percent, rate } from './format'
   import Icon from './Icon.svelte'
@@ -59,9 +61,74 @@
     }
   })
 
-  const graph = $derived(result?.plan ? chainGraph(result.plan, data.pack, input.tier) : null)
-  // a new set of nodes gets a fresh canvas, fitted to view; new rates keep the viewport
-  const structure = $derived(graph?.nodes.map((n) => n.id).join('|'))
+  // ponytail: one grouping kept beside the one plan, until plans persist properly (roadmap M5)
+  const saved = stored('bottleneck.modules', {
+    custom: null as Module[] | null,
+    windows: [] as Win[],
+  })
+  const grouping = $state({ custom: saved.custom, windows: saved.windows })
+  $effect(() => localStorage.setItem('bottleneck.modules', JSON.stringify(grouping)))
+
+  const full = $derived(result?.plan ? chainGraph(result.plan, data.pack, input.tier) : null)
+  const modules = $derived.by(() => {
+    if (!full) return []
+    if (grouping.custom) return inGraph(grouping.custom, full)
+    return autoModules(full, (id) => item(id)?.name ?? id)
+  })
+  const graph = $derived(
+    result?.plan ? chainGraph(result.plan, data.pack, input.tier, modules) : null,
+  )
+  const inner = (id: string) => {
+    const module = modules.find((m) => m.id === id)
+    return module && result?.plan ? moduleGraph(result.plan, data.pack, input.tier, module) : null
+  }
+  // a new set of recipes gets a fresh canvas, fitted to view; rates and grouping keep the viewport
+  const structure = $derived(full?.nodes.map((n) => n.id).join('|'))
+
+  // any change to the modules makes the grouping hand-made from then on
+  const edit = (change: (ms: Module[]) => Module[]) =>
+    (grouping.custom = change($state.snapshot(modules)))
+  const win = (id: string) => grouping.windows.find((w) => w.id === id)
+  const top = () => Math.max(0, ...grouping.windows.map((w) => w.z))
+  const close = (id: string) => (grouping.windows = grouping.windows.filter((w) => w.id !== id))
+  const actions: ChainActions = {
+    rate: (id, rate) => (input.rates = { ...input.rates, [id]: rate }),
+    toggle: (id) => {
+      if (win(id)) return close(id)
+      const n = grouping.windows.length % 8 // a new window cascades from the top left
+      grouping.windows.push({
+        id,
+        x: 24 + 28 * n,
+        y: 56 + 28 * n,
+        width: 760,
+        height: 480,
+        z: top() + 1,
+      })
+    },
+    rename: (id, name) => edit((ms) => ms.map((m) => (m.id === id ? { ...m, name } : m))),
+    dissolve: (id) => {
+      close(id)
+      edit((ms) => ms.filter((m) => m.id !== id))
+    },
+    assign: (nodeIds, target) =>
+      edit((ms) => {
+        const into =
+          target === 'new'
+            ? { id: `group:${Date.now()}`, name: `Group ${ms.length + 1}`, nodeIds: [] }
+            : (ms.find((m) => m.id === target) ?? null)
+        return assign(ms, nodeIds, into)
+      }),
+    place: (id, box) => {
+      const w = win(id)
+      if (w) Object.assign(w, box)
+    },
+    raise: (id) => {
+      const w = win(id)
+      if (w && w.z < top()) w.z = top() + 1
+    },
+    closeAll: () => (grouping.windows = []),
+    reset: () => (grouping.custom = null),
+  }
   let view = $state<'graph' | 'table'>('graph')
 
   const building = (run: RecipeRun) =>
@@ -228,7 +295,11 @@
           <ChainCanvas
             {graph}
             index={data.index}
-            onrate={(id, rate) => (input.rates = { ...input.rates, [id]: rate })}
+            {modules}
+            windows={grouping.windows}
+            {inner}
+            custom={!!grouping.custom}
+            {actions}
           />
         {/key}
       {:else}

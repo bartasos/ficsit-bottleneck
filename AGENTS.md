@@ -91,6 +91,7 @@ src/
     import/        one importer per export format
     planner.ts     builds a production chain (linear programs)
     graph.ts       the chain as nodes and connections, and its layout
+    modules.ts     groups of recipes shown as one node
   ui/              Svelte components
     nodes/         node cards for the canvas
   App.svelte       app shell

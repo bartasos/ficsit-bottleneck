@@ -1,13 +1,25 @@
 import { Graph, layout } from '@dagrejs/dagre'
-import { availableAtTier, type DataPack, type Flow, type Recipe } from './pack'
+import { groupPowerMW, planMachines } from './machines'
+import type { Module } from './modules'
+import { availableAtTier, POWER, type DataPack, type Flow, type Recipe } from './pack'
 import type { Plan } from './planner'
 
 type Ports = { id: string; inputs: Flow[]; outputs: Flow[] }
+/** What its buildings draw minus what they generate, MW: below zero, a surplus. */
+type Power = { powerMW: number }
+type RecipeNode = Ports & Power & { kind: 'recipe'; recipe: Recipe; machines: number }
+/** `in` and `out` are what crosses a module's edge, in the module's own graph. */
+type IoKind = 'resource' | 'supply' | 'product' | 'byproduct' | 'in' | 'out'
 
-/** One box on the canvas; flows are its actual rates. */
+/**
+ * One box on the canvas; flows are its actual rates. A collapsed module shows its
+ * net flows. Power is no flow here: it needs no belt or pipe, so it shows only as
+ * the net `powerMW` of recipes and modules.
+ */
 export type ChainNode =
-  | (Ports & { kind: 'recipe'; recipe: Recipe; machines: number })
-  | (Ports & { kind: 'resource' | 'supply' | 'product' | 'byproduct' })
+  | RecipeNode
+  | (Ports & Power & { kind: 'module'; module: Module; members: RecipeNode[] })
+  | (Ports & { kind: IoKind })
 
 /** Lines of one belt or pipe tier that carry a connection. */
 export type Lines = { kind: 'belt' | 'pipe'; mk: number; count: number }
@@ -18,7 +30,7 @@ export type ChainEdge = {
   target: string
   itemId: string
   ratePerMin: number
-  /** Null for power, or when no belt or pipe is unlocked at the tier. */
+  /** Null when no belt or pipe is unlocked at the tier. */
   lines: Lines | null
 }
 
@@ -27,35 +39,56 @@ export type ChainGraph = { nodes: ChainNode[]; edges: ChainEdge[] }
 /** Below this a leftover is rounding, not a connection (the planner drops flows under 1e-3). */
 const EPS = 1e-3
 
-/**
- * The plan as nodes and connections: resources and materials to supply feed the
- * recipes, which feed products and byproducts. Where several nodes make and use one
- * item, each maker fills users in turn, so an item gets at most makers + users - 1
- * connections. Each connection gets the slowest belt or pipe unlocked at `tier`
- * that carries it, or several of the fastest.
- */
-export function chainGraph(plan: Plan, pack: DataPack, tier: number): ChainGraph {
-  const io = (kind: 'resource' | 'supply' | 'product' | 'byproduct', f: Flow): ChainNode => {
-    const out = kind === 'resource' || kind === 'supply'
-    return { id: `${kind}:${f.itemId}`, kind, inputs: out ? [] : [f], outputs: out ? [f] : [] }
-  }
+const goods = (f: Flow) => f.itemId !== POWER
+
+const io = (kind: IoKind, f: Flow): ChainNode => {
+  const source = kind === 'resource' || kind === 'supply' || kind === 'in'
+  return { id: `${kind}:${f.itemId}`, kind, inputs: source ? [] : [f], outputs: source ? [f] : [] }
+}
+
+/** The plan's recipe runs as nodes with actual rates and net power. */
+function recipeNodes(plan: Plan, pack: DataPack): RecipeNode[] {
   const scale = (flows: Flow[], machines: number) =>
-    flows.map((f) => ({ itemId: f.itemId, ratePerMin: f.ratePerMin * machines }))
-  const nodes: ChainNode[] = [
-    ...plan.used.map((f) => io('resource', f)),
-    ...plan.supply.map((f) => io('supply', f)),
-    ...plan.runs.map((r): ChainNode => ({
+    flows.filter(goods).map((f) => ({ itemId: f.itemId, ratePerMin: f.ratePerMin * machines }))
+  const machines = new Map(pack.machines.map((m) => [m.id, m]))
+  return plan.runs.map((r) => {
+    const machine = machines.get(r.recipe.machineIds[0] ?? '')
+    const group = planMachines(r.machines, 1)[0]
+    const draw = machine && group && machine.powerMW > 0 ? groupPowerMW(group, machine) : 0
+    const made = r.recipe.outputs.filter((f) => !goods(f))
+    return {
       id: `recipe:${r.recipe.id}`,
       kind: 'recipe',
       recipe: r.recipe,
       machines: r.machines,
       inputs: scale(r.recipe.inputs, r.machines),
       outputs: scale(r.recipe.outputs, r.machines),
-    })),
-    ...plan.products.map((f) => io('product', f)),
-    ...plan.byproducts.map((f) => io('byproduct', f)),
-  ]
+      powerMW: draw - made.reduce((sum, f) => sum + f.ratePerMin * r.machines, 0),
+    }
+  })
+}
 
+/** What recipes take in and put out together, net, and their net power. */
+function net(members: RecipeNode[]): Pick<Ports, 'inputs' | 'outputs'> & Power {
+  const rates = new Map<string, number>()
+  for (const n of members) {
+    for (const f of n.outputs) rates.set(f.itemId, (rates.get(f.itemId) ?? 0) + f.ratePerMin)
+    for (const f of n.inputs) rates.set(f.itemId, (rates.get(f.itemId) ?? 0) - f.ratePerMin)
+  }
+  const side = (sign: number) =>
+    [...rates]
+      .filter(([, rate]) => sign * rate > EPS)
+      .map(([itemId, rate]) => ({ itemId, ratePerMin: Math.abs(rate) }))
+  const powerMW = members.reduce((sum, n) => sum + n.powerMW, 0)
+  return { inputs: side(-1), outputs: side(1), powerMW }
+}
+
+/**
+ * Where several nodes make and use one item, each maker fills users in turn, so
+ * an item gets at most makers + users - 1 connections. Each connection gets the
+ * slowest belt or pipe unlocked at `tier` that carries it, or several of the fastest.
+ */
+function connect(nodes: ChainNode[], pack: DataPack, tier: number): ChainEdge[] {
   const ends = (side: 'inputs' | 'outputs') => {
     const byItem = new Map<string, { node: string; left: number }[]>()
     for (const n of nodes) {
@@ -71,9 +104,7 @@ export function chainGraph(plan: Plan, pack: DataPack, tier: number): ChainGraph
     .filter((t) => availableAtTier(t, tier))
     .sort((a, b) => a.ratePerMin - b.ratePerMin)
   const lines = (itemId: string, rate: number): Lines | null => {
-    const form = forms.get(itemId)
-    if (form === 'power') return null // a power line, not a belt or pipe
-    const kind = form === 'solid' ? 'belt' : 'pipe'
+    const kind = forms.get(itemId) === 'solid' ? 'belt' : 'pipe'
     const tiers = usable.filter((t) => t.kind === kind)
     const fit = tiers.find((t) => rate <= t.ratePerMin * (1 + 1e-9)) ?? tiers.at(-1)
     return fit ? { kind, mk: fit.mk, count: Math.ceil(rate / fit.ratePerMin - 1e-9) } : null
@@ -102,12 +133,52 @@ export function chainGraph(plan: Plan, pack: DataPack, tier: number): ChainGraph
       }
     }
   }
-  return { nodes, edges }
+  return edges
+}
+
+/**
+ * The plan as nodes and connections: resources and materials to supply feed the
+ * recipes, which feed products and byproducts. Each of the `collapsed` modules is
+ * one node with what its recipes take in and put out, net.
+ */
+export function chainGraph(
+  plan: Plan,
+  pack: DataPack,
+  tier: number,
+  collapsed: Module[] = [],
+): ChainGraph {
+  const recipes = recipeNodes(plan, pack)
+  const hidden = new Set(collapsed.flatMap((m) => m.nodeIds))
+  const boxes = collapsed.flatMap((module): ChainNode[] => {
+    const members = recipes.filter((n) => module.nodeIds.includes(n.id))
+    const id = `module:${module.id}`
+    return members.length ? [{ id, kind: 'module', module, members, ...net(members) }] : []
+  })
+  const nodes: ChainNode[] = [
+    ...plan.used.filter(goods).map((f) => io('resource', f)),
+    ...plan.supply.filter(goods).map((f) => io('supply', f)),
+    ...recipes.filter((n) => !hidden.has(n.id)),
+    ...boxes,
+    ...plan.products.filter(goods).map((f) => io('product', f)),
+    ...plan.byproducts.filter(goods).map((f) => io('byproduct', f)),
+  ]
+  return { nodes, edges: connect(nodes, pack, tier) }
+}
+
+/**
+ * One module on its own: its recipes, with what enters the module as `in` nodes
+ * and what leaves it as `out` nodes.
+ */
+export function moduleGraph(plan: Plan, pack: DataPack, tier: number, module: Module): ChainGraph {
+  const members = recipeNodes(plan, pack).filter((n) => module.nodeIds.includes(n.id))
+  const { inputs, outputs } = net(members)
+  const nodes = [...inputs.map((f) => io('in', f)), ...members, ...outputs.map((f) => io('out', f))]
+  return { nodes, edges: connect(nodes, pack, tier) }
 }
 
 export type Size = { width: number; height: number }
 
-/** Top-left node positions, laid out in layers from left to right (dagre). */
+/** Lays the chain out in layers from left to right (dagre); returns top-left positions. */
 export function layoutGraph(
   graph: ChainGraph,
   size: (node: ChainNode) => Size,

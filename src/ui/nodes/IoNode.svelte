@@ -2,26 +2,34 @@
   import { Handle, Position } from '@xyflow/svelte'
   import type { ChainNode } from '../../core/graph'
   import { app } from '../../state.svelte'
+  import { getTrace } from '../chain-context'
   import { rate } from '../format'
   import Icon from '../Icon.svelte'
 
-  type Props = { data: { node: Exclude<ChainNode, { kind: 'recipe' }> } }
-  let { data }: Props = $props()
+  type Props = {
+    id: string
+    data: { node: Exclude<ChainNode, { kind: 'recipe' | 'module' }> }
+  }
+  let { id, data }: Props = $props()
+
+  const trace = getTrace()
 
   const LABELS = {
     resource: 'Resource',
     supply: 'To supply',
     product: 'Product',
     byproduct: 'Byproduct',
+    in: 'Comes in',
+    out: 'Goes out',
   } as const
 
   const node = $derived(data.node)
-  const out = $derived(node.kind === 'resource' || node.kind === 'supply')
+  const out = $derived(node.kind === 'resource' || node.kind === 'supply' || node.kind === 'in')
   const flow = $derived(node.outputs[0] ?? node.inputs[0])
   const item = $derived(app.current?.index.items.get(flow?.itemId ?? ''))
 </script>
 
-<div class="card {node.kind}">
+<div class="card {node.kind}" class:dim={!!trace.related && !trace.related.has(id)}>
   <Handle
     type={out ? 'source' : 'target'}
     position={out ? Position.Right : Position.Left}
@@ -90,5 +98,8 @@
   }
   .byproduct {
     opacity: 0.8;
+  }
+  .card.dim {
+    opacity: 0.25;
   }
 </style>

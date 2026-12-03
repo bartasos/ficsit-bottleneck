@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chainGraph, layoutGraph } from './graph'
+import { chainGraph, layoutGraph, moduleGraph } from './graph'
 import type { DataPack, Recipe, Transport } from './pack'
 import type { Plan } from './planner'
 
@@ -93,31 +93,102 @@ describe('chainGraph', () => {
     expect(chainGraph(plan, { ...pack, transports: [] }, 0).edges[0]?.lines).toBeNull()
   })
 
-  it('carries power without belts or pipes', () => {
-    const turbine = recipe('Turbine', 'Ore', 'power', 200)
-    const power = {
-      id: 'power',
-      name: 'Power',
-      form: 'power' as const,
+  it('leaves power out of nodes and connections, as net power per recipe', () => {
+    const turbine = { ...recipe('Turbine', 'Ore', 'power', 200), machineIds: ['Turbine'] }
+    const machine = (id: string, powerMW: number) => ({
+      id,
+      name: id,
       icon: null,
-      stackSize: 0,
-      sinkPoints: 0,
+      clockMin: 0.01,
+      clockMax: 2.5,
+      powerMW,
+      powerExponent: 1,
+      somersloopSlots: 0,
       mod: 'Test',
-    }
+    })
     const graph = chainGraph(
       {
-        runs: [{ recipe: turbine, machines: 2 }],
-        products: [flow('power', 400)],
+        runs: [
+          { recipe: turbine, machines: 2 },
+          { recipe: smelt, machines: 1.5 },
+        ],
+        products: [flow('power', 400), flow('Ingot', 45)],
         supply: [],
-        used: [flow('Ore', 60)],
+        used: [flow('Ore', 105)],
         byproducts: [],
       },
-      { ...pack, items: [...pack.items, power] },
+      { ...pack, machines: [machine('Machine', 4), machine('Turbine', 0)] },
       0,
     )
-    expect(graph.edges.map((e) => [e.itemId, e.lines])).toEqual([
-      ['Ore', { kind: 'belt', mk: 1, count: 1 }],
-      ['power', null],
+    expect(graph.nodes.map((n) => n.id)).not.toContain('product:power')
+    expect(graph.edges.map((e) => e.itemId)).not.toContain('power')
+    const power = (id: string) => {
+      const n = graph.nodes.find((x) => x.id === id)
+      return n && 'powerMW' in n ? n.powerMW : NaN
+    }
+    expect(power('recipe:Turbine')).toBe(-400) // a surplus
+    expect(power('recipe:Smelt')).toBe(6) // 2 machines at 75 %
+    const both = chainGraph(
+      {
+        runs: [
+          { recipe: turbine, machines: 2 },
+          { recipe: smelt, machines: 1.5 },
+        ],
+        products: [],
+        supply: [],
+        used: [],
+        byproducts: [],
+      },
+      { ...pack, machines: [machine('Machine', 4), machine('Turbine', 0)] },
+      0,
+      [{ id: 'm', name: 'Both', nodeIds: ['recipe:Turbine', 'recipe:Smelt'] }],
+    )
+    const box = both.nodes.find((n) => n.id === 'module:m')
+    expect(box && 'powerMW' in box ? box.powerMW : NaN).toBe(-394)
+  })
+})
+
+describe('collapsed modules', () => {
+  const both = { id: 'm', name: 'Plates', nodeIds: ['recipe:Smelt', 'recipe:Press'] }
+  const graph = chainGraph(plan, pack, 0, [both])
+
+  it('show as one node with their net flows', () => {
+    const box = graph.nodes.find((n) => n.id === 'module:m')
+    expect(box?.inputs).toEqual([flow('Ore', 120)])
+    expect(box?.outputs).toEqual([flow('Ingot', 15), flow('Plate', 70)])
+    expect(graph.nodes.some((n) => n.kind === 'recipe')).toBe(false)
+  })
+
+  it('connect like any node', () => {
+    expect(graph.edges.map((e) => [e.source, e.target, e.ratePerMin])).toEqual([
+      ['resource:Ore', 'module:m', 100],
+      ['supply:Ore', 'module:m', 20],
+      ['module:m', 'product:Ingot', 15],
+      ['module:m', 'product:Plate', 70],
+    ])
+  })
+})
+
+describe('moduleGraph', () => {
+  const graph = moduleGraph(plan, pack, 0, {
+    id: 'm',
+    name: 'Plates',
+    nodeIds: ['recipe:Smelt', 'recipe:Press'],
+  })
+
+  it('shows the recipes with what crosses the module edge', () => {
+    expect(graph.nodes.map((n) => n.id)).toEqual([
+      'in:Ore',
+      'recipe:Smelt',
+      'recipe:Press',
+      'out:Ingot',
+      'out:Plate',
+    ])
+    expect(graph.edges.map((e) => [e.source, e.target, e.ratePerMin])).toEqual([
+      ['in:Ore', 'recipe:Smelt', 120],
+      ['recipe:Smelt', 'recipe:Press', 105],
+      ['recipe:Smelt', 'out:Ingot', 15],
+      ['recipe:Press', 'out:Plate', 70],
     ])
   })
 })

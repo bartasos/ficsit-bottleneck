@@ -47,22 +47,57 @@ byproducts are small one-port cards; supply has an accent border.
   with name above rate, its icon next to the connector, the connector on
   the card edge. Long names end in an ellipsis, never overflow. (Planned: a
   port in deficit is highlighted.)
-- **Footer:** power drawn (buildings that draw any) and machine count ×
-  clock. An Air Collector adds its rate per building, an input bounded by
+- **Footer:** net power (drawn minus generated; a surplus shows as `+` in
+  green) and machine count × clock. An Air Collector adds its rate per building, an input bounded by
   the export's range; changing it re-solves. Ideal-rate recipes (plots,
   turbines) get an "Ideal rate" chip whose tooltip says why. (Planned:
   somersloops / shards, built and lock flags.)
 - Edges carry a rate label and the slowest unlocked belt or pipe that
   carries it (`2× Mk.3` when one line isn't enough).
-- Power flows (turbines to the Power product) read in MW and get no belt
-  or pipe.
-- The chain is laid out left to right with dagre; a new set of nodes is
-  fitted to the view, new rates keep it. Dragged nodes snap back when the
-  plan changes.
+- Power travels without infrastructure, so it gets no port, node or edge:
+  a generator shows what it makes in its pill and as a green surplus in its
+  footer; Power as a product stays in the side panel.
+- The chain is laid out left to right with dagre; a new set of recipes is
+  fitted to the view, new rates and regrouping keep it. Dragged nodes snap
+  back when the plan or its modules change.
+
+## Modules
+
+A long chain is a tangle, so its recipes are grouped into **modules**
+(`src/core/modules.ts`): one card that takes in X and puts out Y, opened
+when you want the detail.
+
+- **Automatic:** chains of 12 recipes or more. A recipe that feeds only one
+  line of the chain joins that line; lines of 3 or more recipes become a
+  module named after what they make, the small shared rest one "Base
+  materials" module. Recipes that make a product stay loose. On a
+  55-recipe Modular Engine chain this leaves 7 modules and 1 recipe.
+- **On the chain:** a card like a recipe card, drawn as a stack: name (click
+  to rename), recipe count, its net inputs and outputs, net power and
+  buildings, "Open" and "Ungroup". The chain always shows modules closed,
+  so it stays as calm as the overview.
+- **Open:** a floating window over the chain, so the detail never floods
+  it. The window has its own canvas and layout: the module's recipes, with
+  what comes in on the left and what goes out on the right. It moves by
+  its title bar, resizes from its corner, and comes to the front when
+  clicked; several can be open, and the module's card is outlined while
+  its window is.
+- **Trace:** clicking one node dims every node and edge of that canvas that
+  neither feeds it nor is fed by it.
+- **By hand:** Shift-drag or Ctrl-click to select; the toolbar (top right
+  of each canvas) groups the selection, moves it to a module or takes it
+  out of every module. Dropping a recipe card on a module card moves it
+  there. A window and the chain are separate canvases: a card does not
+  drag from one to the other. Once edited, the grouping is yours until
+  "Auto groups" brings the automatic one back.
+- The open windows (where they are, their size) and the hand-made grouping
+  are kept in `localStorage` beside the plan, until plans persist (roadmap
+  M5).
 
 ## Colours
 
 Defined once as custom properties in `src/app.css`: `--bg`, `--panel`,
 `--raised`, `--border`, `--text`, `--muted`, `--accent` (with
-`--accent-text` on top of it), `--danger`, plus `--radius`. Components use
+`--accent-text` on top of it), `--danger`, `--good` (power to spare), plus
+`--radius`. Components use
 the variables, never literal colours.

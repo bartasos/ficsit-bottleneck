@@ -9,6 +9,7 @@
   --accent: #f5a623;
   --accent-text: #1a1206;
   --danger: light-dark(#c62828, #ff6b6b);
+  --good: light-dark(#2e7d32, #5fd38d);
   --radius: 6px;
 
   font-family: system-ui, sans-serif;
