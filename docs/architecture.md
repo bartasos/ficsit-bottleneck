@@ -57,8 +57,8 @@ plus the mod list and a source stamp.
   `special` flag for recipes on SF+ special buildings, a `note` when the
   rates are an ideal case, and a `rateRange` when placement decides the
   rate (Air Collector).
-- **Machine:** clock range, average power at 100 %, power exponent,
-  somersloop slots.
+- **Machine:** clock range, average power at 100 %, power exponent, build
+  cost, somersloop amplifier (slots, output and power with all filled).
 - **Raw:** ids of the items extractors take from the map.
 - **Transport:** belt and pipe tiers: Mk., capacity, unlocks.
 

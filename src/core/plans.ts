@@ -22,7 +22,15 @@ export type Stamp = Record<string, { name: string; hash: string }>
 export const blankPlan = (id: string, name: string): PlanDoc => ({
   id,
   name,
-  input: { resources: [], targets: [], tier: 4, research: false, rates: {} },
+  input: {
+    resources: [],
+    targets: [],
+    tier: 4,
+    research: false,
+    rates: {},
+    clock: 1,
+    amplified: [],
+  },
   modules: null,
   stamp: {},
 })
@@ -81,6 +89,8 @@ const Input = v.object({
   tier: Num,
   research: v.boolean(),
   rates: v.optional(v.record(v.string(), Num), {}),
+  clock: v.optional(v.pipe(Num, v.minValue(1)), 1),
+  amplified: v.optional(v.array(v.string()), []),
 })
 const Modules = v.nullish(
   v.array(v.object({ id: v.string(), name: v.string(), nodeIds: v.array(v.string()) })),
@@ -141,6 +151,8 @@ export const sharedOf = ({ name, input, modules }: PlanDoc): Shared => ({
   name,
   ...input,
   rates: input.rates ?? {},
+  clock: input.clock ?? 1,
+  amplified: input.amplified ?? [],
   modules,
 })
 

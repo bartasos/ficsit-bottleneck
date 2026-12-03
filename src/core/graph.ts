@@ -1,5 +1,5 @@
 import { Graph, layout } from '@dagrejs/dagre'
-import { groupPowerMW, planMachines } from './machines'
+import type { Build } from './machines'
 import type { Module } from './modules'
 import { availableAtTier, POWER, type DataPack, type Flow, type Recipe } from './pack'
 import type { Plan } from './planner'
@@ -7,7 +7,7 @@ import type { Plan } from './planner'
 type Ports = { id: string; inputs: Flow[]; outputs: Flow[] }
 /** What its buildings draw minus what they generate, MW: below zero, a surplus. */
 type Power = { powerMW: number }
-type RecipeNode = Ports & Power & { kind: 'recipe'; recipe: Recipe; machines: number }
+type RecipeNode = Ports & Power & { kind: 'recipe'; recipe: Recipe; machines: number; build: Build }
 /** `in` and `out` are what crosses a module's edge, in the module's own graph. */
 type IoKind = 'resource' | 'supply' | 'product' | 'byproduct' | 'in' | 'out'
 
@@ -47,23 +47,20 @@ const io = (kind: IoKind, f: Flow): ChainNode => {
 }
 
 /** The plan's recipe runs as nodes with actual rates and net power. */
-function recipeNodes(plan: Plan, pack: DataPack): RecipeNode[] {
+function recipeNodes(plan: Plan): RecipeNode[] {
   const scale = (flows: Flow[], machines: number) =>
     flows.filter(goods).map((f) => ({ itemId: f.itemId, ratePerMin: f.ratePerMin * machines }))
-  const machines = new Map(pack.machines.map((m) => [m.id, m]))
   return plan.runs.map((r) => {
-    const machine = machines.get(r.recipe.machineIds[0] ?? '')
-    const group = planMachines(r.machines, 1)[0]
-    const draw = machine && group && machine.powerMW > 0 ? groupPowerMW(group, machine) : 0
     const made = r.recipe.outputs.filter((f) => !goods(f))
     return {
       id: `recipe:${r.recipe.id}`,
       kind: 'recipe',
       recipe: r.recipe,
       machines: r.machines,
+      build: r.build,
       inputs: scale(r.recipe.inputs, r.machines),
       outputs: scale(r.recipe.outputs, r.machines),
-      powerMW: draw - made.reduce((sum, f) => sum + f.ratePerMin * r.machines, 0),
+      powerMW: r.build.powerMW - made.reduce((sum, f) => sum + f.ratePerMin * r.machines, 0),
     }
   })
 }
@@ -147,7 +144,7 @@ export function chainGraph(
   tier: number,
   collapsed: Module[] = [],
 ): ChainGraph {
-  const recipes = recipeNodes(plan, pack)
+  const recipes = recipeNodes(plan)
   const hidden = new Set(collapsed.flatMap((m) => m.nodeIds))
   const boxes = collapsed.flatMap((module): ChainNode[] => {
     const members = recipes.filter((n) => module.nodeIds.includes(n.id))
@@ -170,7 +167,7 @@ export function chainGraph(
  * and what leaves it as `out` nodes.
  */
 export function moduleGraph(plan: Plan, pack: DataPack, tier: number, module: Module): ChainGraph {
-  const members = recipeNodes(plan, pack).filter((n) => module.nodeIds.includes(n.id))
+  const members = recipeNodes(plan).filter((n) => module.nodeIds.includes(n.id))
   const { inputs, outputs } = net(members)
   const nodes = [...inputs.map((f) => io('in', f)), ...members, ...outputs.map((f) => io('out', f))]
   return { nodes, edges: connect(nodes, pack, tier) }

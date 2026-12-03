@@ -26,9 +26,9 @@ accounts.
 Only the plan's inputs travel. Each browser solves the chain itself, with
 its own game data.
 
-| Shared: one key each in a Yjs map                                                  | Kept per browser                                                |
-| ---------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `name`, `resources`, `targets`, `tier`, `research`, `rates`, `modules`, `madeWith` | Open windows, selection, zoom, game data stamp, room key, packs |
+| Shared: one key each in a Yjs map                                                                        | Kept per browser                                                |
+| -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `name`, `resources`, `targets`, `tier`, `research`, `rates`, `clock`, `amplified`, `modules`, `madeWith` | Open windows, selection, zoom, game data stamp, room key, packs |
 
 - Each key holds a plain JSON value. Edits to different keys merge; for two
   edits to the same key at the same moment the last write wins (two people

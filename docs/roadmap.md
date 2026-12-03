@@ -134,13 +134,22 @@ data_ below.
 
 **Done when:** a chain using each building gives the export's numbers.
 
-### M7 — Totals that matter
+### M7 — Totals that matter ✅
 
-- Power shards, somersloops (power per node with the clock curve is
-  already on the card).
-- Summary panel: building counts, build cost, power, unlocks needed.
+Built as [planner.md](planner.md) describes:
 
-**Done when:** plan totals match the game.
+- Power shards: one overclock for the whole plan (up to 250 %), shards
+  counted per card and in total.
+- Somersloops: "Amplify" per recipe fills every slot of its buildings;
+  the planner uses the extra output, power grows with it.
+- Summary panel: buildings per type, build cost, power drawn and made,
+  shards, somersloops, unlocks needed.
+- Clock per node and partly filled slots come with M4.
+
+**Done when:** plan totals match the game. Like M2, the numbers rest on
+the export: building costs, clock and amplifier power formulas as the
+export gives them. The SF+ Refinery's 1.5× amplifier is not checked in
+game ([game-data.md](game-data.md#what-the-importer-keeps)).
 
 ### M8 — Big factories
 

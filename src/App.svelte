@@ -160,11 +160,8 @@
     {:else if !app.busy}
       <div class="empty">
         {#if app.plan?.room}
-          <h1>You're in “{app.plan.name}”</h1>
-          <p>
-            Someone shared this plan with you. Each of you sees the chain with your own game data,
-            so import yours to see it.
-          </p>
+          <h1>“{app.plan.name}” is a shared plan</h1>
+          <p>Everyone in it sees the chain with their own game data: import yours to see it.</p>
         {:else}
           <h1>No game data yet</h1>
         {/if}

@@ -1,6 +1,6 @@
 import loadHighs from 'highs'
 import { describe, expect, it } from 'vitest'
-import type { DataPack, Flow, Item, Recipe } from './pack'
+import type { DataPack, Flow, Item, Machine, Recipe } from './pack'
 import { planChain, type PlanInput, type Target } from './planner'
 
 const highs = await loadHighs()
@@ -219,6 +219,38 @@ describe('planChain', () => {
     const plan = run({ targets: [fixed('power', 500)] })
     expect(plan.runs.map((r) => [r.recipe.id, r.machines])).toEqual([['Turbine', 2.5]])
     expect(rates(plan.supply)).toEqual({ Steam: 100 })
+  })
+
+  it('fills somersloop slots: more output from the same input, more power', () => {
+    const machine: Machine = {
+      id: 'Machine',
+      name: 'Machine',
+      icon: null,
+      clockMin: 0.01,
+      clockMax: 2.5,
+      powerMW: 4,
+      powerExponent: 1.3,
+      cost: [],
+      amplifier: { slots: 2, multiplier: 2, powerExponent: 2 },
+      mod: 'Test',
+    }
+    const input = { resources: [], targets: [fixed('Plate', 40)], tier: 0, research: false }
+    const plan = planChain(
+      highs,
+      { ...pack, machines: [machine] },
+      { ...input, amplified: ['Press'] },
+    )
+    expect(rates(plan.supply)).toEqual({ 'Iron Ore': 30 }) // not 60
+    const press = plan.runs.find((r) => r.recipe.id === 'Press')
+    expect(press?.build).toEqual({ count: 1, clock: 1, shards: 0, sloops: 2, powerMW: 16 })
+  })
+
+  it('overclocks up to the max clock, with power shards', () => {
+    const plan = run({ targets: [fixed('Plate', 50)], clock: 2.5 })
+    const press = plan.runs.find((r) => r.recipe.id === 'Press')
+    // no machine data: a building without a known range stays at 100 %
+    expect(press?.build).toMatchObject({ count: 3, shards: 0 })
+    expect(() => run({ clock: 0.5 })).toThrow('Invalid max clock 0.5')
   })
 
   it('refuses share targets nothing limits', () => {

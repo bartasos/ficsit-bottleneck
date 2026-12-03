@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { ChainNode } from '../../core/graph'
-  import { planMachines } from '../../core/machines'
   import { app } from '../../state.svelte'
   import { getChain } from '../chain-context'
   import { recipes } from '../format'
@@ -18,9 +17,7 @@
   const index = $derived(app.current?.index)
   const icon = $derived(index?.items.get(node.outputs[0]?.itemId ?? '')?.icon ?? null)
   const changed = $derived(node.members.filter((m) => chain.changed.has(m.recipe.id)).length)
-  const buildings = $derived(
-    node.members.reduce((sum, m) => sum + (planMachines(m.machines, 1)[0]?.count ?? 0), 0),
-  )
+  const buildings = $derived(node.members.reduce((sum, m) => sum + m.build.count, 0))
 </script>
 
 <Card inputs={node.inputs} outputs={node.outputs} {id} stack active={open}>

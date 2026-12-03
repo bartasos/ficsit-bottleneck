@@ -79,8 +79,16 @@ takes under 0.1 s in Node and gives:
 
 - **Recipes:** not `excludedFromModeler` — 603. A recipe naming an unknown
   item is dropped with a warning (none so far).
-- **Items:** parts with a known `form` that a kept recipe uses or makes — 362. Equipment, trophies and building descriptors drop out.
-- **Machines:** those kept recipes run on — 28.
+- **Items:** parts with a known `form` that a kept recipe uses or makes,
+  or a kept building costs — 363 (every building cost part is also made
+  by a recipe). Equipment, trophies and building descriptors drop out.
+- **Machines:** those kept recipes run on — 28, with their `cost` and
+  their somersloop amplifier read from `productionBoost`: output with
+  every slot filled = `baseMultiplier + slots × multiplierPerSlot`, power
+  × that to `powerExponent`. 15 have slots: 2× each, except the Refinery
+  (base 1/2) at 1.5×. Partial picture: 2× matches the game for vanilla
+  buildings; the Refinery's 1.5× and partly filled slots are not checked
+  in game.
 - **Icons:** 421 PNGs, 24 MB. An icon missing from the zip becomes `null`.
 - **Special:** recipes with an `assemblyId` (39) are flagged; they run on
   SF+ special buildings. Their `special.json` assembly (same id) adds:

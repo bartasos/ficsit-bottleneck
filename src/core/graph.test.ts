@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { chainGraph, layoutGraph, moduleGraph } from './graph'
-import type { DataPack, Recipe, Transport } from './pack'
+import { buildOf } from './machines'
+import type { DataPack, Machine, Recipe, Transport } from './pack'
 import type { Plan } from './planner'
 
 const recipe = (id: string, input: string, output: string, out: number): Recipe => ({
@@ -46,11 +47,13 @@ const pack: DataPack = {
   transports: [belt(2, 120, 2), belt(1, 60, 0)],
 }
 const flow = (itemId: string, ratePerMin: number) => ({ itemId, ratePerMin })
+const run = (recipe: Recipe, machines: number, machine?: Machine) => ({
+  recipe,
+  machines,
+  build: buildOf(machines, machine, 1, false),
+})
 const plan: Plan = {
-  runs: [
-    { recipe: smelt, machines: 4 },
-    { recipe: press, machines: 3.5 },
-  ],
+  runs: [run(smelt, 4), run(press, 3.5)],
   products: [flow('Plate', 70), flow('Ingot', 15)],
   supply: [flow('Ore', 20)],
   used: [flow('Ore', 100)],
@@ -95,7 +98,7 @@ describe('chainGraph', () => {
 
   it('leaves power out of nodes and connections, as net power per recipe', () => {
     const turbine = { ...recipe('Turbine', 'Ore', 'power', 200), machineIds: ['Turbine'] }
-    const machine = (id: string, powerMW: number) => ({
+    const machine = (id: string, powerMW: number): Machine => ({
       id,
       name: id,
       icon: null,
@@ -103,15 +106,14 @@ describe('chainGraph', () => {
       clockMax: 2.5,
       powerMW,
       powerExponent: 1,
-      somersloopSlots: 0,
+      cost: [],
+      amplifier: null,
       mod: 'Test',
     })
+    const runs = [run(turbine, 2, machine('Turbine', 0)), run(smelt, 1.5, machine('Machine', 4))]
     const graph = chainGraph(
       {
-        runs: [
-          { recipe: turbine, machines: 2 },
-          { recipe: smelt, machines: 1.5 },
-        ],
+        runs,
         products: [flow('power', 400), flow('Ingot', 45)],
         supply: [],
         used: [flow('Ore', 105)],
@@ -130,10 +132,7 @@ describe('chainGraph', () => {
     expect(power('recipe:Smelt')).toBe(6) // 2 machines at 75 %
     const both = chainGraph(
       {
-        runs: [
-          { recipe: turbine, machines: 2 },
-          { recipe: smelt, machines: 1.5 },
-        ],
+        runs,
         products: [],
         supply: [],
         used: [],

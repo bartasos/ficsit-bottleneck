@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { ChainNode } from '../../core/graph'
-  import { planMachines } from '../../core/machines'
   import { app } from '../../state.svelte'
   import { getChain } from '../chain-context'
   import { percent, rate } from '../format'
@@ -20,7 +19,8 @@
   const icon = $derived(
     node.recipe.icon ?? index?.items.get(main?.itemId ?? '')?.icon ?? machine?.icon ?? null,
   )
-  const group = $derived(planMachines(node.machines, 1)[0])
+  const build = $derived(node.build)
+  const amplifier = $derived(machine?.amplifier)
   const range = $derived(node.recipe.rateRange)
   const unit = $derived(index?.items.get(main?.itemId ?? '')?.form === 'solid' ? '/min' : 'm³/min')
 
@@ -47,8 +47,28 @@
     <PowerChip mw={node.powerMW} />
     <span class="chip">
       <Icon path={machine?.icon ?? null} size={16} />
-      {group?.count ?? 0} × {percent(group?.clock ?? 0)}
+      {build.count} × {percent(build.clock)}
     </span>
+    {#if build.shards}
+      <span class="chip" title="Power shards in these buildings: one per 50 % above 100 %">
+        {build.shards} shards
+      </span>
+    {/if}
+    {#if amplifier}
+      <!-- toggling is not selecting: the card would light up its trace -->
+      <button
+        class="chip nodrag"
+        class:on={build.sloops > 0}
+        title="Fill every somersloop slot: {amplifier.multiplier}× output from the same input, {amplifier.multiplier **
+          amplifier.powerExponent}× power"
+        onclick={(e) => {
+          e.stopPropagation()
+          chain.actions.amplify(node.recipe.id)
+        }}
+      >
+        {build.sloops ? `${amplifier.multiplier}× · ${build.sloops} sloops` : 'Amplify'}
+      </button>
+    {/if}
     {#if range && main}
       <label
         class="chip"
@@ -83,6 +103,15 @@
   .ideal {
     color: var(--muted);
     cursor: help;
+  }
+  button.chip {
+    background: none;
+    color: var(--muted);
+    font: inherit;
+  }
+  button.chip.on {
+    border-color: var(--accent);
+    color: var(--accent);
   }
   .changed {
     border-color: var(--accent);

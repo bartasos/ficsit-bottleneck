@@ -26,9 +26,11 @@ which the user is happy with — but **dark**.
 Until the canvas lands (roadmap M3), the top bar switches between two
 pages:
 
-- **Planner:** inputs on the left (tier, resources, products); the chain in
-  the middle as a graph or a table of recipes; the summary on the right
-  (machine count, products, to supply, resources used, byproducts). Both
+- **Planner:** inputs on the left (tier, research, overclock, resources,
+  products); the chain in the middle as a graph or a table of recipes; the
+  summary on the right: products, to supply, resources used, byproducts;
+  buildings per type with power drawn, made and to spare (or short), power
+  shards and somersloops; build cost; unlocks. Both
   side panels collapse and resize with the splitter beside them; sizes are
   kept in `localStorage`.
 - **Game data:** a list on the left (search, items / recipes, tier filter),
@@ -48,11 +50,14 @@ byproducts are small one-port cards; supply has an accent border.
   the card edge. Long names end in an ellipsis, never overflow. (Planned: a
   port in deficit is highlighted.)
 - **Footer:** net power (drawn minus generated; a surplus shows as `+` in
-  green) and machine count × clock. An Air Collector adds its rate per building, an input bounded by
+  green), machine count × clock, and the power shards that clock takes. A
+  building with somersloop slots gets an "Amplify" toggle that fills them
+  all ("2× · 4 sloops" when on); clicking it does not select the card. An
+  Air Collector adds its rate per building, an input bounded by
   the export's range; changing it re-solves. Ideal-rate recipes (plots,
   turbines) get an "Ideal rate" chip whose tooltip says why; a recipe that
   new game data changed gets a "Changed" chip ([Plans](#plans)). (Planned:
-  somersloops / shards, built and lock flags.)
+  built and lock flags.)
 - Edges carry a rate label and the slowest unlocked belt or pipe that
   carries it (`2× Mk.3` when one line isn't enough).
 - Power travels without infrastructure, so it gets no port, node or edge:
@@ -121,8 +126,8 @@ Every change is saved at once; there is no save button
   shared the button is "Copy link", next to "● n here" in green,
   "Connecting…" or "Offline"; "Stop sharing" is in the menu. Without
   clipboard access the link comes up to copy by hand.
-- **Joined without game data:** opening a share link before importing
-  game data says whose plan you are in and how to import yours.
+- **Shared plan without game data:** says the plan is shared and how to
+  import game data to see its chain.
 - **Other game data:** a shared plan made from game data that differs from
   yours says so at the top of the right panel, with the mods only one side
   has.

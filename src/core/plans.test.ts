@@ -41,7 +41,11 @@ const pack = (recipes: Recipe[]): DataPack => ({
 })
 
 const chain = (recipes: Recipe[]): Plan => ({
-  runs: recipes.map((recipe) => ({ recipe, machines: 1 })),
+  runs: recipes.map((recipe) => ({
+    recipe,
+    machines: 1,
+    build: { count: 1, clock: 1, shards: 0, sloops: 0, powerMW: 0 },
+  })),
   products: [],
   supply: [],
   used: [],
@@ -86,6 +90,8 @@ describe('plan file', () => {
       tier: 5,
       research: true,
       rates: { Air: 30 },
+      clock: 1.5,
+      amplified: ['Plate'],
     },
     modules: [{ id: 'm', name: 'Plates', nodeIds: ['r:Plate'] }],
     stamp: { Plate: { name: 'Plate', hash: 'x1' } },
@@ -124,7 +130,17 @@ describe('shared plan', () => {
   it('shares inputs, name and groups, but not the stamp or the room key', () => {
     const shared = sharedOf(plan)
     expect(Object.keys(shared).sort()).toEqual(
-      ['modules', 'name', 'rates', 'research', 'resources', 'targets', 'tier'].sort(),
+      [
+        'amplified',
+        'clock',
+        'modules',
+        'name',
+        'rates',
+        'research',
+        'resources',
+        'targets',
+        'tier',
+      ].sort(),
     )
     expect(readShared(JSON.parse(JSON.stringify(shared)))).toEqual(shared)
   })

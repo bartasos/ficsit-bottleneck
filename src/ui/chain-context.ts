@@ -6,6 +6,8 @@ export type Win = Box & { id: string; z: number }
 
 export type ChainActions = {
   rate: (recipeId: string, rate: number) => void
+  /** Fills or empties the somersloop slots of a recipe's buildings. */
+  amplify: (recipeId: string) => void
   /** Opens or closes the module's window. */
   toggle: (moduleId: string) => void
   rename: (moduleId: string, name: string) => void

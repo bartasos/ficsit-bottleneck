@@ -24,9 +24,22 @@ WebAssembly loading.
 - **Power** is the item `power` (MW): turbine recipes output it, so a
   target or resource of Power plans generators and their fuel like any
   chain.
+- **Somersloops** (`amplified`, recipe ids): every slot of the recipe's
+  buildings filled. Its outputs are multiplied by the building's amplifier
+  (2× for most), its inputs stay, so the solve sees a cheaper recipe.
+- **Max clock** (`clock`, 1–2.5): buildings run up to it, so fewer are
+  built; it changes no rate.
 - **Output:** recipe runs (machines at 100 % clock, fractional), products,
   materials to supply, resources used, byproducts. Values under `1e-3` are
-  solver tolerance and dropped.
+  solver tolerance and dropped. Each run also says how it is built
+  (`buildOf` in `src/core/machines.ts`): as few buildings as the max clock
+  and the building's own range allow, all at one clock; a power shard per
+  50 % above 100 %; somersloops when amplified; power drawn, which grows
+  with clock to the building's exponent and with the amplifier squared.
+- **Totals** (`src/core/totals.ts`): buildings per type, their build cost,
+  power drawn and made, shards, somersloops, and per recipe the unlock
+  that allows it at the plan's tier (the lowest milestone if one does;
+  tier 0, the HUB tutorial, is left out).
 
 ## The model
 
@@ -73,6 +86,6 @@ On the SF+ export a solve takes 15–80 ms, on the main thread.
   m³, so when two forms of one material can both be supplied, the planner
   picks whichever needs fewer units: a Computer chain supplied Packaged Air
   instead of Air.
-- **Clock is 100 %.** Machine counts in the UI are rounded up with an even
-  underclock (`planMachines`); power, shards and somersloops come with
-  roadmap M7.
+- **One clock per plan, all or no somersloops per recipe.** Setting a
+  clock or a machine count on one node comes with roadmap M4; partly
+  filled slots are not offered.

@@ -1,5 +1,6 @@
 import type { Highs } from 'highs'
-import { availableAtTier, type DataPack, type Flow, type Recipe } from './pack'
+import { buildOf, type Build } from './machines'
+import { availableAtTier, type DataPack, type Flow, type Machine, type Recipe } from './pack'
 
 /** A product to make: a fixed rate (a breakpoint), or a share of what the resources allow. */
 export type Target =
@@ -16,10 +17,14 @@ export type PlanInput = {
   research: boolean
   /** What one building makes of a recipe's first output, by recipe id, where placement decides it (Air Collector). */
   rates?: Record<string, number>
+  /** Highest clock buildings run at, 1 = 100 %; above 1 takes power shards. */
+  clock?: number
+  /** Recipe ids whose buildings have every somersloop slot filled. */
+  amplified?: string[]
 }
 
-/** One recipe in the chain; `machines` at 100 % clock, fractional. */
-export type RecipeRun = { recipe: Recipe; machines: number }
+/** One recipe in the chain: `machines` at 100 % clock, fractional, and how they are built. */
+export type RecipeRun = { recipe: Recipe; machines: number; build: Build }
 
 export type Plan = {
   runs: RecipeRun[]
@@ -56,10 +61,18 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan 
   for (const rate of Object.values(input.rates ?? {})) {
     if (!(rate > 0)) throw new Error(`Invalid building rate ${rate}`)
   }
+  const maxClock = input.clock ?? 1
+  if (!(maxClock >= 1)) throw new Error(`Invalid max clock ${maxClock}`)
 
+  const machines = new Map(pack.machines.map((m) => [m.id, m]))
+  const machineOf = (r: Recipe) => machines.get(r.machineIds[0] ?? '')
+  const amplified = new Set(input.amplified)
   const recipes = pack.recipes
     .filter((r) => r.machineIds.length > 0 && availableAtTier(r, input.tier, input.research))
-    .map((r) => withRate(r, input.rates?.[r.id]))
+    .map((r) => {
+      const rated = withRate(r, input.rates?.[r.id])
+      return amplified.has(r.id) ? amplify(rated, machineOf(r)) : rated
+    })
   const raw = new Set(pack.raw)
   const makeable = reachable(recipes, raw)
 
@@ -276,7 +289,11 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan 
   return {
     runs: recipes
       .map((recipe, i) => ({ recipe, machines: value(runCols[i] ?? -1) }))
-      .filter((r) => r.machines > SHOWN),
+      .filter((r) => r.machines > SHOWN)
+      .map((r) => ({
+        ...r,
+        build: buildOf(r.machines, machineOf(r.recipe), maxClock, amplified.has(r.recipe.id)),
+      })),
     products: merge([
       ...fixed,
       ...groups.flatMap((g, k) => {
@@ -333,6 +350,14 @@ function withRate(recipe: Recipe, rate: number | undefined): Recipe {
   const scale = (flows: Flow[]) =>
     flows.map((f) => ({ itemId: f.itemId, ratePerMin: (f.ratePerMin * rate) / base }))
   return { ...recipe, inputs: scale(recipe.inputs), outputs: scale(recipe.outputs) }
+}
+
+/** Somersloops multiply what a building puts out; what it takes in stays the same. */
+function amplify(recipe: Recipe, machine: Machine | undefined): Recipe {
+  const multiplier = machine?.amplifier?.multiplier
+  if (!multiplier) return recipe
+  const outputs = recipe.outputs.map((f) => ({ ...f, ratePerMin: f.ratePerMin * multiplier }))
+  return { ...recipe, outputs }
 }
 
 function merge(flows: Flow[]): Flow[] {

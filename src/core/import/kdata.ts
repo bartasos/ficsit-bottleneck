@@ -70,7 +70,15 @@ const RawMachine = v.object({
   icon: v.nullish(v.string()),
   clock: v.object({ min: Num, max: Num }),
   power: v.object({ consumption: v.object({ average: Num }), exponent: Num }),
-  productionBoost: v.nullish(v.object({ slots: v.number() })),
+  cost: v.optional(v.array(v.object({ partId: Id, amount: Num })), []),
+  productionBoost: v.nullish(
+    v.object({
+      slots: v.number(),
+      baseMultiplier: v.optional(Num, 1),
+      multiplierPerSlot: v.optional(Num, 0),
+      powerExponent: v.optional(Num, 1),
+    }),
+  ),
   progressionIds: v.optional(v.array(Id), []),
   /** Refined Power generators: power by the RPM of the attached turbine. */
   rpmGeneratorProfile: v.nullish(v.object({ curve: v.array(v.object({ rpm: Num, power: Num })) })),
@@ -290,7 +298,12 @@ export function importKdata(zip: Uint8Array): KdataImport {
       clockMax: m.clock.max,
       powerMW: m.power.consumption.average,
       powerExponent: m.power.exponent,
-      somersloopSlots: m.productionBoost?.slots ?? 0,
+      cost: m.cost.flatMap((c) => {
+        if (items.has(c.partId)) return [{ itemId: c.partId, amount: c.amount }]
+        warnings.push(`Building "${m.name}": unknown cost item ${c.partId}, left out`)
+        return []
+      }),
+      amplifier: amplifier(m.productionBoost),
       mod: m.sourceMod,
     }))
 
@@ -308,8 +321,11 @@ export function importKdata(zip: Uint8Array): KdataImport {
     }
   }
 
-  // equipment, trophies and other parts no production recipe touches are left out
-  const flowing = new Set(recipes.flatMap((r) => [...r.inputs, ...r.outputs].map((f) => f.itemId)))
+  // equipment, trophies and other parts no production recipe or building cost touches are left out
+  const flowing = new Set([
+    ...recipes.flatMap((r) => [...r.inputs, ...r.outputs].map((f) => f.itemId)),
+    ...machines.flatMap((m) => m.cost.map((c) => c.itemId)),
+  ])
   const keptItems = [...items.values()].filter((i) => flowing.has(i.id))
 
   const used = [...keptItems, ...recipes, ...machines]
@@ -340,6 +356,25 @@ export function importKdata(zip: Uint8Array): KdataImport {
     icons,
     warnings,
   }
+}
+
+/**
+ * The somersloop amplifier with every slot filled. Partial picture: the export's
+ * `baseMultiplier + slots × multiplierPerSlot` gives 2× for vanilla buildings, as the
+ * game does; SF+'s Refinery (base 1/2) comes out at 1.5×, not checked in game. Partly
+ * filled slots are not offered, so how they count does not matter yet.
+ */
+function amplifier(
+  boost:
+    | { slots: number; baseMultiplier: number; multiplierPerSlot: number; powerExponent: number }
+    | null
+    | undefined,
+): Machine['amplifier'] {
+  if (!boost || boost.slots <= 0) return null
+  const multiplier = boost.baseMultiplier + boost.slots * boost.multiplierPerSlot
+  return multiplier > 1
+    ? { slots: boost.slots, multiplier, powerExponent: boost.powerExponent }
+    : null
 }
 
 function unzip(zip: Uint8Array, want: (name: string) => boolean) {

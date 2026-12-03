@@ -23,6 +23,7 @@ const recipe = (id: string): ChainNode => {
       mod: 'Test',
     },
     machines: 1,
+    build: { count: 1, clock: 1, shards: 0, sloops: 0, powerMW: 0 },
     inputs: [],
     outputs,
     powerMW: 0,

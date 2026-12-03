@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { groupPowerMW, planMachines, type MachineGroup } from './machines'
+import { buildOf, groupPowerMW, planMachines, type MachineGroup } from './machines'
+import type { Machine } from './pack'
 
 const output = (groups: MachineGroup[], perMachine: number) =>
   groups.reduce((sum, g) => sum + g.count * g.clock * perMachine, 0)
@@ -45,5 +46,51 @@ describe('groupPowerMW', () => {
     expect(groupPowerMW({ count: 3, clock: 1 }, constructor)).toBe(12)
     expect(groupPowerMW({ count: 1, clock: 2.5 }, constructor)).toBeCloseTo(4 * 3.3578, 3)
     expect(groupPowerMW({ count: 2, clock: 0.5 }, constructor)).toBeCloseTo(8 * 0.4, 3)
+  })
+})
+
+describe('buildOf', () => {
+  const machine: Machine = {
+    id: 'm',
+    name: 'Assembler',
+    icon: null,
+    clockMin: 0.01,
+    clockMax: 2.5,
+    powerMW: 15,
+    powerExponent: 1,
+    cost: [],
+    amplifier: { slots: 2, multiplier: 2, powerExponent: 2 },
+    mod: 'Test',
+  }
+
+  it('builds whole machines at 100 % without shards', () => {
+    expect(buildOf(2.5, machine, 1, false)).toEqual({
+      count: 3,
+      clock: 2.5 / 3,
+      shards: 0,
+      sloops: 0,
+      powerMW: 37.5,
+    })
+  })
+
+  it('takes a power shard per 50 % above 100 %', () => {
+    expect(buildOf(2.5, machine, 2.5, false)).toMatchObject({ count: 1, clock: 2.5, shards: 3 })
+    expect(buildOf(3, machine, 2, false)).toMatchObject({ count: 2, clock: 1.5, shards: 2 })
+    expect(buildOf(2, machine, 2, false)).toMatchObject({ count: 1, clock: 2, shards: 2 })
+  })
+
+  it('stays within the building’s own range', () => {
+    expect(buildOf(2, { ...machine, clockMax: 1 }, 2.5, false)).toMatchObject({
+      count: 2,
+      shards: 0,
+    })
+  })
+
+  it('counts somersloops and their power only where the building has slots', () => {
+    expect(buildOf(2, machine, 1, true)).toMatchObject({ count: 2, sloops: 4, powerMW: 120 })
+    expect(buildOf(2, { ...machine, amplifier: null }, 1, true)).toMatchObject({
+      sloops: 0,
+      powerMW: 30,
+    })
   })
 })

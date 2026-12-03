@@ -6,6 +6,7 @@ import { importKdata, parseNumber } from './kdata'
 const ORE = '/Game/Parts/Desc_OreIron'
 const INGOT = '/Game/Parts/Desc_IronIngot'
 const WATER = '/Game/Parts/Desc_Water'
+const ROTOR = '/Game/Parts/Desc_Rotor'
 const SMELTER = '/Game/Buildable/Build_Smelter'
 const TURBINE = '/RefinedPower/Build_TurbineMk1'
 const T0 = '/Game/Schematics/Milestones/Schem_Tier0'
@@ -75,6 +76,7 @@ function kdata(overrides: Record<string, unknown> = {}) {
         part(ORE, 'solid'),
         part(INGOT, 'solid', '/icons/missing'),
         part(WATER, 'liquid'),
+        part(ROTOR, 'solid'),
         part('/Game/Buildable/Desc_Smelter', 'unknown'),
         part('/Game/Equipment/Desc_Jetpack', 'solid'),
       ],
@@ -120,7 +122,13 @@ function kdata(overrides: Record<string, unknown> = {}) {
           icon: '/icons/smelter',
           clock: { canChange: true, min: '1/100', max: '5/2' },
           power: { consumption: { average: '4' }, exponent: '193/146' },
-          productionBoost: { slots: 1 },
+          cost: [{ partId: ROTOR, amount: '5' }],
+          productionBoost: {
+            slots: 1,
+            baseMultiplier: '1',
+            multiplierPerSlot: '1',
+            powerExponent: '2',
+          },
           sourceMod: 'FactoryGame',
         },
         machine(TURBINE, { progressionIds: [T2] }),
@@ -220,8 +228,8 @@ describe('importKdata', () => {
   const { pack, icons, warnings } = importKdata(kdata())
   const byId = new Map(pack.recipes.map((r) => [r.id, r]))
 
-  it('keeps items that recipes use or make', () => {
-    expect(pack.items.map((i) => i.id)).toEqual([ORE, INGOT, WATER, POWER])
+  it('keeps items that recipes use or make, or buildings cost', () => {
+    expect(pack.items.map((i) => i.id)).toEqual([ORE, INGOT, WATER, ROTOR, POWER])
   })
 
   it('marks what extractors take from the map as raw', () => {
@@ -292,7 +300,8 @@ describe('importKdata', () => {
         clockMax: 2.5,
         powerMW: 4,
         powerExponent: 193 / 146,
-        somersloopSlots: 1,
+        cost: [{ itemId: ROTOR, amount: 5 }],
+        amplifier: { slots: 1, multiplier: 2, powerExponent: 2 },
         mod: 'FactoryGame',
       },
     ])

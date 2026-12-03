@@ -1,6 +1,6 @@
 /** Internal game data model. Every importer produces a DataPack; nothing else reads an exporter's format. */
 
-export const PACK_SCHEMA_VERSION = 4
+export const PACK_SCHEMA_VERSION = 5
 
 /** `power` is electricity: generators make it as a flow in MW. */
 export type Form = 'solid' | 'liquid' | 'gas' | 'power'
@@ -55,7 +55,10 @@ export type Machine = {
   /** Average consumption at 100 % clock, MW. */
   powerMW: number
   powerExponent: number
-  somersloopSlots: number
+  /** What one building of it costs to build. */
+  cost: { itemId: string; amount: number }[]
+  /** With every somersloop slot filled: output × `multiplier`, power × `multiplier ** powerExponent`. Null without slots. */
+  amplifier: { slots: number; multiplier: number; powerExponent: number } | null
   mod: string
 }
 
@@ -119,7 +122,9 @@ export function availableAtTier(
   includeResearch = false,
 ): boolean {
   if (unlockable.unlocks.length === 0) return true
-  return unlockable.unlocks.some((u) =>
-    u.kind === 'milestone' ? u.tier <= tier : includeResearch && u.kind !== 'event',
-  )
+  return unlockable.unlocks.some((u) => unlocked(u, tier, includeResearch))
 }
+
+/** Whether one unlock counts at milestone tier `tier`, by the rules of `availableAtTier`. */
+export const unlocked = (u: Unlock, tier: number, includeResearch = false) =>
+  u.kind === 'milestone' ? u.tier <= tier : includeResearch && u.kind !== 'event'

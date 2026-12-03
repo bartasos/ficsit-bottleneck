@@ -1,16 +1,16 @@
 <script lang="ts">
   import type { Highs } from 'highs'
   import { chainGraph, moduleGraph } from '../core/graph'
-  import { planMachines } from '../core/machines'
   import { assign, autoModules, inGraph, type Module } from '../core/modules'
   import type { Flow } from '../core/pack'
   import { planChain, type RecipeRun, type Target } from '../core/planner'
   import { changes, madeWith, stampOf, type PlanDoc } from '../core/plans'
+  import { totals } from '../core/totals'
   import { loadSolver } from '../solver'
   import { app, windowsKey, type LoadedPack } from '../state.svelte'
   import type { ChainActions, Win } from './chain-context'
   import ChainCanvas from './ChainCanvas.svelte'
-  import { percent, rate } from './format'
+  import { percent, power, rate, unlockLabel } from './format'
   import Icon from './Icon.svelte'
   import ItemPicker from './ItemPicker.svelte'
   import Splitter from './Splitter.svelte'
@@ -115,6 +115,10 @@
   const close = (id: string) => (view.windows = view.windows.filter((w) => w.id !== id))
   const actions: ChainActions = {
     rate: (id, rate) => (input.rates = { ...input.rates, [id]: rate }),
+    amplify: (id) => {
+      const on = input.amplified ?? []
+      input.amplified = on.includes(id) ? on.filter((x) => x !== id) : [...on, id]
+    },
     toggle: (id) => {
       if (win(id)) return close(id)
       const n = view.windows.length % 8 // a new window cascades from the top left
@@ -161,9 +165,8 @@
         building(a).localeCompare(building(b)) || a.recipe.name.localeCompare(b.recipe.name),
     ),
   )
-  const machineCount = $derived(
-    runs.reduce((sum, r) => sum + (planMachines(r.machines, 1)[0]?.count ?? 0), 0),
-  )
+  const sum = $derived(result?.plan ? totals(result.plan, data.pack, input) : null)
+  const machine = (id: string) => data.index.machines.get(id)
   const available = $derived(new Map(input.resources.map((r) => [r.itemId, r.ratePerMin] as const)))
 
   function setKind(i: number, kind: string) {
@@ -233,6 +236,18 @@
           {/each}
         </select>
         <label><input type="checkbox" bind:checked={input.research} /> MAM & alternates</label>
+      </div>
+      <div class="row">
+        <select
+          aria-label="Overclock"
+          title="Buildings run up to this clock; above 100 % takes a power shard per 50 %"
+          value={input.clock ?? 1}
+          onchange={(e) => (input.clock = Number(e.currentTarget.value))}
+        >
+          {#each [1, 1.5, 2, 2.5] as c (c)}
+            <option value={c}>{c === 1 ? 'No overclock' : `Overclock to ${percent(c)}`}</option>
+          {/each}
+        </select>
       </div>
     </section>
 
@@ -335,11 +350,10 @@
             </thead>
             <tbody>
               {#each runs as run (run.recipe.id)}
-                {@const m = planMachines(run.machines, 1)[0]}
                 <tr>
                   <td>{run.recipe.name}</td>
                   <td class="muted">{building(run)}</td>
-                  <td class="num">{m?.count ?? 0} × {percent(m?.clock ?? 0)}</td>
+                  <td class="num">{run.build.count} × {percent(run.build.clock)}</td>
                   <td>{@render flowList(run.recipe.inputs, run.machines)}</td>
                   <td>{@render flowList(run.recipe.outputs, run.machines)}</td>
                 </tr>
@@ -398,15 +412,81 @@
         </p>
       </section>
     {/if}
-    {#if result?.plan}
+    {#if result?.plan && sum}
       {@const plan = result.plan}
       <section>
-        <h3>Machines <span class="accent">{machineCount}</span></h3>
         {@render flowTable('Products', plan.products, true)}
         {@render flowTable('To supply', plan.supply, true)}
         {@render flowTable('Resources used', plan.used)}
         {@render flowTable('Byproducts', plan.byproducts)}
       </section>
+      <section>
+        <h3>
+          Buildings <span class="accent">{sum.buildings.reduce((n, b) => n + b.count, 0)}</span>
+        </h3>
+        <table>
+          <tbody>
+            {#each sum.buildings as b (b.machineId)}
+              {@const m = machine(b.machineId)}
+              <tr>
+                <td class="name"><Icon path={m?.icon ?? null} size={20} /> {m?.name ?? '?'}</td>
+                <td class="num">{b.count}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+        <table>
+          <tbody>
+            <tr><td>Power drawn</td><td class="num">{power(sum.drawMW)}</td></tr>
+            {#if sum.madeMW}
+              <tr><td>Power made</td><td class="num">{power(sum.madeMW)}</td></tr>
+              <tr>
+                <td>{sum.madeMW >= sum.drawMW ? 'To spare' : 'Short'}</td>
+                <td
+                  class="num"
+                  class:good={sum.madeMW >= sum.drawMW}
+                  class:error={sum.madeMW < sum.drawMW}
+                >
+                  {power(Math.abs(sum.madeMW - sum.drawMW))}
+                </td>
+              </tr>
+            {/if}
+            {#if sum.shards}<tr><td>Power shards</td><td class="num">{sum.shards}</td></tr>{/if}
+            {#if sum.sloops}<tr><td>Somersloops</td><td class="num">{sum.sloops}</td></tr>{/if}
+          </tbody>
+        </table>
+      </section>
+      {#if sum.cost.length}
+        <section>
+          <h3>Build cost</h3>
+          <table>
+            <tbody>
+              {#each sum.cost as c (c.itemId)}
+                {@const it = item(c.itemId)}
+                <tr>
+                  <td class="name">
+                    <Icon path={it?.icon ?? null} size={20} />
+                    {it?.name ?? c.itemId}
+                  </td>
+                  <td class="num">{c.amount.toLocaleString('en')}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </section>
+      {/if}
+      {#if sum.unlocks.length}
+        <section>
+          <h3>Unlocks</h3>
+          <table>
+            <tbody>
+              {#each sum.unlocks as u (`${u.kind} ${u.name}`)}
+                <tr><td class="muted">{unlockLabel(u)}</td><td>{u.name}</td></tr>
+              {/each}
+            </tbody>
+          </table>
+        </section>
+      {/if}
     {/if}
   </aside>
 </div>
@@ -529,6 +609,9 @@
   }
   .error {
     color: var(--danger);
+  }
+  .good {
+    color: var(--good);
   }
   .notice {
     border-left: 3px solid var(--accent);
