@@ -92,6 +92,7 @@ src/
     planner.ts     builds a production chain (linear programs)
     graph.ts       the chain as nodes and connections, and its layout
     modules.ts     groups of recipes shown as one node
+    plans.ts       saved plans: file format, game data stamp
   ui/              Svelte components
     nodes/         node cards for the canvas
   App.svelte       app shell

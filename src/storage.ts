@@ -1,4 +1,5 @@
 import type { DataPack } from './core/pack'
+import type { PlanDoc } from './core/plans'
 
 /** An imported data pack as kept in IndexedDB. Re-importing the same export replaces it. */
 export type StoredPack = {
@@ -9,14 +10,21 @@ export type StoredPack = {
 }
 
 export type PackSummary = Omit<StoredPack, 'pack' | 'icons'> & { mods: string[] }
+export type PlanSummary = Pick<PlanDoc, 'id' | 'name'>
 
-const STORE = 'packs'
+type Store = 'packs' | 'plans'
 let db: Promise<IDBDatabase> | undefined
 
 function open(): Promise<IDBDatabase> {
   db ??= new Promise((resolve, reject) => {
-    const req = indexedDB.open('bottleneck', 1)
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' })
+    const req = indexedDB.open('bottleneck', 2)
+    req.onupgradeneeded = () => {
+      for (const store of ['packs', 'plans'] satisfies Store[]) {
+        if (!req.result.objectStoreNames.contains(store)) {
+          req.result.createObjectStore(store, { keyPath: 'id' })
+        }
+      }
+    }
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
   })
@@ -24,11 +32,12 @@ function open(): Promise<IDBDatabase> {
 }
 
 async function run<T>(
+  store: Store,
   mode: IDBTransactionMode,
   action: (store: IDBObjectStore) => IDBRequest<T>,
 ): Promise<T> {
-  const tx = (await open()).transaction(STORE, mode)
-  const req = action(tx.objectStore(STORE))
+  const tx = (await open()).transaction(store, mode)
+  const req = action(tx.objectStore(store))
   return new Promise((resolve, reject) => {
     tx.oncomplete = () => resolve(req.result)
     tx.onerror = tx.onabort = () => reject(tx.error ?? req.error)
@@ -36,12 +45,23 @@ async function run<T>(
 }
 
 export async function listPacks(): Promise<PackSummary[]> {
-  const all = await run<StoredPack[]>('readonly', (s) => s.getAll())
+  const all = await run<StoredPack[]>('packs', 'readonly', (s) => s.getAll())
   return all
     .map(({ id, importedAt, pack }) => ({ id, importedAt, mods: pack.mods }))
     .sort((a, b) => b.importedAt - a.importedAt)
 }
 
-export const loadPack = (id: string) => run<StoredPack | undefined>('readonly', (s) => s.get(id))
-export const savePack = (pack: StoredPack) => run('readwrite', (s) => s.put(pack))
-export const deletePack = (id: string) => run('readwrite', (s) => s.delete(id))
+export const loadPack = (id: string) =>
+  run<StoredPack | undefined>('packs', 'readonly', (s) => s.get(id))
+export const savePack = (pack: StoredPack) => run('packs', 'readwrite', (s) => s.put(pack))
+export const deletePack = (id: string) => run('packs', 'readwrite', (s) => s.delete(id))
+
+export async function listPlans(): Promise<PlanSummary[]> {
+  const all = await run<PlanDoc[]>('plans', 'readonly', (s) => s.getAll())
+  return all.map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
+}
+
+export const loadPlan = (id: string) =>
+  run<PlanDoc | undefined>('plans', 'readonly', (s) => s.get(id))
+export const savePlan = (plan: PlanDoc) => run('plans', 'readwrite', (s) => s.put(plan))
+export const deletePlan = (id: string) => run('plans', 'readwrite', (s) => s.delete(id))

@@ -16,7 +16,7 @@ which the user is happy with — but **dark**.
 
 | Area                          | Content                                                                   |
 | ----------------------------- | ------------------------------------------------------------------------- |
-| Top bar                       | Plan name, game data pack, solve / save actions                           |
+| Top bar                       | Plan picker and plan menu, game data pack, import                         |
 | Floating toolbar (top centre) | Undo, redo, copy, paste, delete, find, arrange                            |
 | Canvas                        | Node graph, dotted background                                             |
 | Right side panel              | Summary (inputs, outputs, to supply, power, unlocks), inspector, messages |
@@ -50,7 +50,8 @@ byproducts are small one-port cards; supply has an accent border.
 - **Footer:** net power (drawn minus generated; a surplus shows as `+` in
   green) and machine count × clock. An Air Collector adds its rate per building, an input bounded by
   the export's range; changing it re-solves. Ideal-rate recipes (plots,
-  turbines) get an "Ideal rate" chip whose tooltip says why. (Planned:
+  turbines) get an "Ideal rate" chip whose tooltip says why; a recipe that
+  new game data changed gets a "Changed" chip ([Plans](#plans)). (Planned:
   somersloops / shards, built and lock flags.)
 - Edges carry a rate label and the slowest unlocked belt or pipe that
   carries it (`2× Mk.3` when one line isn't enough).
@@ -90,9 +91,27 @@ when you want the detail.
   there. A window and the chain are separate canvases: a card does not
   drag from one to the other. Once edited, the grouping is yours until
   "Auto groups" brings the automatic one back.
-- The open windows (where they are, their size) and the hand-made grouping
-  are kept in `localStorage` beside the plan, until plans persist (roadmap
-  M5).
+- The hand-made grouping is saved with the plan. Open windows (where they
+  are, their size) are this browser's view: kept per plan in
+  `localStorage`, never in the plan or its file.
+
+## Plans
+
+Every change is saved at once; there is no save button
+([architecture.md](architecture.md#versioning)).
+
+- **Top bar:** a picker of every plan, and a `⋯` menu: new plan, rename,
+  duplicate, export to file, import from file, delete. A plan file
+  (`<name>.bottleneck.json`) dropped on the window is imported as a new
+  plan; a `.kdata` dropped there is still game data.
+- **Game data changed:** a plan opened with game data that changed
+  recipes of its chain says so at the top of the right panel, naming the
+  changed and the gone ones; changed recipe cards, and module cards holding
+  one, carry a "Changed" chip until "Got it".
+- **Missing items:** products or resources that are not in the current
+  game data are left out of the plan, and the right panel counts them.
+- The first plan of a browser that used the app before plans were saved
+  is the one it had then.
 
 ## Colours
 

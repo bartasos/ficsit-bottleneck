@@ -20,7 +20,12 @@ export type ChainActions = {
   reset: () => void
 }
 
-export type ChainView = { readonly actions: ChainActions; readonly open: ReadonlySet<string> }
+export type ChainView = {
+  readonly actions: ChainActions
+  readonly open: ReadonlySet<string>
+  /** Recipe ids that new game data changed since the plan was last open. */
+  readonly changed: ReadonlySet<string>
+}
 export const [getChain, setChain] = createContext<ChainView>()
 
 /** Per canvas: what the selected node feeds and is fed by; null when nothing is traced. */

@@ -4,9 +4,11 @@
   import { planMachines } from '../core/machines'
   import { assign, autoModules, inGraph, type Module } from '../core/modules'
   import type { Flow } from '../core/pack'
-  import { planChain, type PlanInput, type RecipeRun, type Target } from '../core/planner'
+  import { planChain, type RecipeRun, type Target } from '../core/planner'
+  import { changes, stampOf, type PlanDoc } from '../core/plans'
   import { loadSolver } from '../solver'
-  import type { LoadedPack } from '../state.svelte'
+  import { app, windowsKey, type LoadedPack } from '../state.svelte'
+  import { savePlan } from '../storage'
   import type { ChainActions, Win } from './chain-context'
   import ChainCanvas from './ChainCanvas.svelte'
   import { percent, rate } from './format'
@@ -14,8 +16,8 @@
   import ItemPicker from './ItemPicker.svelte'
   import Splitter from './Splitter.svelte'
 
-  type Props = { data: LoadedPack }
-  let { data }: Props = $props()
+  type Props = { data: LoadedPack; plan: PlanDoc }
+  let { data, plan }: Props = $props()
 
   function stored<T>(key: string, fallback: T): T {
     try {
@@ -25,10 +27,7 @@
     }
   }
 
-  // ponytail: one plan kept in localStorage until plans persist properly (roadmap M5)
-  const blank: PlanInput = { resources: [], targets: [], tier: 4, research: false, rates: {} }
-  let input = $state<PlanInput>(stored('bottleneck.planner', blank))
-  $effect(() => localStorage.setItem('bottleneck.planner', JSON.stringify(input)))
+  const input = $derived(plan.input)
 
   const panels = $state(
     stored('bottleneck.panels', { left: 350, right: 280, leftHidden: false, rightHidden: false }),
@@ -61,18 +60,30 @@
     }
   })
 
-  // ponytail: one grouping kept beside the one plan, until plans persist properly (roadmap M5)
-  const saved = stored('bottleneck.modules', {
-    custom: null as Module[] | null,
-    windows: [] as Win[],
+  // the planner remounts per plan and per game data, so this is "since the plan was last open"
+  // svelte-ignore state_referenced_locally
+  let stale = $state(changes(plan.stamp, data.pack))
+  const flagged = $derived(new Set(stale.changed))
+  const missing = $derived(
+    [...input.resources, ...input.targets].filter((f) => f.itemId && !known(f)).length,
+  )
+  // the stamp follows the chain until changes are acknowledged
+  const fresh = $derived(result?.plan ? stampOf(result.plan, data.pack) : null)
+  $effect(() => {
+    if (fresh && !stale.changed.length && !stale.gone.length) plan.stamp = fresh
   })
-  const grouping = $state({ custom: saved.custom, windows: saved.windows })
-  $effect(() => localStorage.setItem('bottleneck.modules', JSON.stringify(grouping)))
+  $effect(() => {
+    savePlan($state.snapshot(plan)).catch((e: unknown) => (app.error = `Saving failed: ${e}`))
+  })
+
+  // svelte-ignore state_referenced_locally
+  const view = $state(stored(windowsKey(plan.id), { windows: [] as Win[] }))
+  $effect(() => localStorage.setItem(windowsKey(plan.id), JSON.stringify(view)))
 
   const full = $derived(result?.plan ? chainGraph(result.plan, data.pack, input.tier) : null)
   const modules = $derived.by(() => {
     if (!full) return []
-    if (grouping.custom) return inGraph(grouping.custom, full)
+    if (plan.modules) return inGraph(plan.modules, full)
     return autoModules(full, (id) => item(id)?.name ?? id)
   })
   const graph = $derived(
@@ -87,16 +98,16 @@
 
   // any change to the modules makes the grouping hand-made from then on
   const edit = (change: (ms: Module[]) => Module[]) =>
-    (grouping.custom = change($state.snapshot(modules)))
-  const win = (id: string) => grouping.windows.find((w) => w.id === id)
-  const top = () => Math.max(0, ...grouping.windows.map((w) => w.z))
-  const close = (id: string) => (grouping.windows = grouping.windows.filter((w) => w.id !== id))
+    (plan.modules = change($state.snapshot(modules)))
+  const win = (id: string) => view.windows.find((w) => w.id === id)
+  const top = () => Math.max(0, ...view.windows.map((w) => w.z))
+  const close = (id: string) => (view.windows = view.windows.filter((w) => w.id !== id))
   const actions: ChainActions = {
     rate: (id, rate) => (input.rates = { ...input.rates, [id]: rate }),
     toggle: (id) => {
       if (win(id)) return close(id)
-      const n = grouping.windows.length % 8 // a new window cascades from the top left
-      grouping.windows.push({
+      const n = view.windows.length % 8 // a new window cascades from the top left
+      view.windows.push({
         id,
         x: 24 + 28 * n,
         y: 56 + 28 * n,
@@ -126,10 +137,10 @@
       const w = win(id)
       if (w && w.z < top()) w.z = top() + 1
     },
-    closeAll: () => (grouping.windows = []),
-    reset: () => (grouping.custom = null),
+    closeAll: () => (view.windows = []),
+    reset: () => (plan.modules = null),
   }
-  let view = $state<'graph' | 'table'>('graph')
+  let mode = $state<'graph' | 'table'>('graph')
 
   const building = (run: RecipeRun) =>
     data.index.machines.get(run.recipe.machineIds[0] ?? '')?.name ?? '?'
@@ -287,18 +298,19 @@
       <p class="message error">{result.error}</p>
     {:else if graph}
       <div class="view">
-        <button class:active={view === 'graph'} onclick={() => (view = 'graph')}>Graph</button>
-        <button class:active={view === 'table'} onclick={() => (view = 'table')}>Table</button>
+        <button class:active={mode === 'graph'} onclick={() => (mode = 'graph')}>Graph</button>
+        <button class:active={mode === 'table'} onclick={() => (mode = 'table')}>Table</button>
       </div>
-      {#if view === 'graph'}
+      {#if mode === 'graph'}
         {#key structure}
           <ChainCanvas
             {graph}
             index={data.index}
             {modules}
-            windows={grouping.windows}
+            windows={view.windows}
             {inner}
-            custom={!!grouping.custom}
+            custom={!!plan.modules}
+            changed={flagged}
             {actions}
           />
         {/key}
@@ -336,6 +348,31 @@
     max={560}
   />
   <aside inert={panels.rightHidden}>
+    {#if stale.changed.length || stale.gone.length}
+      <section class="notice">
+        <h3>Game data changed</h3>
+        <p>
+          Since this plan was last open, recipes it used changed. The chain is solved again with the
+          new data.
+        </p>
+        {#if stale.changed.length}
+          <p>
+            Changed, marked on the canvas:
+            {stale.changed.map((id) => data.pack.recipes.find((r) => r.id === id)?.name).join(', ')}
+          </p>
+        {/if}
+        {#if stale.gone.length}<p>Gone: {stale.gone.join(', ')}</p>{/if}
+        <button onclick={() => (stale = { changed: [], gone: [] })}>Got it</button>
+      </section>
+    {/if}
+    {#if missing}
+      <section class="notice">
+        <p>
+          {missing === 1 ? '1 product or resource is' : `${missing} products or resources are`} not in
+          this game data, so the plan leaves {missing === 1 ? 'it' : 'them'} out.
+        </p>
+      </section>
+    {/if}
     {#if result?.plan}
       {@const plan = result.plan}
       <section>
@@ -467,5 +504,15 @@
   }
   .error {
     color: var(--danger);
+  }
+  .notice {
+    border-left: 3px solid var(--accent);
+  }
+  .notice p {
+    margin: 0;
+    font-size: 13px;
+  }
+  .notice button {
+    justify-self: start;
   }
 </style>

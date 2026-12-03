@@ -69,6 +69,9 @@
     {#if node.recipe.note}
       <span class="chip end ideal" title={node.recipe.note}>Ideal rate</span>
     {/if}
+    {#if chain.changed.has(node.recipe.id)}
+      <span class="chip end changed" title="New game data changed this recipe">Changed</span>
+    {/if}
   {/snippet}
 </Card>
 
@@ -80,5 +83,12 @@
   .ideal {
     color: var(--muted);
     cursor: help;
+  }
+  .changed {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .ideal + .changed {
+    margin-left: 0;
   }
 </style>

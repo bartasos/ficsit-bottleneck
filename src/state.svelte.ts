@@ -1,11 +1,17 @@
 import { importKdata } from './core/import/kdata'
 import { indexPack, PACK_SCHEMA_VERSION, type DataPack, type PackIndex } from './core/pack'
+import { blankPlan, planFile, readPlan, readPlanFile, type PlanDoc } from './core/plans'
 import {
   deletePack,
+  deletePlan,
   listPacks,
+  listPlans,
   loadPack,
+  loadPlan,
   savePack,
+  savePlan,
   type PackSummary,
+  type PlanSummary,
   type StoredPack,
 } from './storage'
 
@@ -18,6 +24,24 @@ export type LoadedPack = {
 }
 
 const CURRENT_KEY = 'bottleneck.pack'
+const PLAN_KEY = 'bottleneck.plan'
+/** Where a plan's open windows are kept: they belong to this browser, not to the plan. */
+export const windowsKey = (planId: string) => `bottleneck.windows.${planId}`
+const newId = () => crypto.randomUUID()
+
+/** The one plan kept in localStorage before plans were saved (roadmap M5); drop once no such browser is left. */
+function legacyPlan(id: string): PlanDoc | null {
+  const input = localStorage.getItem('bottleneck.planner')
+  if (!input) return null
+  try {
+    const { custom, windows } = JSON.parse(localStorage.getItem('bottleneck.modules') ?? '{}')
+    const old = { name: 'Plan 1', input: JSON.parse(input), modules: custom }
+    if (windows) localStorage.setItem(windowsKey(id), JSON.stringify({ windows }))
+    return { ...readPlan(old), id }
+  } catch {
+    return null // unreadable: start with a blank plan
+  }
+}
 
 class AppState {
   packs = $state.raw<PackSummary[]>([])
@@ -25,13 +49,86 @@ class AppState {
   busy = $state(false)
   error = $state<string | null>(null)
   warnings = $state.raw<string[]>([])
+  plans = $state.raw<PlanSummary[]>([])
+  /** The open plan; the planner edits it in place and saves it. */
+  plan = $state<PlanDoc | null>(null)
 
   async init() {
     await this.guard(async () => {
       this.packs = await listPacks()
       const id = localStorage.getItem(CURRENT_KEY) ?? this.packs[0]?.id
       if (id) await this.select(id)
+      await this.openPlans()
     })
+  }
+
+  /** Opens the last plan, or makes the first one. */
+  private async openPlans() {
+    this.plans = await listPlans()
+    const last = localStorage.getItem(PLAN_KEY)
+    const id = (this.plans.find((p) => p.id === last) ?? this.plans[0])?.id
+    if (id) return this.openPlan(id)
+    await this.add(legacyPlan(newId()) ?? blankPlan(newId(), 'Plan 1'))
+    localStorage.removeItem('bottleneck.planner')
+    localStorage.removeItem('bottleneck.modules')
+  }
+
+  async openPlan(id: string) {
+    const doc = await loadPlan(id)
+    if (!doc) return
+    this.plan = doc
+    localStorage.setItem(PLAN_KEY, id)
+  }
+
+  newPlan() {
+    return this.guard(() => this.add(blankPlan(newId(), `Plan ${this.plans.length + 1}`)))
+  }
+
+  copyPlan() {
+    const plan = this.plan && $state.snapshot(this.plan)
+    if (plan)
+      return this.guard(() => this.add({ ...plan, id: newId(), name: `${plan.name} (copy)` }))
+  }
+
+  renamePlan(name: string) {
+    const plan = this.plan
+    if (!plan) return
+    plan.name = name
+    return this.guard(async () => {
+      await savePlan($state.snapshot(plan))
+      this.plans = await listPlans()
+    })
+  }
+
+  removePlan() {
+    const plan = this.plan
+    if (!plan) return
+    return this.guard(async () => {
+      await deletePlan(plan.id)
+      localStorage.removeItem(windowsKey(plan.id))
+      this.plan = null
+      await this.openPlans()
+    })
+  }
+
+  exportPlan() {
+    if (!this.plan) return
+    const file = new Blob([planFile($state.snapshot(this.plan))], { type: 'application/json' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(file)
+    a.download = `${this.plan.name}.bottleneck.json`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href))
+  }
+
+  importPlan(file: File) {
+    return this.guard(async () => this.add(readPlanFile(await file.text(), newId())))
+  }
+
+  private async add(plan: PlanDoc) {
+    await savePlan(plan)
+    this.plans = await listPlans()
+    await this.openPlan(plan.id)
   }
 
   importFile(file: File) {

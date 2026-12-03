@@ -4,7 +4,8 @@
 
 - **`src/core/`** — the planner itself, plain TypeScript: internal schema,
   importers, rate calculation, the planner's linear programs, the chain
-  graph and its layout (`graph.ts`), its modules (`modules.ts`). The HiGHS
+  graph and its layout (`graph.ts`), its modules (`modules.ts`), saved
+  plans and their file format (`plans.ts`). The HiGHS
   solver is loaded by the UI
   (`src/solver.ts`) and passed in. No Svelte imports, no DOM, no
   `window`. Every function is testable with Vitest in Node.
@@ -20,8 +21,8 @@ library, and lets the solver run in a Web Worker without touching the UI.
 
 ```
 game export file ──► importer ──► data pack ──► plan ──► solver ──► UI
-  (.kdata)            (core/import/)  (internal     (nodes,    (rates, machines,
-                                       schema)       links)     clock, power)
+  (.kdata)            (core/import/)  (internal     (inputs,   (recipes, rates,
+                                       schema)       groups)    machines, power)
 ```
 
 1. The user exports data from their running game (see
@@ -29,14 +30,15 @@ game export file ──► importer ──► data pack ──► plan ──►
 2. An **importer** validates the file and converts it into a **data pack**:
    items, recipes, machines, unlocks in the internal schema. One importer
    per source format; nothing else reads an exporter's format.
-3. A **plan** references recipes in a data pack by id and adds the user's
-   layout: nodes, links, target rates, clock settings.
-4. The **solver** derives rates, machine counts, clock speeds and power
-   from plan + data pack. Until the canvas (M3), the planner takes a plain
-   input (resources, targets, tier) instead of a plan; see
-   [planner.md](planner.md). One solver serves both modes: the planner
-   (roadmap M2) also chooses recipes; for a hand-edited plan (M4) the
-   nodes and links are fixed and it only balances flows.
+3. A **plan** (`src/core/plans.ts`) is what the user asked for —
+   resources, products, tier, building rates — and how they grouped the
+   chain into modules; items and recipes by id. Hand-placed nodes and
+   links come with M4.
+4. The **solver** derives the chain — recipes, rates, machine counts,
+   clock, power — from plan + data pack ([planner.md](planner.md)). Only
+   the plan is saved; the chain is solved again whenever the plan opens.
+   For a hand-edited plan (M4) the nodes and links will be fixed and the
+   solver only balances flows.
 
 ## Internal schema
 
@@ -82,6 +84,19 @@ A name carries its unit where it is not obvious: `durationSec`,
 A data pack carries `schemaVersion` (our schema), its source (format,
 format version and the export's `dataVersion`) and its mod list; storage
 adds the import time. A stored pack with an older `schemaVersion` is not
-loaded: the user imports the file again. Saved plans (roadmap M5) will carry the pack's stamp,
-so after a re-import plans whose recipes changed or disappeared are
-flagged, not silently recomputed.
+loaded: the user imports the file again.
+
+Plans are kept in IndexedDB (store `plans`) and saved on every change.
+
+- A plan carries a **stamp**: for each recipe of its chain as last seen,
+  the name and a hash of its rates and buildings. Opened with game data
+  that changed or dropped one of them, the plan lists them and the canvas
+  marks the changed ones, until the user acknowledges; the stamp then
+  follows the chain again. The chain itself is solved with the new data
+  either way.
+- A **plan file** is JSON: `format: "bottleneck-plan"`, `version` (1) and
+  the plan. Another version is refused. The file is checked with Valibot
+  like an export, and unknown fields are dropped.
+- Open module windows are not part of the plan: they stay in this
+  browser's `localStorage`, per plan, so collaboration (roadmap M10) never
+  syncs one person's view to another.

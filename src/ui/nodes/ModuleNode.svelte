@@ -17,6 +17,7 @@
   const open = $derived(chain.open.has(node.module.id))
   const index = $derived(app.current?.index)
   const icon = $derived(index?.items.get(node.outputs[0]?.itemId ?? '')?.icon ?? null)
+  const changed = $derived(node.members.filter((m) => chain.changed.has(m.recipe.id)).length)
   const buildings = $derived(
     node.members.reduce((sum, m) => sum + (planMachines(m.machines, 1)[0]?.count ?? 0), 0),
   )
@@ -43,6 +44,11 @@
   {#snippet footer()}
     <PowerChip mw={node.powerMW} />
     <span class="chip">{buildings} buildings</span>
+    {#if changed}
+      <span class="chip changed" title="New game data changed {recipes(changed)} in this module">
+        Changed
+      </span>
+    {/if}
     <button
       class="chip end nodrag"
       title="Show its recipes loose"
@@ -56,5 +62,9 @@
 <style>
   button {
     cursor: pointer;
+  }
+  .changed {
+    border-color: var(--accent);
+    color: var(--accent);
   }
 </style>

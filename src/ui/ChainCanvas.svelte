@@ -16,9 +16,10 @@
     inner: (moduleId: string) => ChainGraph | null
     /** The grouping was edited by hand. */
     custom: boolean
+    changed: ReadonlySet<string>
     actions: ChainActions
   }
-  let { graph, index, modules, windows, inner, custom, actions }: Props = $props()
+  let { graph, index, modules, windows, inner, custom, changed, actions }: Props = $props()
 
   const open = $derived(new Set(windows.map((w) => w.id)))
   setChain({
@@ -27,6 +28,9 @@
     },
     get open() {
       return open
+    },
+    get changed() {
+      return changed
     },
   })
   const byId = $derived(new Map(modules.map((m) => [m.id, m])))

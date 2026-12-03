@@ -14,7 +14,24 @@
 
   function importFiles(files: FileList | null | undefined) {
     const file = files?.[0]
-    if (file) app.importFile(file)
+    if (file?.name.endsWith('.json')) app.importPlan(file)
+    else if (file) app.importFile(file)
+  }
+
+  let menu = $state(false)
+  // every menu entry closes the menu
+  const pick = (action: () => void) => () => {
+    menu = false
+    action()
+  }
+  function rename() {
+    const name = prompt('Plan name', app.plan?.name)?.trim()
+    if (name) app.renamePlan(name)
+  }
+  function removePlan() {
+    if (confirm(`Delete the plan "${app.plan?.name}"? Export it first to keep a copy.`)) {
+      app.removePlan()
+    }
   }
 
   function remove() {
@@ -39,6 +56,41 @@
       <button class:active={view === 'planner'} onclick={() => (view = 'planner')}>Planner</button>
       <button class:active={view === 'data'} onclick={() => (view = 'data')}>Game data</button>
     </nav>
+    {#if view === 'planner' && app.plan}
+      <div class="plan">
+        <select
+          aria-label="Plan"
+          value={app.plan.id}
+          onchange={(e) => app.openPlan(e.currentTarget.value)}
+        >
+          {#each app.plans as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+        </select>
+        <details class="menu" bind:open={menu}>
+          <summary class="button" aria-label="Plan actions">⋯</summary>
+          <div class="items">
+            <button onclick={pick(() => app.newPlan())}>New plan</button>
+            <button onclick={pick(rename)}>Rename…</button>
+            <button onclick={pick(() => app.copyPlan())}>Duplicate</button>
+            <button onclick={pick(() => app.exportPlan())}>Export to file</button>
+            <label class="button">
+              Import from file…
+              <input
+                type="file"
+                accept=".json"
+                hidden
+                onchange={(e) => {
+                  menu = false
+                  importFiles(e.currentTarget.files)
+                  e.currentTarget.value = ''
+                }}
+              />
+            </label>
+            <button class="danger" onclick={pick(removePlan)}>Delete</button>
+          </div>
+        </details>
+      </div>
+    {/if}
+    <span class="spacer"></span>
     {#if app.packs.length}
       <select
         aria-label="Game data"
@@ -80,12 +132,10 @@
   {/if}
 
   <main>
-    {#if app.current}
-      {#key app.current.id}
-        {#if view === 'planner'}<Planner data={app.current} />{:else}<DataBrowser
-            data={app.current}
-          />{/if}
-      {/key}
+    {#if app.current && view === 'data'}
+      {#key app.current.id}<DataBrowser data={app.current} />{/key}
+    {:else if app.current && app.plan}
+      {#key `${app.current.id} ${app.plan.id}`}<Planner data={app.current} plan={app.plan} />{/key}
     {:else if !app.busy}
       <div class="empty">
         <h1>No game data yet</h1>
@@ -121,8 +171,53 @@
   nav {
     display: flex;
     gap: 4px;
-    margin-right: auto;
     margin-left: 12px;
+  }
+  .spacer {
+    flex: 1;
+  }
+  /* a select is as wide as its longest option; let it give way on a narrow window */
+  header select {
+    min-width: 0;
+    max-width: 360px;
+  }
+  .plan {
+    display: flex;
+    gap: 4px;
+    min-width: 0;
+    margin-left: 12px;
+  }
+  .menu {
+    position: relative;
+  }
+  .menu summary {
+    list-style: none;
+  }
+  .menu summary::-webkit-details-marker {
+    display: none;
+  }
+  .items {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 20;
+    display: grid;
+    min-width: 170px;
+    padding: 4px;
+    background: var(--raised);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .items > :is(button, label) {
+    border: none;
+    background: none;
+    text-align: left;
+  }
+  .items > :is(button, label):hover {
+    background: var(--panel);
+  }
+  .danger {
+    color: var(--danger);
   }
   nav .active {
     border-color: var(--accent);
