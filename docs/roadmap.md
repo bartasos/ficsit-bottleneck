@@ -86,7 +86,7 @@ balanced chain whose numbers check out in game.
 
 **Done when:** a generated chain can be adjusted and stays balanced.
 
-### M5 — Plans persist, first release ▶
+### M5 — Plans persist, first release ✅
 
 - Autosave to IndexedDB; plan list (new, rename, duplicate, delete).
 - Plan export / import as a file, with version stamp.
@@ -97,7 +97,7 @@ balanced chain whose numbers check out in game.
 **Done when:** a plan survives closing the browser, and friends can open
 the site.
 
-### M10 — Real-time collaboration ▶
+### M10 — Real-time collaboration ✅
 
 Next after M5, decided 2026-12-03.
 
@@ -109,8 +109,9 @@ Next after M5, decided 2026-12-03.
 - Everyone imports their own game data; a plan made with different game
   data (mods, versions) shows a warning.
 - Open windows, selection and zoom stay per person.
-- Built as [collaboration.md](collaboration.md) describes; checked with two
-  browsers against the local relay, not yet on the live site.
+- Built as [collaboration.md](collaboration.md) describes. On the live site
+  a change reached a second browser in 125 ms; the same inputs gave the same
+  chain in both (checked against the local relay, with game data).
 
 **Done when:** two people editing one plan from two browsers see each
 other's changes within a second, and get the same chain.

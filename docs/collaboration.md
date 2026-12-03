@@ -58,7 +58,8 @@ newcomer's blank copy never overwrites the plan; only a room that turns
 out empty (just shared) gets the plan's fields from it. A client reconnects
 by itself, waiting 1, 2, 4 … up to 30 seconds.
 
-Measured with `wrangler dev`: an edit reached another browser in 167 ms
+Measured on the live site: a rename reached another browser in 125 ms.
+With `wrangler dev`: an edit reached another browser in 167 ms
 with the chain re-solved the same on both; the bare relay passes an update
 between two clients in 16 ms. A room's state survives a restart of the
 relay.
