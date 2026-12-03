@@ -7,6 +7,7 @@
   import type { LoadedPack } from '../state.svelte'
   import { percent, rate } from './format'
   import Icon from './Icon.svelte'
+  import ItemPicker from './ItemPicker.svelte'
 
   type Props = { data: LoadedPack }
   let { data }: Props = $props()
@@ -33,7 +34,6 @@
   )
 
   const items = $derived([...data.pack.items].sort((a, b) => a.name.localeCompare(b.name)))
-  const idByName = $derived(new Map(items.map((i) => [i.name.toLowerCase(), i.id])))
   const item = (id: string) => data.index.items.get(id)
   const known = (f: { itemId: string }) => data.index.items.has(f.itemId)
 
@@ -72,26 +72,6 @@
   const addTarget = () =>
     input.targets.push({ itemId: '', kind: 'share', share: 1, priority: 1 } satisfies Target)
 </script>
-
-<datalist id="planner-items">
-  {#each items as i (i.id)}<option value={i.name}></option>{/each}
-</datalist>
-
-{#snippet picker(id: string, set: (id: string) => void)}
-  <Icon path={item(id)?.icon ?? null} size={20} />
-  <input
-    class="item"
-    list="planner-items"
-    placeholder="Item"
-    value={item(id)?.name ?? ''}
-    class:invalid={!item(id)}
-    onchange={(e) => {
-      const found = idByName.get(e.currentTarget.value.trim().toLowerCase())
-      if (found) set(found)
-      else e.currentTarget.value = item(id)?.name ?? ''
-    }}
-  />
-{/snippet}
 
 {#snippet number(value: number, set: (v: number) => void, label: string)}
   <input
@@ -156,7 +136,7 @@
       <h3>Resources you have</h3>
       {#each input.resources as r, i (i)}
         <div class="row">
-          {@render picker(r.itemId, (id) => (r.itemId = id))}
+          <ItemPicker {items} value={r.itemId} onpick={(id) => (r.itemId = id)} />
           {@render number(r.ratePerMin, (v) => (r.ratePerMin = v), 'Rate per minute')}
           <span class="muted">/min</span>
           <button class="remove" aria-label="Remove" onclick={() => input.resources.splice(i, 1)}>
@@ -174,7 +154,7 @@
       {#each input.targets as t, i (i)}
         <div class="target">
           <div class="row">
-            {@render picker(t.itemId, (id) => (t.itemId = id))}
+            <ItemPicker {items} value={t.itemId} onpick={(id) => (t.itemId = id)} />
             <button class="remove" aria-label="Remove" onclick={() => input.targets.splice(i, 1)}>
               ×
             </button>
@@ -283,15 +263,8 @@
   .settings {
     padding-left: 26px;
   }
-  .item {
-    flex: 1;
-    min-width: 0;
-  }
   .number {
     width: 70px;
-  }
-  .invalid {
-    border-color: var(--danger);
   }
   .remove {
     padding: 2px 8px;
