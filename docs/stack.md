@@ -18,6 +18,7 @@ data comes from files the user imports, plans are stored in the browser.
 | **fflate**                              | Zip reading       | Small; reads only the needed entries of the 184 MB `.kdata`                                                                             |
 | **Valibot**                             | Import validation | Small, tree-shakeable schemas that check imported files at the trust boundary and name the failing path                                 |
 | **IndexedDB** (native, no wrapper)      | Persistence       | Holds data packs and icons, too big for `localStorage`; a few lines of promise wrapping in `src/storage.ts` cover it                    |
+| **HiGHS** (`highs`, WebAssembly)        | LP solver         | The planner is a sequence of linear programs ([planner.md](planner.md)); fast and exact                                                 |
 
 Plain Vite + Svelte, **not SvelteKit**: one page, no routing, no server
 rendering. Styling is **plain CSS** — Svelte's component-scoped `<style>` plus
@@ -40,9 +41,9 @@ TypeScript 7 native compiler yet. Revisit when it does.
 
 Added when the feature that needs them is built, not before:
 
-- **LP solver:** HiGHS compiled to WebAssembly (`highs` on npm), run in a
-  Web Worker — roadmap M2. Both the automatic planner and balancing a
-  hand-edited graph are linear programs. GLPK (`glpk.js`) is the fallback.
+- **Web Worker for the solver:** HiGHS runs on the main thread; a solve
+  takes 15–80 ms on the SF+ export. Move it to a worker when solves get
+  slow enough to stutter typing.
 - **Layout canvas:** possibly a WebGL renderer (e.g. PixiJS) for roadmap M9 if
   the DOM-based canvas cannot handle building footprints at scale.
 - **Desktop app:** wrapping the SPA in Tauri, only if reading the export file

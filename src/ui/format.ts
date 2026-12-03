@@ -7,6 +7,8 @@ export const rate = (perMin: number, form: Form | undefined) =>
 
 export const seconds = (sec: number) => `${number.format(sec)} s`
 
+export const percent = (fraction: number) => `${number.format(fraction * 100)} %`
+
 export const unlockLabel = (u: Unlock) =>
   u.kind === 'milestone'
     ? `T${u.tier}`

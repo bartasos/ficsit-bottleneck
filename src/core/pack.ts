@@ -1,6 +1,6 @@
 /** Internal game data model. Every importer produces a DataPack; nothing else reads an exporter's format. */
 
-export const PACK_SCHEMA_VERSION = 1
+export const PACK_SCHEMA_VERSION = 2
 
 export type Form = 'solid' | 'liquid' | 'gas'
 
@@ -56,6 +56,8 @@ export type DataPack = {
   source: { format: 'kdata'; formatVersion: number; dataVersion: string }
   mods: string[]
   items: Item[]
+  /** Ids of items taken from the map: ores, water, oil, gases. */
+  raw: string[]
   recipes: Recipe[]
   machines: Machine[]
 }

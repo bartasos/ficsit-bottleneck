@@ -1,0 +1,366 @@
+<script lang="ts">
+  import type { Highs } from 'highs'
+  import { planMachines } from '../core/machines'
+  import type { Flow } from '../core/pack'
+  import { planChain, type PlanInput, type RecipeRun, type Target } from '../core/planner'
+  import { loadSolver } from '../solver'
+  import type { LoadedPack } from '../state.svelte'
+  import { percent, rate } from './format'
+  import Icon from './Icon.svelte'
+
+  type Props = { data: LoadedPack }
+  let { data }: Props = $props()
+
+  // ponytail: one plan kept in localStorage until plans persist properly (roadmap M5)
+  const KEY = 'bottleneck.planner'
+  const blank: PlanInput = { resources: [], targets: [], tier: 4, research: false }
+  let input = $state<PlanInput>(load())
+  $effect(() => localStorage.setItem(KEY, JSON.stringify(input)))
+
+  function load(): PlanInput {
+    try {
+      return { ...blank, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }
+    } catch {
+      return blank // a corrupt saved plan: start over
+    }
+  }
+
+  let highs = $state.raw<Highs | null>(null)
+  let solverError = $state<string | null>(null)
+  loadSolver().then(
+    (h) => (highs = h),
+    (e: unknown) => (solverError = `The solver failed to load: ${e}`),
+  )
+
+  const items = $derived([...data.pack.items].sort((a, b) => a.name.localeCompare(b.name)))
+  const idByName = $derived(new Map(items.map((i) => [i.name.toLowerCase(), i.id])))
+  const item = (id: string) => data.index.items.get(id)
+  const known = (f: { itemId: string }) => data.index.items.has(f.itemId)
+
+  const result = $derived.by(() => {
+    const plain = $state.snapshot(input)
+    const targets = plain.targets.filter(known)
+    if (!highs || targets.length === 0) return null
+    try {
+      const resources = plain.resources.filter(known)
+      return { plan: planChain(highs, data.pack, { ...plain, resources, targets }) }
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) }
+    }
+  })
+
+  const building = (run: RecipeRun) =>
+    data.index.machines.get(run.recipe.machineIds[0] ?? '')?.name ?? '?'
+  const runs = $derived(
+    [...(result?.plan?.runs ?? [])].sort(
+      (a, b) =>
+        building(a).localeCompare(building(b)) || a.recipe.name.localeCompare(b.recipe.name),
+    ),
+  )
+  const machineCount = $derived(
+    runs.reduce((sum, r) => sum + (planMachines(r.machines, 1)[0]?.count ?? 0), 0),
+  )
+  const available = $derived(new Map(input.resources.map((r) => [r.itemId, r.ratePerMin] as const)))
+
+  function setKind(i: number, kind: string) {
+    const itemId = input.targets[i]?.itemId ?? ''
+    input.targets[i] =
+      kind === 'fixed'
+        ? { itemId, kind: 'fixed', ratePerMin: 10 }
+        : { itemId, kind: 'share', share: 1, priority: 1 }
+  }
+  const addTarget = () =>
+    input.targets.push({ itemId: '', kind: 'share', share: 1, priority: 1 } satisfies Target)
+</script>
+
+<datalist id="planner-items">
+  {#each items as i (i.id)}<option value={i.name}></option>{/each}
+</datalist>
+
+{#snippet picker(id: string, set: (id: string) => void)}
+  <Icon path={item(id)?.icon ?? null} size={20} />
+  <input
+    class="item"
+    list="planner-items"
+    placeholder="Item"
+    value={item(id)?.name ?? ''}
+    class:invalid={!item(id)}
+    onchange={(e) => {
+      const found = idByName.get(e.currentTarget.value.trim().toLowerCase())
+      if (found) set(found)
+      else e.currentTarget.value = item(id)?.name ?? ''
+    }}
+  />
+{/snippet}
+
+{#snippet number(value: number, set: (v: number) => void, label: string)}
+  <input
+    class="number"
+    type="number"
+    min="0"
+    step="any"
+    aria-label={label}
+    {value}
+    onchange={(e) => set(e.currentTarget.valueAsNumber)}
+  />
+{/snippet}
+
+{#snippet flowTable(title: string, flows: Flow[], accent = false)}
+  {#if flows.length}
+    <h3>{title}</h3>
+    <table>
+      <tbody>
+        {#each flows as f (f.itemId)}
+          {@const it = item(f.itemId)}
+          <tr>
+            <td class="name"><Icon path={it?.icon ?? null} size={20} /> {it?.name ?? f.itemId}</td>
+            <td class="num" class:accent>
+              {rate(f.ratePerMin, it?.form)}
+              {#if available.has(f.itemId) && title === 'Resources used'}
+                <span class="muted">of {rate(available.get(f.itemId) ?? 0, it?.form)}</span>
+              {/if}
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  {/if}
+{/snippet}
+
+{#snippet flowList(flows: Flow[], machines: number)}
+  {#each flows as f (f.itemId)}
+    {@const it = item(f.itemId)}
+    <div class="flow">
+      <Icon path={it?.icon ?? null} size={16} />
+      {it?.name ?? f.itemId}
+      <span class="accent">{rate(f.ratePerMin * machines, it?.form)}</span>
+    </div>
+  {/each}
+{/snippet}
+
+<div class="planner">
+  <aside>
+    <section>
+      <h3>Progress</h3>
+      <div class="row">
+        <select bind:value={input.tier} aria-label="Unlocked tier">
+          {#each Array.from({ length: 11 }, (_, t) => t) as t (t)}
+            <option value={t}>Tier {t}</option>
+          {/each}
+        </select>
+        <label><input type="checkbox" bind:checked={input.research} /> MAM & alternates</label>
+      </div>
+    </section>
+
+    <section>
+      <h3>Resources you have</h3>
+      {#each input.resources as r, i (i)}
+        <div class="row">
+          {@render picker(r.itemId, (id) => (r.itemId = id))}
+          {@render number(r.ratePerMin, (v) => (r.ratePerMin = v), 'Rate per minute')}
+          <span class="muted">/min</span>
+          <button class="remove" aria-label="Remove" onclick={() => input.resources.splice(i, 1)}>
+            ×
+          </button>
+        </div>
+      {/each}
+      <button onclick={() => input.resources.push({ itemId: '', ratePerMin: 60 })}>
+        Add resource
+      </button>
+    </section>
+
+    <section>
+      <h3>Products you want</h3>
+      {#each input.targets as t, i (i)}
+        <div class="target">
+          <div class="row">
+            {@render picker(t.itemId, (id) => (t.itemId = id))}
+            <button class="remove" aria-label="Remove" onclick={() => input.targets.splice(i, 1)}>
+              ×
+            </button>
+          </div>
+          <div class="row settings">
+            <select
+              aria-label="Amount"
+              value={t.kind}
+              onchange={(e) => setKind(i, e.currentTarget.value)}
+            >
+              <option value="share">Share</option>
+              <option value="fixed">Fixed rate</option>
+            </select>
+            {#if t.kind === 'fixed'}
+              {@render number(t.ratePerMin, (v) => (t.ratePerMin = v), 'Rate per minute')}
+              <span class="muted">/min</span>
+            {:else}
+              {@render number(t.share, (v) => (t.share = v), 'Share')}
+              <span class="muted">priority</span>
+              {@render number(t.priority, (v) => (t.priority = v), 'Priority')}
+            {/if}
+          </div>
+        </div>
+      {/each}
+      <button onclick={addTarget}>Add product</button>
+      <p class="hint">
+        Fixed rates are met exactly. Shares split what your resources allow; priority 1 is served
+        first.
+      </p>
+    </section>
+  </aside>
+
+  <section class="results">
+    {#if solverError}
+      <p class="error">{solverError}</p>
+    {:else if !highs}
+      <p class="muted">Loading the solver…</p>
+    {:else if !result}
+      <p class="muted">Add a product to make.</p>
+    {:else if result.error}
+      <p class="error">{result.error}</p>
+    {:else if result.plan}
+      {@const plan = result.plan}
+      <div class="summary">
+        <div>{@render flowTable('Products', plan.products, true)}</div>
+        <div>{@render flowTable('To supply', plan.supply, true)}</div>
+        <div>{@render flowTable('Resources used', plan.used)}</div>
+        <div>{@render flowTable('Byproducts', plan.byproducts)}</div>
+      </div>
+
+      <h3>Machines <span class="accent">{machineCount}</span></h3>
+      <table class="runs">
+        <thead>
+          <tr>
+            <th>Recipe</th><th>Building</th><th class="num">Machines</th><th>In</th><th>Out</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each runs as run (run.recipe.id)}
+            {@const m = planMachines(run.machines, 1)[0]}
+            <tr>
+              <td>{run.recipe.name}</td>
+              <td class="muted">{building(run)}</td>
+              <td class="num">{m?.count ?? 0} × {percent(m?.clock ?? 0)}</td>
+              <td>{@render flowList(run.recipe.inputs, run.machines)}</td>
+              <td>{@render flowList(run.recipe.outputs, run.machines)}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {/if}
+  </section>
+</div>
+
+<style>
+  .planner {
+    display: grid;
+    grid-template-columns: 400px 1fr;
+    height: 100%;
+    min-height: 0;
+  }
+  aside {
+    overflow-y: auto;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+  }
+  aside section {
+    display: grid;
+    gap: 8px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  aside > section > button {
+    justify-self: start;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .target {
+    display: grid;
+    gap: 4px;
+    padding-bottom: 6px;
+  }
+  .settings {
+    padding-left: 26px;
+  }
+  .item {
+    flex: 1;
+    min-width: 0;
+  }
+  .number {
+    width: 70px;
+  }
+  .invalid {
+    border-color: var(--danger);
+  }
+  .remove {
+    padding: 2px 8px;
+  }
+  label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .hint {
+    margin: 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .results {
+    overflow-y: auto;
+    padding: 12px 20px 24px;
+  }
+  .summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 0 24px;
+  }
+  h3 {
+    margin: 14px 0 6px;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  td,
+  th {
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+    text-align: left;
+  }
+  th {
+    font-weight: 600;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  td.name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .num {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .flow {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .accent {
+    color: var(--accent);
+  }
+  .muted {
+    color: var(--muted);
+  }
+  .error {
+    color: var(--danger);
+  }
+</style>

@@ -46,7 +46,7 @@ The `.kdata` export ([game-data.md](game-data.md)) becomes a data pack.
 
 ### M2 — Planner core ▶
 
-The goal above, as a linear program solved by HiGHS in a Web Worker.
+The goal above, as linear programs solved by HiGHS ([planner.md](planner.md)).
 
 - Inputs: available resources and rates, targets (priority, percentage or
   fixed amount), unlocked tier, alternate recipes on / off.
@@ -58,6 +58,8 @@ The goal above, as a linear program solved by HiGHS in a Web Worker.
 - SF+ special buildings (crops, air collector, slug hatchery, …): their
   products count as materials to supply until M6 models them.
 - Simple page: input form, results as tables.
+
+Built: the planner and its page. Left: checking a chain in game.
 
 **Done when:** "I have X, I want Y and Z at 70 / 30, tier 4" gives a
 balanced chain whose numbers check out in game.

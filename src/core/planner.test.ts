@@ -1,0 +1,211 @@
+import loadHighs from 'highs'
+import { describe, expect, it } from 'vitest'
+import type { DataPack, Flow, Item, Recipe } from './pack'
+import { planChain, type PlanInput, type Target } from './planner'
+
+const highs = await loadHighs()
+
+const item = (id: string): Item => ({
+  id,
+  name: id,
+  form: 'solid',
+  icon: null,
+  stackSize: 100,
+  sinkPoints: 0,
+  mod: 'Test',
+})
+const flows = (list: [string, number][]): Flow[] =>
+  list.map(([itemId, ratePerMin]) => ({ itemId, ratePerMin }))
+const recipe = (
+  id: string,
+  inputs: [string, number][],
+  outputs: [string, number][],
+  extra: Partial<Recipe> = {},
+): Recipe => ({
+  id,
+  name: id,
+  icon: null,
+  alternate: false,
+  durationSec: 2,
+  inputs: flows(inputs),
+  outputs: flows(outputs),
+  machineIds: ['Machine'],
+  unlocks: [],
+  special: false,
+  mod: 'Test',
+  ...extra,
+})
+
+const pack: DataPack = {
+  schemaVersion: 2,
+  source: { format: 'kdata', formatVersion: 2, dataVersion: 'test' },
+  mods: ['Test'],
+  items: [
+    'Iron Ore',
+    'Copper Ore',
+    'Ingot',
+    'Slag',
+    'Plate',
+    'Wire',
+    'Motor',
+    'Coolant',
+    'Heat',
+    'Oil',
+    'Canister',
+    'Packaged Oil',
+    'Plastic',
+  ].map(item),
+  raw: ['Iron Ore', 'Copper Ore', 'Oil'],
+  machines: [],
+  recipes: [
+    recipe(
+      'Package Oil',
+      [
+        ['Oil', 60],
+        ['Canister', 60],
+      ],
+      [['Packaged Oil', 60]],
+    ),
+    recipe(
+      'Unpackage Oil',
+      [['Packaged Oil', 60]],
+      [
+        ['Oil', 60],
+        ['Canister', 60],
+      ],
+    ),
+    recipe('Refine', [['Oil', 30]], [['Plastic', 20]]),
+    recipe(
+      'Smelt',
+      [['Iron Ore', 30]],
+      [
+        ['Ingot', 30],
+        ['Slag', 5],
+      ],
+    ),
+    recipe('Press', [['Ingot', 30]], [['Plate', 20]]),
+    recipe(
+      'Cool',
+      [['Coolant', 10]],
+      [
+        ['Coolant', 8],
+        ['Heat', 5],
+      ],
+    ),
+    recipe('Draw', [['Copper Ore', 15]], [['Wire', 30]]),
+    recipe(
+      'Assemble',
+      [
+        ['Ingot', 10],
+        ['Wire', 20],
+      ],
+      [['Motor', 5]],
+    ),
+    recipe('Copper Motor', [['Wire', 40]], [['Motor', 5]], {
+      alternate: true,
+      unlocks: [{ kind: 'alternate', tier: 0, name: 'Alt' }],
+    }),
+    recipe('Direct Press', [['Iron Ore', 10]], [['Plate', 10]], {
+      unlocks: [{ kind: 'milestone', tier: 5, name: 'T5' }],
+    }),
+    recipe('Wire Farm', [], [['Wire', 100]], { special: true }),
+  ],
+}
+
+const fixed = (itemId: string, ratePerMin: number): Target => ({
+  itemId,
+  kind: 'fixed',
+  ratePerMin,
+})
+const share = (itemId: string, value = 1, priority = 1): Target => ({
+  itemId,
+  kind: 'share',
+  share: value,
+  priority,
+})
+const run = (input: Partial<PlanInput>) =>
+  planChain(highs, pack, { resources: [], targets: [], tier: 0, research: false, ...input })
+const rates = (list: Flow[]) =>
+  Object.fromEntries(list.map((f) => [f.itemId, Math.round(f.ratePerMin * 1000) / 1000]))
+
+describe('planChain', () => {
+  it('meets a fixed target and lists what to supply', () => {
+    const plan = run({ targets: [fixed('Plate', 20)] })
+    expect(rates(plan.products)).toEqual({ Plate: 20 })
+    expect(rates(plan.supply)).toEqual({ 'Iron Ore': 30 })
+    expect(plan.runs.map((r) => [r.recipe.id, r.machines])).toEqual([
+      ['Smelt', 1],
+      ['Press', 1],
+    ])
+    expect(rates(plan.byproducts)).toEqual({ Slag: 5 })
+  })
+
+  it('makes as much as the resources allow', () => {
+    const plan = run({ resources: flows([['Iron Ore', 60]]), targets: [share('Plate')] })
+    expect(rates(plan.products)).toEqual({ Plate: 40 })
+    expect(rates(plan.used)).toEqual({ 'Iron Ore': 60 })
+    expect(plan.supply).toEqual([])
+  })
+
+  it('splits by share within a priority', () => {
+    const plan = run({
+      resources: flows([['Iron Ore', 90]]),
+      targets: [share('Plate', 70), share('Ingot', 30)],
+    })
+    // 1.5 ingot per plate: 1.5 * 0.7T + 0.3T = 90
+    expect(rates(plan.products)).toEqual({ Plate: 46.667, Ingot: 20 })
+  })
+
+  it('serves priority 1 before priority 2', () => {
+    const plan = run({
+      resources: flows([['Iron Ore', 90]]),
+      targets: [share('Ingot', 1, 2), share('Plate', 1, 1)],
+    })
+    expect(rates(plan.products)).toEqual({ Plate: 60, Ingot: 0 })
+  })
+
+  it('supplies only what the resources cannot replace', () => {
+    // the alternate needs copper only; it must not stand in for the iron
+    const plan = run({
+      resources: flows([['Iron Ore', 30]]),
+      targets: [share('Motor')],
+      research: true,
+    })
+    expect(rates(plan.products)).toEqual({ Motor: 15 })
+    expect(rates(plan.supply)).toEqual({ 'Copper Ore': 30 })
+  })
+
+  it('supplies the rest when a fixed target outgrows the resources', () => {
+    const plan = run({ resources: flows([['Iron Ore', 10]]), targets: [fixed('Plate', 20)] })
+    expect(rates(plan.used)).toEqual({ 'Iron Ore': 10 })
+    expect(rates(plan.supply)).toEqual({ 'Iron Ore': 20 })
+  })
+
+  it('uses only recipes unlocked at the tier', () => {
+    expect(rates(run({ targets: [fixed('Plate', 10)] }).supply)).toEqual({ 'Iron Ore': 15 })
+    expect(rates(run({ targets: [fixed('Plate', 10)], tier: 5 }).supply)).toEqual({
+      'Iron Ore': 10,
+    })
+  })
+
+  it('supplies raw materials that a recipe also outputs, not what they make', () => {
+    expect(rates(run({ targets: [fixed('Plastic', 20)] }).supply)).toEqual({ Oil: 30 })
+  })
+
+  it('supplies an item only a catalyst loop makes', () => {
+    expect(rates(run({ targets: [fixed('Heat', 5)] }).supply)).toEqual({ Coolant: 2 })
+  })
+
+  it('leaves special-building recipes out', () => {
+    expect(rates(run({ targets: [fixed('Wire', 30)] }).supply)).toEqual({ 'Copper Ore': 15 })
+  })
+
+  it('refuses share targets nothing limits', () => {
+    expect(() => run({ targets: [share('Plate')] })).toThrow('Nothing limits Plate')
+  })
+
+  it('rejects invalid input', () => {
+    expect(() => run({ targets: [fixed('Plate', 0)] })).toThrow('Invalid target value 0')
+    expect(() => run({ resources: flows([['Iron Ore', -1]]) })).toThrow('Invalid resource rate')
+  })
+})

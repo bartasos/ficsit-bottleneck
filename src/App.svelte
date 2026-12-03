@@ -1,8 +1,11 @@
 <script lang="ts">
   import { app } from './state.svelte'
   import DataBrowser from './ui/DataBrowser.svelte'
+  import Planner from './ui/Planner.svelte'
 
   app.init()
+
+  let view = $state<'planner' | 'data'>('planner')
 
   const label = (p: { importedAt: number; mods: string[] }) => {
     const mods = p.mods.filter((m) => m !== 'FactoryGame' && m !== 'KLib')
@@ -32,6 +35,10 @@
 <div class="app">
   <header>
     <strong class="brand">Bottleneck<span>+</span></strong>
+    <nav>
+      <button class:active={view === 'planner'} onclick={() => (view = 'planner')}>Planner</button>
+      <button class:active={view === 'data'} onclick={() => (view = 'data')}>Game data</button>
+    </nav>
     {#if app.packs.length}
       <select
         aria-label="Game data"
@@ -74,7 +81,11 @@
 
   <main>
     {#if app.current}
-      {#key app.current.id}<DataBrowser data={app.current} />{/key}
+      {#key app.current.id}
+        {#if view === 'planner'}<Planner data={app.current} />{:else}<DataBrowser
+            data={app.current}
+          />{/if}
+      {/key}
     {:else if !app.busy}
       <div class="empty">
         <h1>No game data yet</h1>
@@ -106,7 +117,16 @@
   }
   .brand {
     font-size: 16px;
+  }
+  nav {
+    display: flex;
+    gap: 4px;
     margin-right: auto;
+    margin-left: 12px;
+  }
+  nav .active {
+    border-color: var(--accent);
+    color: var(--accent);
   }
   .brand span {
     color: var(--accent);

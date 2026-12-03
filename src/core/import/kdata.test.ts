@@ -113,6 +113,12 @@ function kdata(overrides: Record<string, unknown> = {}) {
         { id: ALT, name: 'Alternate: Ingot', tier: 0 },
       ],
     },
+    'catalog/special.json': {
+      resourceSources: [
+        { resourceIds: [ORE] },
+        { resourceIds: [WATER, '/Game/Parts/Desc_Unused'] },
+      ],
+    },
     ...overrides,
   }
   const entries: Record<string, Uint8Array> = {
@@ -141,6 +147,10 @@ describe('importKdata', () => {
 
   it('keeps items that recipes use or make', () => {
     expect(pack.items.map((i) => i.id)).toEqual([ORE, INGOT, WATER])
+  })
+
+  it('marks what extractors take from the map as raw', () => {
+    expect(pack.raw).toEqual([ORE, WATER])
   })
 
   it('converts rates, fractions and fluids', () => {

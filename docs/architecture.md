@@ -3,7 +3,8 @@
 ## Two layers
 
 - **`src/core/`** — the planner itself, plain TypeScript: internal schema,
-  importers, rate calculation, solver. No Svelte imports, no DOM, no
+  importers, rate calculation, the planner's linear programs. The HiGHS
+  solver is loaded by the UI (`src/solver.ts`) and passed in. No Svelte imports, no DOM, no
   `window`. Every function is testable with Vitest in Node.
 - **UI** — `src/App.svelte` and components in `src/ui/` render core data
   and turn user actions into core calls; `src/state.svelte.ts` holds app
@@ -29,7 +30,9 @@ game export file ──► importer ──► data pack ──► plan ──►
 3. A **plan** references recipes in a data pack by id and adds the user's
    layout: nodes, links, target rates, clock settings.
 4. The **solver** derives rates, machine counts, clock speeds and power
-   from plan + data pack. One solver serves both modes: the planner
+   from plan + data pack. Until the canvas (M3), the planner takes a plain
+   input (resources, targets, tier) instead of a plan; see
+   [planner.md](planner.md). One solver serves both modes: the planner
    (roadmap M2) also chooses recipes; for a hand-edited plan (M4) the
    nodes and links are fixed and it only balances flows.
 
@@ -44,6 +47,7 @@ plus the mod list and a source stamp.
   and a `special` flag for recipes on SF+ special buildings.
 - **Machine:** clock range, average power at 100 %, power exponent,
   somersloop slots.
+- **Raw:** ids of the items extractors take from the map.
 
 `indexPack` builds the lookups (made by, used in); `availableAtTier` says
 whether a recipe is unlocked at a tier.
@@ -71,6 +75,7 @@ A name carries its unit where it is not obvious: `durationSec`,
 
 A data pack carries `schemaVersion` (our schema), its source (format,
 format version and the export's `dataVersion`) and its mod list; storage
-adds the import time. Saved plans (roadmap M5) will carry the pack's stamp,
+adds the import time. A stored pack with an older `schemaVersion` is not
+loaded: the user imports the file again. Saved plans (roadmap M5) will carry the pack's stamp,
 so after a re-import plans whose recipes changed or disappeared are
 flagged, not silently recomputed.

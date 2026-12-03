@@ -1,0 +1,327 @@
+import type { Highs } from 'highs'
+import { availableAtTier, type DataPack, type Flow, type Recipe } from './pack'
+
+/** A product to make: a fixed rate (a breakpoint), or a share of what the resources allow. */
+export type Target =
+  | { itemId: string; kind: 'fixed'; ratePerMin: number }
+  /** Shares are relative within one priority; priority 1 is served first. */
+  | { itemId: string; kind: 'share'; share: number; priority: number }
+
+export type PlanInput = {
+  /** What you have; anything else the chain needs becomes material to supply. */
+  resources: Flow[]
+  targets: Target[]
+  tier: number
+  /** Allow MAM research and alternate recipes. */
+  research: boolean
+}
+
+/** One recipe in the chain; `machines` at 100 % clock, fractional. */
+export type RecipeRun = { recipe: Recipe; machines: number }
+
+export type Plan = {
+  runs: RecipeRun[]
+  products: Flow[]
+  /** Materials the chain needs that the resources don't cover. */
+  supply: Flow[]
+  /** Resources consumed. */
+  used: Flow[]
+  byproducts: Flow[]
+}
+
+const OPTIMAL = 7
+const UNBOUNDED = [9, 10] // unbounded, or infeasible-or-unbounded (T = 0 is always feasible)
+/** Below this (per min, or machines) a value is solver tolerance, not a flow. */
+const SHOWN = 1e-3
+
+/** Room for solver tolerance when a found optimum becomes a constraint. */
+const loosen = (v: number) => v + 1e-6 * Math.max(1, Math.abs(v))
+
+/**
+ * Builds the production chain for `input` as a sequence of linear programs (see
+ * docs/planner.md): fixed targets are met exactly; share targets get the most
+ * the resources allow, priority by priority, using no more material to supply
+ * per unit than unavoidable. Throws when nothing limits a share target.
+ */
+export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan {
+  for (const r of input.resources) {
+    if (!(r.ratePerMin >= 0)) throw new Error(`Invalid resource rate ${r.ratePerMin}`)
+  }
+  for (const t of input.targets) {
+    const value = t.kind === 'fixed' ? t.ratePerMin : t.share
+    if (!(value > 0)) throw new Error(`Invalid target value ${value}`)
+  }
+
+  const recipes = pack.recipes.filter(
+    (r) => !r.special && r.machineIds.length > 0 && availableAtTier(r, input.tier, input.research),
+  )
+  const raw = new Set(pack.raw)
+  const makeable = reachable(recipes, raw)
+
+  // Rows: one balance per item. Columns: sparse entries (row -> coefficient).
+  const rows = new Map<string, number>()
+  const row = (id: string) => {
+    if (!rows.has(id)) rows.set(id, rows.size)
+    return rows.get(id) ?? -1
+  }
+  const columns: Map<number, number>[] = []
+  const column = (flows: [string, number][]) => {
+    const entries = new Map<number, number>()
+    for (const [id, v] of flows) entries.set(row(id), (entries.get(row(id)) ?? 0) + v)
+    columns.push(entries)
+    return columns.length - 1
+  }
+
+  const runCols = recipes.map((r) =>
+    column([
+      ...r.outputs.map((f): [string, number] => [f.itemId, f.ratePerMin]),
+      ...r.inputs.map((f): [string, number] => [f.itemId, -f.ratePerMin]),
+    ]),
+  )
+  const resources = merge(input.resources)
+  const useCols = resources.map((f) => column([[f.itemId, 1]]))
+
+  const fixed = merge(
+    input.targets.flatMap((t) =>
+      t.kind === 'fixed' ? [{ itemId: t.itemId, ratePerMin: t.ratePerMin }] : [],
+    ),
+  )
+  fixed.forEach((f) => row(f.itemId))
+  const byPriority = new Map<number, { itemId: string; share: number }[]>()
+  for (const t of input.targets) {
+    if (t.kind === 'share') byPriority.set(t.priority, [...(byPriority.get(t.priority) ?? []), t])
+  }
+  const groups = [...byPriority].sort(([a], [b]) => a - b).map(([, g]) => g)
+  // a group column is its total output rate, split by share
+  const groupCols = groups.map((g) => {
+    const total = g.reduce((s, t) => s + t.share, 0)
+    return column(g.map((t): [string, number] => [t.itemId, -t.share / total]))
+  })
+
+  const items = [...rows.keys()]
+  // raw materials, and items the recipes can't make from them, can be supplied from outside
+  const supplyCols = items
+    .filter((id) => raw.has(id) || !makeable.has(id))
+    .map((id): [string, number] => [id, column([[id, 1]])])
+  const surplusCols = items.map((id) => column([[id, -1]]))
+
+  const n = columns.length
+  const INF = highs.infinity
+  const zeros = () => new Array<number>(n).fill(0)
+  const fixedRate = new Map(fixed.map((f) => [f.itemId, f.ratePerMin]))
+  const rhsFixed = items.map((id) => fixedRate.get(id) ?? 0)
+  const rhsZero = items.map(() => 0)
+
+  type Cap = { coefs: Map<number, number>; upper: number }
+  const solve = (
+    lower: number[],
+    upper: number[],
+    cost: number[],
+    maximize: boolean,
+    rhs: number[],
+    caps: Cap[],
+  ) => {
+    const numRows = items.length + caps.length
+    const starts = [0]
+    const indices: number[] = []
+    const values: number[] = []
+    columns.forEach((entries, c) => {
+      const add = (r: number, v: number | undefined) => {
+        if (v) (indices.push(r), values.push(v))
+      }
+      entries.forEach((v, r) => add(r, v))
+      caps.forEach((cap, j) => add(items.length + j, cap.coefs.get(c)))
+      starts.push(indices.length)
+    })
+    const sense = highs.constants.objectiveSense
+    return highs.withModel(
+      {
+        numCols: n,
+        numRows,
+        sense: maximize ? sense.maximize : sense.minimize,
+        colCost: cost,
+        colLower: lower,
+        colUpper: upper,
+        rowLower: [...rhs, ...caps.map(() => -INF)],
+        rowUpper: [...rhs, ...caps.map((cap) => cap.upper)],
+        matrix: {
+          format: 'csc',
+          numRows,
+          numCols: n,
+          starts: Int32Array.from(starts),
+          indices: Int32Array.from(indices),
+          values: Float64Array.from(values),
+        },
+      },
+      (model) => {
+        model.options.set({ output_flag: false })
+        model.run()
+        const status = model.getModelStatus() as number
+        return status === OPTIMAL
+          ? { status, value: model.getObjectiveValue(), x: model.getSolution().colValue }
+          : { status, value: NaN, x: new Float64Array() }
+      },
+    )
+  }
+  const sparse = (cost: number[]) => new Map(cost.flatMap((v, c) => (v ? [[c, v]] : [])))
+  /** Minimizes each objective in turn, keeping the earlier ones at their optimum. */
+  const lexMin = (
+    lower: number[],
+    upper: number[],
+    rhs: number[],
+    caps: Cap[],
+    objectives: number[][],
+    step: string,
+  ) => {
+    const kept = [...caps]
+    const values: number[] = []
+    let x: Float64Array = new Float64Array()
+    for (const cost of objectives) {
+      const r = solve(lower, upper, cost, false, rhs, kept)
+      if (r.status !== OPTIMAL)
+        throw new Error(`Planner: ${step} failed (HiGHS status ${r.status})`)
+      values.push(r.value)
+      kept.push({ coefs: sparse(cost), upper: loosen(r.value) })
+      x = r.x
+    }
+    return { values, x }
+  }
+
+  const lowerBase = zeros()
+  const upperBase = new Array<number>(n).fill(INF)
+  useCols.forEach((c, j) => (upperBase[c] = resources[j]?.ratePerMin ?? 0))
+  groupCols.forEach((c) => (upperBase[c] = 0))
+  // Supply levels: first avoid supplying anything but raw materials (products of
+  // special buildings, items locked at this tier), then supply as little raw as possible.
+  const levels = [false, true].map((isRaw) => {
+    const cost = zeros()
+    supplyCols.forEach(([id, c]) => (cost[c] = raw.has(id) === isRaw ? 1 : 0))
+    return cost
+  })
+
+  // 1. Supply the fixed targets alone need.
+  const supplyBase = lexMin(lowerBase, upperBase, rhsFixed, [], levels, 'fixed targets').values
+
+  // 2. Per priority: the least supply per unit of the group, then scale it up
+  //    until the resources run out. Supply may only grow at that rate, so a
+  //    route made purely of supplied materials can't stand in for the resources.
+  const budgets = levels.map(sparse)
+  const budgetCaps = () => budgets.map((coefs, l) => ({ coefs, upper: loosen(supplyBase[l] ?? 0) }))
+  const scale: number[] = []
+  const fixScale = (lower: number[], upper: number[]) =>
+    scale.forEach((s, j) => {
+      const c = groupCols[j] ?? -1
+      lower[c] = s * (1 - 1e-6)
+      upper[c] = s
+    })
+  groups.forEach((group, k) => {
+    const c = groupCols[k] ?? -1
+    const upper = upperBase.map((u, i) => (useCols.includes(i) ? INF : u))
+    const lower = lowerBase.slice()
+    lower[c] = upper[c] = 1
+    const perUnit = lexMin(lower, upper, rhsZero, [], levels, 'supply ratio').values
+    // loosened per unit, so the per-unit route's tolerance grows with the output
+    budgets.forEach((coefs, l) => coefs.set(c, -loosen(perUnit[l] ?? 0)))
+
+    const lo = lowerBase.slice()
+    const up = upperBase.slice()
+    fixScale(lo, up)
+    up[c] = INF
+    const cost = zeros()
+    cost[c] = 1
+    const most = solve(lo, up, cost, true, rhsFixed, budgetCaps())
+    if (UNBOUNDED.includes(most.status)) {
+      const names = group.map((t) => pack.items.find((i) => i.id === t.itemId)?.name ?? t.itemId)
+      throw new Error(
+        `Nothing limits ${names.join(', ')}: add a resource they use, or give them a fixed rate`,
+      )
+    }
+    if (most.status !== OPTIMAL) {
+      throw new Error(`Planner: share targets failed (HiGHS status ${most.status})`)
+    }
+    scale.push(most.value)
+  })
+
+  // 3. With the outputs fixed: least supply, then least of the resources, then fewest machines.
+  const lower = lowerBase.slice()
+  const upper = upperBase.slice()
+  fixScale(lower, upper)
+  const useCost = zeros()
+  useCols.forEach((c, j) => {
+    const limit = resources[j]?.ratePerMin ?? 0
+    useCost[c] = limit > 0 ? 1 / limit : 0
+  })
+  const runCost = zeros()
+  runCols.forEach((c) => (runCost[c] = 1))
+  const { x } = lexMin(
+    lower,
+    upper,
+    rhsFixed,
+    budgetCaps(),
+    [...levels, useCost, runCost],
+    'final plan',
+  )
+
+  const value = (c: number) => Math.round((x[c] ?? 0) * 1e9) / 1e9
+  const flows = (cols: [string, number][]) =>
+    cols
+      .map(([itemId, c]) => ({ itemId, ratePerMin: value(c) }))
+      .filter((f) => f.ratePerMin > SHOWN)
+  return {
+    runs: recipes
+      .map((recipe, i) => ({ recipe, machines: value(runCols[i] ?? -1) }))
+      .filter((r) => r.machines > SHOWN),
+    products: merge([
+      ...fixed,
+      ...groups.flatMap((g, k) => {
+        const total = g.reduce((s, t) => s + t.share, 0)
+        return g.map((t) => ({ itemId: t.itemId, ratePerMin: ((scale[k] ?? 0) * t.share) / total }))
+      }),
+    ]),
+    supply: flows(supplyCols),
+    used: flows(resources.map((f, j) => [f.itemId, useCols[j] ?? -1])),
+    byproducts: flows(items.map((id, i) => [id, surplusCols[i] ?? -1])),
+  }
+}
+
+/**
+ * Items the recipes can make from raw materials and from items nothing makes.
+ * Loop recipes don't count as a first source of anything: one that needs its own
+ * output (Coolant in, less Coolant out), or one that undoes another (Unpackage
+ * Steam needs Packaged Steam, which needs Steam). So at a tier without boilers,
+ * Steam is a material to supply, and Steel made with it is still makeable.
+ */
+function reachable(recipes: Recipe[], raw: Set<string>): Set<string> {
+  const makers = new Map<string, Recipe[]>()
+  for (const r of recipes) {
+    for (const f of r.outputs) makers.set(f.itemId, [...(makers.get(f.itemId) ?? []), r])
+  }
+  const loop = (r: Recipe) => {
+    const outs = new Set(r.outputs.map((f) => f.itemId))
+    return r.inputs.some(
+      (i) =>
+        outs.has(i.itemId) ||
+        (makers.get(i.itemId) ?? []).some((s) => s.inputs.some((f) => outs.has(f.itemId))),
+    )
+  }
+  const sources = recipes.filter((r) => !loop(r))
+  const outputs = new Set(sources.flatMap((r) => r.outputs.map((f) => f.itemId)))
+  const made = new Set<string>()
+  const have = (id: string) => raw.has(id) || !outputs.has(id) || made.has(id)
+  let pending = sources
+  for (let before = -1; made.size !== before;) {
+    before = made.size
+    pending = pending.filter((r) => {
+      if (!r.inputs.every((f) => have(f.itemId))) return true
+      r.outputs.forEach((f) => made.add(f.itemId))
+      return false
+    })
+  }
+  return made
+}
+
+function merge(flows: Flow[]): Flow[] {
+  const sum = new Map<string, number>()
+  for (const f of flows) sum.set(f.itemId, (sum.get(f.itemId) ?? 0) + f.ratePerMin)
+  return [...sum].map(([itemId, ratePerMin]) => ({ itemId, ratePerMin }))
+}

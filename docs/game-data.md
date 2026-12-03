@@ -81,6 +81,11 @@ takes under 0.1 s in Node and gives:
 - **Icons:** 421 PNGs, 24 MB. An icon missing from the zip becomes `null`.
 - **Special:** recipes with an `assemblyId` (39) are flagged; they run on
   SF+ special buildings (roadmap M6).
+- **Raw:** kept items listed in any `special.json` `resourceSources[].resourceIds`
+  — 19 in SF+: Dirt, Peat, Loam, Coal, Crude Oil, Nitrogen Gas, the ores
+  (Montanion, Callanite, Aurovite, Siterite, Larrussite), Uranium, Raw
+  Kyalite, SAM, Sulfur, Water, Chlorine Gas, Kerr Crystal, Algal Mass. SF+
+  has no Iron Ore in any recipe; iron comes from Siterite Ore.
 
 The pack's id is the export's `dataVersion`, so importing the same export
 again replaces it.

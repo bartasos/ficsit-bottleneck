@@ -78,6 +78,7 @@ const Catalog = {
   recipes: v.object({ recipes: v.array(RawRecipe) }),
   machines: v.object({ machines: v.array(RawMachine) }),
   progression: v.object({ progression: v.array(Progression) }),
+  special: v.object({ resourceSources: v.array(v.object({ resourceIds: v.array(Id) })) }),
 }
 
 const FORMS: readonly string[] = ['solid', 'liquid', 'gas'] satisfies Form[]
@@ -127,6 +128,10 @@ export function importKdata(zip: Uint8Array): KdataImport {
   )
   const progression = new Map(
     read('catalog/progression.json', Catalog.progression).progression.map((p) => [p.id, p]),
+  )
+  // what miners, pumps and extractors take from the map
+  const extracted = new Set(
+    read('catalog/special.json', Catalog.special).resourceSources.flatMap((s) => s.resourceIds),
   )
 
   const warnings: string[] = []
@@ -223,6 +228,7 @@ export function importKdata(zip: Uint8Array): KdataImport {
       },
       mods: [...new Set(used.map((x) => x.mod))].sort(),
       items: keptItems,
+      raw: keptItems.filter((i) => extracted.has(i.id)).map((i) => i.id),
       recipes,
       machines,
     },

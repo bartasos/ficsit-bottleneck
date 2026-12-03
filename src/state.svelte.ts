@@ -1,5 +1,5 @@
 import { importKdata } from './core/import/kdata'
-import { indexPack, type DataPack, type PackIndex } from './core/pack'
+import { indexPack, PACK_SCHEMA_VERSION, type DataPack, type PackIndex } from './core/pack'
 import {
   deletePack,
   listPacks,
@@ -58,7 +58,10 @@ class AppState {
 
   async select(id: string) {
     const stored = await loadPack(id)
-    if (stored) this.show(stored)
+    if (stored && stored.pack.schemaVersion !== PACK_SCHEMA_VERSION) {
+      this.show(null)
+      this.error = 'This game data was imported by an older version of the app: import it again.'
+    } else if (stored) this.show(stored)
     else localStorage.removeItem(CURRENT_KEY)
   }
 

@@ -23,9 +23,15 @@ which the user is happy with — but **dark**.
 | Bottom left                   | Zoom controls, fit view, grid snap                                        |
 | Bottom right                  | Minimap                                                                   |
 
-Until the canvas lands (roadmap M3), the main area is the **data
-browser**: a list on the left (search, items / recipes, tier filter), the
-selected item's "made by" / "used in" or the selected recipe on the right.
+Until the canvas lands (roadmap M3), the top bar switches between two
+pages:
+
+- **Planner:** inputs on the left (tier, resources, products), results on
+  the right as tables (products, to supply, resources used, byproducts,
+  machines per recipe).
+- **Game data:** a list on the left (search, items / recipes, tier filter),
+  the selected item's "made by" / "used in" or the selected recipe on the
+  right.
 
 ## Node card
 
