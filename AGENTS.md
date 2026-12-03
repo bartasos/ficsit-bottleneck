@@ -1,0 +1,91 @@
+# Bottleneck+ — Agent / AI guide
+
+Factory / production planner for **Satisfactory**, built to work with modded
+games, first of all **Satisfactory Plus (SF+)**. No game data is bundled: the
+user exports it from their own running game and imports the file, so the app
+always matches their game version, SF+ version and mod list.
+
+One repo, one app: a static, local-first web app (Svelte 5 + TypeScript +
+Vite). Repo: `github.com/bartasos/ficsit-bottleneck`.
+
+## Workflow for every task
+
+**Docs-first comes before any other action — answering, planning or
+editing.** It applies to every task, however small it looks: a commit
+message, a rename, a one-line fix. The docs exist precisely to govern the
+small, easy-to-get-wrong things (commit style, units, naming, where code
+goes). If you are about to act without having listed the docs in this
+conversation, stop and list them first.
+
+1. Run `Get-ChildItem docs -Filter *.md | Sort-Object Name` to see the docs.
+2. Read every doc whose title plausibly governs the task, and its examples,
+   **before** drafting output. When unsure whether a doc is relevant, open
+   it — listing is cheap, guessing wrong is not.
+
+Then, scaled to the size of the task:
+
+- Present the plan to the user as todo items (one line for a tiny task —
+  the docs step above is still not optional).
+- Once the user accepts, work through the todo items.
+- Use the skills and commands that fit the task.
+
+## Write down what the digging taught you
+
+When a task forces a deep dive — an exporter's format, a solver quirk, how
+SF+ models some system — the last step is to record that picture so nobody
+has to buy it again: a doc under `docs/` (see
+[docs/writing-docs.md](docs/writing-docs.md)), a short comment at the code
+it concerns, or the agent's own memory for working habits. This is the
+deliberate exception to "comment sparingly" in
+[docs/comments.md](docs/comments.md).
+
+The bar is **confidence, not coverage**: write what you verified, mark what
+is only a partial picture, leave out what you half-guessed. Wrong
+documentation costs more than none.
+
+## Docs
+
+| Doc                                          | Covers                                                                     |
+| -------------------------------------------- | -------------------------------------------------------------------------- |
+| [docs/writing-docs.md](docs/writing-docs.md) | How docs work here: one topic per file, naming, this table, Markdown style |
+| [docs/stack.md](docs/stack.md)               | Chosen tools and why, what is deliberately left out, planned additions     |
+| [docs/architecture.md](docs/architecture.md) | `src/core` vs UI, data flow, internal schema, units, versioning            |
+| [docs/game-data.md](docs/game-data.md)       | Export sources and importers, SF+ gaps, test data (never shipped)          |
+| [docs/roadmap.md](docs/roadmap.md)           | Phases 1–3, open questions, reference projects                             |
+| [docs/build.md](docs/build.md)               | Toolchain setup, scripts, the gate before "done"                           |
+| [docs/typescript.md](docs/typescript.md)     | TypeScript conventions: strictness, naming, types, errors                  |
+| [docs/svelte.md](docs/svelte.md)             | Svelte 5 conventions: runes, components, styling, Svelte Flow              |
+| [docs/comments.md](docs/comments.md)         | Whether and when to comment                                                |
+| [docs/git-commits.md](docs/git-commits.md)   | Commit messages and branches                                               |
+| [docs/encoding.md](docs/encoding.md)         | UTF-8 without BOM, LF, whitespace                                          |
+
+## Non-negotiables
+
+- **English everywhere:** code, comments, docs, commits, UI. Game items,
+  recipes and buildings keep the exact names the game uses.
+- **No game data in the repo.** Not bundled, not committed, not shipped. The
+  dev test data in [docs/game-data.md](docs/game-data.md) has no license — it
+  stays outside the repo.
+- **Importers convert into the internal schema.** Nothing outside
+  `src/core/import/` reads an exporter's format. See
+  [docs/architecture.md](docs/architecture.md).
+- **`src/core/` stays framework-free:** plain TypeScript, no Svelte imports,
+  no DOM. Everything the planner computes is testable without a browser.
+- **The gate before reporting a change done:** `pnpm check`, `pnpm test`,
+  `pnpm build`. See [docs/build.md](docs/build.md).
+- **A doc that a change makes wrong is fixed in the same change.** A new doc
+  gets a row in the table above in the same change.
+- **UTF-8 without BOM, LF, everywhere.** See [docs/encoding.md](docs/encoding.md).
+- **No secrets in the repo**, and build output (`dist/`) is never committed.
+
+## Layout
+
+```
+docs/          one topic per file, indexed in the table above
+src/
+  core/        framework-free TypeScript: schema, importers, calculator, solver
+  App.svelte   app shell
+  main.ts      entry point
+index.html
+vite.config.ts
+```

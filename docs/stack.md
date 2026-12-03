@@ -1,0 +1,49 @@
+# Stack
+
+Goal: modern, fast, lightweight. A static single-page app with no backend:
+data comes from files the user imports, plans are stored in the browser.
+
+## In use
+
+| Tool                                    | Role              | Why                                                                                                                                     |
+| --------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| **TypeScript** (strict)                 | Language          | Types for the internal schema catch importer and calculator mistakes at compile time                                                    |
+| **Svelte 5**                            | UI framework      | Compiles to small, direct DOM updates. Runes (`$state`, `$derived`) recompute "graph changed → rates → node labels" without memo tuning |
+| **Svelte Flow** (`@xyflow/svelte`)      | Node canvas       | Same team and model as React Flow; pan/zoom, handles, edges, minimap. Nodes are plain HTML + CSS, so they are easy to style             |
+| **Vite**                                | Dev server, build | Instant dev reload, Rolldown-based production build                                                                                     |
+| **Vitest**                              | Tests             | Shares Vite's config and transforms; runs `src/core` tests in Node                                                                      |
+| **svelte-check**                        | Type check        | Type-checks `.ts` and `.svelte` files together, plus Svelte's a11y warnings                                                             |
+| **Prettier** + `prettier-plugin-svelte` | Formatting        | One formatter for TS, Svelte, Markdown, JSON                                                                                            |
+| **pnpm**                                | Package manager   | Fast, strict `node_modules` (no undeclared dependencies)                                                                                |
+
+Plain Vite + Svelte, **not SvelteKit**: one page, no routing, no server
+rendering. Styling is **plain CSS** — Svelte's component-scoped `<style>` plus
+custom properties; Svelte Flow themes itself with CSS `light-dark()`.
+
+TypeScript is pinned to `~6.0` because svelte-check does not support the
+TypeScript 7 native compiler yet. Revisit when it does.
+
+## Deliberately left out
+
+| Not used                 | Instead                        | Revisit when                                         |
+| ------------------------ | ------------------------------ | ---------------------------------------------------- |
+| SvelteKit                | Plain Vite SPA                 | We need routes or server rendering                   |
+| Tailwind / CSS framework | Scoped CSS + custom properties | Styling grows hard to keep consistent                |
+| ESLint                   | svelte-check + strict tsconfig | A class of bug shows up that a lint rule would catch |
+| State library            | Runes in `.svelte.ts` modules  | — (Svelte 5 covers it)                               |
+| Backend / accounts       | Local-first, files in and out  | Sharing plans between people becomes a goal          |
+
+## Planned additions
+
+Added when the feature that needs them is built, not before:
+
+- **Import validation:** Valibot (small, tree-shakeable) to check imported
+  files at the trust boundary — first importer.
+- **Persistence:** IndexedDB for data packs and plans (exports are too big
+  for `localStorage`) — first saved plan.
+- **LP solver:** HiGHS compiled to WebAssembly (`highs` on npm), run in a
+  Web Worker — Phase 2. GLPK (`glpk.js`) is the fallback.
+- **Layout canvas:** possibly a WebGL renderer (e.g. PixiJS) for Phase 3 if
+  the DOM-based canvas cannot handle building footprints at scale.
+- **Desktop app:** wrapping the SPA in Tauri, only if reading the export file
+  directly from disk becomes worth it.
