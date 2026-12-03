@@ -28,22 +28,27 @@ pages:
 
 - **Planner:** inputs on the left (tier, resources, products); the chain in
   the middle as a graph or a table of recipes; the summary on the right
-  (machine count, products, to supply, resources used, byproducts).
+  (machine count, products, to supply, resources used, byproducts). Both
+  side panels collapse and resize with the splitter beside them; sizes are
+  kept in `localStorage`.
 - **Game data:** a list on the left (search, items / recipes, tier filter),
   the selected item's "made by" / "used in" or the selected recipe on the
   right.
 
 ## Node card
 
-Built in `src/ui/nodes/` (header and port rows only so far; footer comes
-with power in roadmap M7). Resources, materials to supply, products and
+Modelled on a Production Modeler card the user picked (2026-12-03), built
+in `src/ui/nodes/`. Resources, materials to supply, products and
 byproducts are small one-port cards; supply has an accent border.
 
-- **Header:** icon, recipe name, building name, rate pill (machine count
-  or output rate).
-- **Body:** inputs on the left, outputs on the right; one row per port with
-  icon, name and rate. A port in deficit is highlighted.
-- **Footer:** clock, power, somersloops / shards, built and lock flags.
+- **Header:** recipe icon in a box, recipe name, building name, outlined
+  pill with the main output's rate.
+- **Body:** "Inputs" and "Outputs" labels with counts; one tile per port
+  with name above rate, its icon next to the connector, the connector on
+  the card edge. Long names end in an ellipsis, never overflow. (Planned: a
+  port in deficit is highlighted.)
+- **Footer:** power and machine count × clock. (Planned: somersloops /
+  shards, built and lock flags.)
 - Edges carry a rate label and the slowest unlocked belt or pipe that
   carries it (`2× Mk.3` when one line isn't enough).
 - The chain is laid out left to right with dagre; a new set of nodes is

@@ -1,10 +1,10 @@
 <script lang="ts">
   import { Handle, Position } from '@xyflow/svelte'
   import type { ChainNode } from '../../core/graph'
-  import { planMachines } from '../../core/machines'
+  import { groupPowerMW, planMachines } from '../../core/machines'
   import type { Flow } from '../../core/pack'
   import { app } from '../../state.svelte'
-  import { percent, rate } from '../format'
+  import { percent, power, rate } from '../format'
   import Icon from '../Icon.svelte'
 
   type Props = { data: { node: Extract<ChainNode, { kind: 'recipe' }> } }
@@ -12,11 +12,10 @@
 
   const node = $derived(data.node)
   const index = $derived(app.current?.index)
-  const building = $derived(index?.machines.get(node.recipe.machineIds[0] ?? '')?.name ?? '?')
-  const icon = $derived(
-    node.recipe.icon ?? index?.items.get(node.outputs[0]?.itemId ?? '')?.icon ?? null,
-  )
-  const machines = $derived(planMachines(node.machines, 1)[0])
+  const machine = $derived(index?.machines.get(node.recipe.machineIds[0] ?? ''))
+  const main = $derived(node.outputs[0])
+  const icon = $derived(node.recipe.icon ?? index?.items.get(main?.itemId ?? '')?.icon ?? null)
+  const group = $derived(planMachines(node.machines, 1)[0])
 </script>
 
 {#snippet port(f: Flow, side: 'in' | 'out')}
@@ -27,21 +26,29 @@
       position={side === 'in' ? Position.Left : Position.Right}
       id="{side}:{f.itemId}"
     />
-    <Icon path={item?.icon ?? null} size={18} />
-    <span class="name">{item?.name ?? f.itemId}</span>
-    <span class="rate">{rate(f.ratePerMin, item?.form)}</span>
+    <span class="icon"><Icon path={item?.icon ?? null} size={26} /></span>
+    <span class="text">
+      <span class="name">{item?.name ?? f.itemId}</span>
+      <strong>{rate(f.ratePerMin, item?.form)}</strong>
+    </span>
   </div>
 {/snippet}
 
 <div class="card">
   <header>
-    <Icon path={icon} size={28} />
+    <span class="icon big"><Icon path={icon} size={32} /></span>
     <div class="title">
       <strong>{node.recipe.name}</strong>
-      <span>{building}</span>
+      <span>{machine?.name ?? '?'}</span>
     </div>
-    <span class="pill">{machines?.count ?? 0} × {percent(machines?.clock ?? 0)}</span>
+    {#if main}
+      <span class="pill">{rate(main.ratePerMin, index?.items.get(main.itemId)?.form)}</span>
+    {/if}
   </header>
+  <div class="labels">
+    <span>→ Inputs <b>{node.inputs.length}</b></span>
+    <span><b>{node.outputs.length}</b> Outputs →</span>
+  </div>
   <div class="ports">
     <div>
       {#each node.inputs as f (f.itemId)}{@render port(f, 'in')}{/each}
@@ -50,31 +57,59 @@
       {#each node.outputs as f (f.itemId)}{@render port(f, 'out')}{/each}
     </div>
   </div>
+  <footer>
+    {#if machine && group}
+      <span class="chip power">ϟ {power(groupPowerMW(group, machine))}</span>
+    {/if}
+    <span class="chip">
+      <Icon path={machine?.icon ?? null} size={16} />
+      {group?.count ?? 0} × {percent(group?.clock ?? 0)}
+    </span>
+  </footer>
 </div>
 
 <style>
-  /* heights match the size ChainCanvas gives the layout */
+  /* heights add up to the size ChainCanvas gives the layout */
   .card {
     height: 100%;
     box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: 10px;
     font-size: 12px;
   }
   header {
-    height: 46px;
+    height: 60px;
+    flex: none;
     box-sizing: border-box;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 0 10px;
+    gap: 10px;
+    padding: 0 12px;
     border-bottom: 1px solid var(--border);
+  }
+  .icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+    background: var(--raised);
+  }
+  .icon.big {
+    width: 42px;
+    height: 42px;
   }
   .title {
     flex: 1;
     min-width: 0;
     display: grid;
+  }
+  .title strong {
+    font-size: 14px;
   }
   .title strong,
   .title span {
@@ -87,41 +122,103 @@
   }
   .pill {
     flex: none;
-    padding: 2px 8px;
+    padding: 2px 10px;
+    border: 1px solid var(--accent);
     border-radius: 999px;
-    background: var(--accent);
-    color: var(--accent-text);
+    color: var(--accent);
     font-weight: 600;
   }
+  .labels {
+    height: 26px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .labels b {
+    margin: 0 4px;
+    color: var(--text);
+  }
   .ports {
+    flex: 1;
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    padding: 4px 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+    padding: 0 8px 6px;
+  }
+  .ports > div {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
   }
   .port {
     position: relative;
-    height: 24px;
+    height: 48px;
+    box-sizing: border-box;
     display: flex;
     align-items: center;
-    gap: 5px;
-    padding: 0 10px;
+    gap: 8px;
+    padding: 0 6px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--raised) 60%, transparent);
   }
   .port.out {
     flex-direction: row-reverse;
   }
-  .name {
+  /* connectors sit on the card edge, level with their port */
+  .port.in :global(.svelte-flow__handle) {
+    left: -9px;
+  }
+  .port.out :global(.svelte-flow__handle) {
+    right: -9px;
+  }
+  .text {
     flex: 1;
     min-width: 0;
+    display: grid;
+  }
+  .out .text {
+    text-align: right;
+  }
+  .name {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+    color: var(--muted);
   }
-  .out .name {
-    text-align: right;
-  }
-  .rate {
-    color: var(--accent);
-    white-space: nowrap;
+  .text strong {
+    font-size: 14px;
     font-variant-numeric: tabular-nums;
+  }
+  footer {
+    height: 40px;
+    flex: none;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 8px;
+    border-top: 1px solid var(--border);
+    background: color-mix(in srgb, var(--bg) 50%, transparent);
+    border-radius: 0 0 10px 10px;
+  }
+  .chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  .chip.power {
+    border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+    color: var(--accent);
   }
 </style>

@@ -20,11 +20,11 @@
 
   const nodeTypes = { recipe: RecipeNode, io: IoNode }
 
-  // must match the card CSS in nodes/: header 46 px, rows 24 px, 4 px padding top and bottom
+  // must match the card CSS in nodes/: borders 2, header 60, labels 26, 54 per port row, footer 40
   const size = (n: ChainNode) =>
     n.kind === 'recipe'
-      ? { width: 360, height: 46 + 24 * Math.max(n.inputs.length, n.outputs.length) + 8 + 2 }
-      : { width: 230, height: 52 }
+      ? { width: 440, height: 128 + 54 * Math.max(n.inputs.length, n.outputs.length) }
+      : { width: 260, height: 60 }
 
   // belt or pipe shows in the unit: m³ flows run in pipes
   const linesLabel = (l: Lines | null) =>
@@ -78,8 +78,8 @@
     --xy-edge-stroke-selected: var(--accent);
     --xy-edge-label-background-color: var(--raised);
     --xy-edge-label-color: var(--text);
-    --xy-handle-background-color: var(--muted);
-    --xy-handle-border-color: var(--panel);
+    --xy-handle-background-color: var(--bg);
+    --xy-handle-border-color: var(--muted);
     --xy-minimap-background-color: var(--panel);
     --xy-minimap-node-background-color: var(--raised);
     --xy-controls-button-background-color: var(--raised);
@@ -93,6 +93,11 @@
     padding: 1px 6px;
     border-radius: 999px;
     border: 1px solid var(--border);
+  }
+  .canvas :global(.svelte-flow__handle) {
+    width: 10px;
+    height: 10px;
+    border-width: 2px;
   }
   .canvas :global(.svelte-flow__node.selected > div) {
     border-color: var(--accent);

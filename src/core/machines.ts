@@ -26,3 +26,12 @@ export function planMachines(
   const count = Math.ceil(ratePerMin / (perMachinePerMin * maxClock))
   return [{ count, clock: ratePerMin / (count * perMachinePerMin) }]
 }
+
+/**
+ * Average power of a machine group, MW. A machine's draw grows with clock to the
+ * power of its exponent (about 1.32 for production buildings).
+ */
+export const groupPowerMW = (
+  group: MachineGroup,
+  machine: { powerMW: number; powerExponent: number },
+) => group.count * machine.powerMW * group.clock ** machine.powerExponent

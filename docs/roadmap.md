@@ -110,7 +110,8 @@ type each, with its own settings, in the order chains need them:
 
 ### M7 — Totals that matter
 
-- Power per node (clock curve), power shards, somersloops.
+- Power shards, somersloops (power per node with the clock curve is
+  already on the card).
 - Summary panel: building counts, build cost, power, unlocks needed.
 
 **Done when:** plan totals match the game.

@@ -27,7 +27,7 @@
     position={out ? Position.Right : Position.Left}
     id="{out ? 'out' : 'in'}:{flow?.itemId}"
   />
-  <Icon path={item?.icon ?? null} size={28} />
+  <span class="icon"><Icon path={item?.icon ?? null} size={26} /></span>
   <div class="text">
     <span class="kind">{LABELS[node.kind]}</span>
     <strong title={item?.name}>{item?.name ?? flow?.itemId}</strong>
@@ -46,8 +46,17 @@
     padding: 0 10px;
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: var(--radius);
+    border-radius: 10px;
     font-size: 12px;
+  }
+  .icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+    background: var(--raised);
   }
   .supply {
     border-color: var(--accent);
@@ -70,6 +79,8 @@
     color: var(--accent);
   }
   .rate {
+    font-size: 14px;
+    font-weight: 600;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }

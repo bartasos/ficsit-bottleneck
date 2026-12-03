@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { planMachines, type MachineGroup } from './machines'
+import { groupPowerMW, planMachines, type MachineGroup } from './machines'
 
 const output = (groups: MachineGroup[], perMachine: number) =>
   groups.reduce((sum, g) => sum + g.count * g.clock * perMachine, 0)
@@ -36,5 +36,14 @@ describe('planMachines', () => {
     expect(() => planMachines(-1, 30)).toThrow()
     expect(() => planMachines(60, 0)).toThrow()
     expect(() => planMachines(NaN, 30)).toThrow()
+  })
+})
+
+describe('groupPowerMW', () => {
+  it('scales each machine by clock to the power exponent', () => {
+    const constructor = { powerMW: 4, powerExponent: 1.321928 }
+    expect(groupPowerMW({ count: 3, clock: 1 }, constructor)).toBe(12)
+    expect(groupPowerMW({ count: 1, clock: 2.5 }, constructor)).toBeCloseTo(4 * 3.3578, 3)
+    expect(groupPowerMW({ count: 2, clock: 0.5 }, constructor)).toBeCloseTo(8 * 0.4, 3)
   })
 })

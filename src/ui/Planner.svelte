@@ -10,23 +10,31 @@
   import { percent, rate } from './format'
   import Icon from './Icon.svelte'
   import ItemPicker from './ItemPicker.svelte'
+  import Splitter from './Splitter.svelte'
 
   type Props = { data: LoadedPack }
   let { data }: Props = $props()
 
-  // ponytail: one plan kept in localStorage until plans persist properly (roadmap M5)
-  const KEY = 'bottleneck.planner'
-  const blank: PlanInput = { resources: [], targets: [], tier: 4, research: false }
-  let input = $state<PlanInput>(load())
-  $effect(() => localStorage.setItem(KEY, JSON.stringify(input)))
-
-  function load(): PlanInput {
+  function stored<T>(key: string, fallback: T): T {
     try {
-      return { ...blank, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }
+      return { ...fallback, ...JSON.parse(localStorage.getItem(key) ?? '{}') }
     } catch {
-      return blank // a corrupt saved plan: start over
+      return fallback // corrupt: start over
     }
   }
+
+  // ponytail: one plan kept in localStorage until plans persist properly (roadmap M5)
+  const blank: PlanInput = { resources: [], targets: [], tier: 4, research: false }
+  let input = $state<PlanInput>(stored('bottleneck.planner', blank))
+  $effect(() => localStorage.setItem('bottleneck.planner', JSON.stringify(input)))
+
+  const panels = $state(
+    stored('bottleneck.panels', { left: 350, right: 280, leftHidden: false, rightHidden: false }),
+  )
+  $effect(() => localStorage.setItem('bottleneck.panels', JSON.stringify(panels)))
+  const columns = $derived(
+    `${panels.leftHidden ? 0 : panels.left}px 1px minmax(0, 1fr) 1px ${panels.rightHidden ? 0 : panels.right}px`,
+  )
 
   let highs = $state.raw<Highs | null>(null)
   let solverError = $state<string | null>(null)
@@ -125,8 +133,8 @@
   {/each}
 {/snippet}
 
-<div class="planner">
-  <aside class="inputs">
+<div class="planner" style:grid-template-columns={columns}>
+  <aside inert={panels.leftHidden}>
     <section>
       <h3>Progress</h3>
       <div class="row">
@@ -193,6 +201,13 @@
       </p>
     </section>
   </aside>
+  <Splitter
+    side="left"
+    bind:width={panels.left}
+    bind:collapsed={panels.leftHidden}
+    min={300}
+    max={640}
+  />
 
   <section class="results">
     {#if solverError}
@@ -236,7 +251,14 @@
     {/if}
   </section>
 
-  <aside class="summary">
+  <Splitter
+    side="right"
+    bind:width={panels.right}
+    bind:collapsed={panels.rightHidden}
+    min={220}
+    max={560}
+  />
+  <aside inert={panels.rightHidden}>
     {#if result?.plan}
       {@const plan = result.plan}
       <section>
@@ -253,19 +275,12 @@
 <style>
   .planner {
     display: grid;
-    grid-template-columns: 350px minmax(0, 1fr) 280px;
     height: 100%;
     min-height: 0;
   }
   aside {
     overflow-y: auto;
     background: var(--panel);
-  }
-  .inputs {
-    border-right: 1px solid var(--border);
-  }
-  .summary {
-    border-left: 1px solid var(--border);
   }
   aside section {
     display: grid;
