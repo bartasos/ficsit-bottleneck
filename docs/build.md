@@ -40,6 +40,16 @@ Strictness lives in `tsconfig.json`: `strict`, `noUncheckedIndexedAccess`
 `worker/tsconfig.json` holds the Worker to the same rules, with the Workers
 runtime types instead of the DOM.
 
+## First load
+
+What the first paint doesn't need loads with `import()` when first used,
+each in its own chunk: the HiGHS solver (`src/solver.ts`), Yjs with the
+sync code (`src/sync.svelte.ts`, on the first shared plan) and the
+`.kdata` importer with fflate. That keeps the main chunk at about 390 kB,
+under Vite's 500 kB warning; Svelte Flow, its d3 parts and dagre are the
+bulk of it. Don't raise `chunkSizeWarningLimit` to hide the warning:
+split off the next thing instead.
+
 ## Deploy
 
 The app is served by **Cloudflare Workers** as static files at

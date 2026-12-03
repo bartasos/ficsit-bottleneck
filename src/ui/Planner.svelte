@@ -11,7 +11,8 @@
   import type { ChainActions, Win } from './chain-context'
   import ChainCanvas from './ChainCanvas.svelte'
   import { flash } from './flash'
-  import { percent, power, rate, unlockLabel } from './format'
+  import { copyText } from './clipboard'
+  import { percent, power, rate, shoppingList, unlockLabel } from './format'
   import Icon from './Icon.svelte'
   import ItemPicker from './ItemPicker.svelte'
   import RecipeSettings from './RecipeSettings.svelte'
@@ -188,6 +189,17 @@
   const sum = $derived(result?.plan ? totals(result.plan, data.pack, input) : null)
   const machine = (id: string) => data.index.machines.get(id)
   const available = $derived(new Map(input.resources.map((r) => [r.itemId, r.ratePerMin] as const)))
+
+  let copied = $state(false)
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined
+  async function copyList() {
+    if (!result?.plan || !sum) return
+    const text = shoppingList(plan.name, result.plan, sum, item, (id) => machine(id)?.name ?? '?')
+    if (!(await copyText(text, 'list'))) return
+    copied = true
+    clearTimeout(copiedTimer)
+    copiedTimer = setTimeout(() => (copied = false), 1500)
+  }
 
   function setKind(i: number, kind: string) {
     const itemId = input.targets[i]?.itemId ?? ''
@@ -442,8 +454,14 @@
         {@render flowTable('Byproducts', plan.byproducts)}
       </section>
       <section>
-        <h3>
+        <h3 class="with-action">
           Buildings <span class="accent">{sum.buildings.reduce((n, b) => n + b.count, 0)}</span>
+          <button
+            title="Copies products, buildings, build cost, supply and power as text"
+            onclick={copyList}
+          >
+            {copied ? 'Copied ✓' : 'Copy list'}
+          </button>
         </h3>
         <table>
           <tbody>
@@ -642,6 +660,19 @@
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: var(--muted);
+  }
+  .with-action {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .with-action button {
+    margin-left: auto;
+    padding: 2px 8px;
+    font-size: 12px;
+    text-transform: none;
+    letter-spacing: normal;
+    color: var(--text);
   }
   table {
     width: 100%;

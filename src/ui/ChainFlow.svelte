@@ -114,6 +114,27 @@
   // a canvas that goes away takes its selection with it
   $effect(() => () => app.room?.select(canvas, []))
 
+  // jumping to someone's pointer: centred here at the current zoom; a window opened for it
+  // centres it instead of fitting its canvas to view
+  let el = $state<HTMLElement>()
+  const fit = untrack(() => app.jump?.canvas !== canvas)
+  $effect(() => {
+    const to = app.jump
+    if (!to || !el) return
+    const { clientWidth: width, clientHeight: height } = el
+    untrack(() => {
+      if (to.canvas === canvas) {
+        const { zoom } = viewport
+        viewport = { x: width / 2 - to.x * zoom, y: height / 2 - to.y * zoom, zoom }
+        if (!main) chain.actions.raise(canvas)
+        app.jump = null
+      } else if (main && !chain.open.has(to.canvas)) {
+        if (modules.some((m) => m.id === to.canvas)) chain.actions.toggle(to.canvas)
+        else app.jump = null // a module this browser doesn't have
+      }
+    })
+  })
+
   let edges = $derived(
     graph.edges.map((e): Edge => ({
       id: e.id,
@@ -154,6 +175,7 @@
 <div
   class="flow"
   role="presentation"
+  bind:this={el}
   onpointermove={point}
   onpointerleave={() => app.room?.point(null)}
 >
@@ -162,7 +184,7 @@
     bind:edges
     bind:viewport
     {nodeTypes}
-    fitView
+    fitView={fit}
     minZoom={0.05}
     nodesConnectable={false}
     deleteKey={null}

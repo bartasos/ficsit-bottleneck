@@ -1,6 +1,7 @@
 <script lang="ts">
   import { COLORS } from '../core/presence'
   import { app } from '../state.svelte'
+  import { copyText } from './clipboard'
 
   const room = $derived(app.room)
   const at = $derived(app.savedAt ? ` · ${new Date(app.savedAt).toLocaleTimeString()}` : '')
@@ -38,13 +39,7 @@
   /** Shares the plan if it isn't yet, and puts its link on the clipboard. */
   async function copy() {
     const link = await app.sharePlan()
-    if (!link) return
-    try {
-      await navigator.clipboard.writeText(link)
-    } catch {
-      prompt('Copy the link:', link) // no clipboard access: let the user copy it by hand
-      return
-    }
+    if (!link || !(await copyText(link, 'link'))) return
     copied = true
     clearTimeout(timer)
     timer = setTimeout(() => (copied = false), 1500)
@@ -91,10 +86,18 @@
             ></button>
           {/each}
         </div>
+        <!-- aria-disabled, not disabled: not every browser shows a disabled button's tooltip -->
         {#each room.others as p (p.id)}
-          <div class="person">
+          <button
+            class="person other"
+            aria-disabled={!p.cursor}
+            title={p.cursor
+              ? `Show where ${p.name} is pointing`
+              : `${p.name}'s pointer is not on a canvas`}
+            onclick={() => p.cursor && app.jumpTo(p.cursor)}
+          >
             <span class="dot" style:--who="var(--person-{p.color})"></span>{p.name}
-          </div>
+          </button>
         {/each}
         {#if unnamed}
           <div class="person muted">{unnamed} more, on an older version of the app</div>
@@ -200,6 +203,21 @@
   .person input {
     flex: 1;
     min-width: 0;
+  }
+  .other {
+    margin: 0 -4px;
+    padding: 3px 4px;
+    border-color: transparent;
+    background: none;
+    text-align: left;
+  }
+  .other:hover {
+    border-color: var(--border);
+  }
+  .other[aria-disabled='true'] {
+    cursor: default;
+    border-color: transparent;
+    color: var(--muted);
   }
   .swatches {
     display: flex;

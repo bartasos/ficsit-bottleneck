@@ -1,4 +1,6 @@
-import type { Form, Unlock } from '../core/pack'
+import type { Flow, Form, Item, Unlock } from '../core/pack'
+import type { Plan } from '../core/planner'
+import type { Totals } from '../core/totals'
 
 const number = new Intl.NumberFormat('en', { maximumFractionDigits: 2 })
 
@@ -17,3 +19,41 @@ const UNLOCK_LABELS = { research: 'MAM', alternate: 'Alt', shop: 'Shop', event: 
 
 export const unlockLabel = (u: Unlock) =>
   u.kind === 'milestone' ? `T${u.tier}` : UNLOCK_LABELS[u.kind]
+
+/** A solved plan as plain text to paste anywhere: products, buildings, build cost, supply, power. */
+export function shoppingList(
+  name: string,
+  plan: Pick<Plan, 'products' | 'supply'>,
+  sum: Totals,
+  item: (id: string) => Pick<Item, 'name' | 'form'> | undefined,
+  machine: (id: string) => string,
+) {
+  const flows = (fs: Flow[]) =>
+    fs.map((f) => {
+      const it = item(f.itemId)
+      return `${it?.name ?? f.itemId}: ${rate(f.ratePerMin, it?.form)}`
+    })
+  const section = (title: string, lines: string[]) =>
+    lines.length ? [title, ...lines.map((l) => `- ${l}`)].join('\n') : ''
+  const buildings = sum.buildings.reduce((n, b) => n + b.count, 0)
+  const sections = [
+    name,
+    section('Products', flows(plan.products)),
+    section(
+      `Buildings (${number.format(buildings)})`,
+      sum.buildings.map((b) => `${machine(b.machineId)}: ${number.format(b.count)}`),
+    ),
+    section(
+      'Build cost',
+      sum.cost.map((c) => `${item(c.itemId)?.name ?? c.itemId}: ${number.format(c.amount)}`),
+    ),
+    section('To supply', flows(plan.supply)),
+    section('Power', [
+      `Drawn: ${power(sum.drawMW)}`,
+      ...(sum.madeMW ? [`Made: ${power(sum.madeMW)}`] : []),
+      ...(sum.shards ? [`Power shards: ${sum.shards}`] : []),
+      ...(sum.sloops ? [`Somersloops: ${sum.sloops}`] : []),
+    ]),
+  ]
+  return `${sections.filter(Boolean).join('\n\n')}\n`
+}

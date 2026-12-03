@@ -31,7 +31,11 @@ pages:
   the right, the clicked recipe's settings ([Recipe settings](#recipe-settings))
   above the summary: products, to supply, resources used, byproducts;
   buildings per type with power drawn, made and to spare (or short), power
-  shards and somersloops; build cost; unlocks. Both
+  shards and somersloops; build cost; unlocks. "Copy list" beside
+  Buildings puts a shopping list on the clipboard as plain text: plan name,
+  products, buildings per type, build cost, to supply, power drawn and
+  made, shards and somersloops when any (a prompt to copy by hand without
+  clipboard access). Both
   side panels collapse and resize with the splitter beside them; sizes are
   kept in `localStorage`.
 - **Game data:** a list on the left (search, items / recipes, tier filter),
@@ -162,7 +166,10 @@ Every change is saved at once; there is no save button
   in each person's colour, "Connecting…" or "Offline"; "Stop sharing" is
   in the menu. Without clipboard access the link comes up to copy by hand.
 - **People:** hovering "n here" lists everyone with their colour. Your own
-  row is where you change your name and pick your colour of 8.
+  row is where you change your name and pick your colour of 8. Clicking
+  someone else's row centres your view on their pointer once, at your zoom
+  ([collaboration.md](collaboration.md#who-is-here)); a row whose pointer
+  is off every canvas is greyed and its tooltip says so.
 - **Others on the canvas** ([collaboration.md](collaboration.md#who-is-here)):
   their pointer, an arrow in their colour with their name beside it; the
   cards they selected, outlined in their colour.

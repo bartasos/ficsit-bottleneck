@@ -59,6 +59,12 @@ It goes through the relay as text and is never stored.
   canvas (`chain`, or a module's id for its window), so they land on the
   same node whatever each person's zoom. The pointer is sent at most every
   80 ms; a canvas shows only the pointers and selections on it.
+- **Jumping to someone:** clicking their row in the people list centres
+  your view on their pointer once, at your zoom; it does not follow them.
+  A pointer in a module's window you don't have open opens that window,
+  centred on it instead of fitted to view. The request is held in
+  `app.jump` and the canvas it names takes it (`ChainFlow.svelte`); with
+  no canvas showing (table view) it is dropped.
 - **Who changed what:** the relay names the sender before each update it
   passes on, so the app knows whose colour to flash the changed fields in
   (`changedKeys` in `src/core/plans.ts`).

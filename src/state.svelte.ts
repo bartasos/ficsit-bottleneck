@@ -1,5 +1,4 @@
 import { untrack } from 'svelte'
-import { importKdata } from './core/import/kdata'
 import { indexPack, PACK_SCHEMA_VERSION, type DataPack, type PackIndex } from './core/pack'
 import {
   blankPlan,
@@ -31,8 +30,8 @@ import {
   type PlanSummary,
   type StoredPack,
 } from './storage'
-import { COLORS } from './core/presence'
-import { Room, type Identity, type Peer } from './sync.svelte'
+import { COLORS, type Presence } from './core/presence'
+import type { Identity, Peer, Room } from './sync.svelte'
 
 export type LoadedPack = {
   id: string
@@ -102,6 +101,8 @@ class AppState {
   saveFailed = $state(false)
   me = $state(storedMe())
   flash = $state.raw<Flash | null>(null)
+  /** A spot to centre once, someone's pointer: the canvas it names takes it (ChainFlow). */
+  jump = $state.raw<Presence['cursor']>(null)
   canUndo = $state(false)
   canRedo = $state(false)
   /** This browser's edits of the open plan since it opened, to undo and redo. */
@@ -249,21 +250,35 @@ class AppState {
     return this.add({ ...blankPlan(newId(), 'Shared plan'), room })
   }
 
+  jumpTo(cursor: Presence['cursor']) {
+    this.jump = cursor
+    // left untaken when no canvas shows (table view): dropped, not taken by one that opens later
+    setTimeout(() => (this.jump = null))
+  }
+
   setMe(me: Identity) {
     this.me = me
     localStorage.setItem(ME_KEY, JSON.stringify(me))
     this.room?.say()
   }
 
+  /** Joins the plan's room; Yjs and the rest of the sync code load with the first shared plan. */
   private connect(room: string) {
-    this.room = new Room(
-      room,
-      () => ({
-        ...sharedOf($state.snapshot(this.plan) ?? blankPlan('', '')),
-        madeWith: this.current ? madeWith(this.current.pack) : undefined,
-      }),
-      (fields, by) => this.applyShared(fields, by),
-      () => this.me,
+    import('./sync.svelte').then(
+      ({ Room }) => {
+        // another plan opened, or sharing stopped, while it loaded
+        if (this.plan?.room !== room || this.room) return
+        this.room = new Room(
+          room,
+          () => ({
+            ...sharedOf($state.snapshot(this.plan) ?? blankPlan('', '')),
+            madeWith: this.current ? madeWith(this.current.pack) : undefined,
+          }),
+          (fields, by) => this.applyShared(fields, by),
+          () => this.me,
+        )
+      },
+      (e: unknown) => (this.error = `Joining the shared plan failed: ${e}`),
     )
   }
 
@@ -347,6 +362,7 @@ class AppState {
   importFile(file: File) {
     return this.guard(async () => {
       const bytes = new Uint8Array(await file.arrayBuffer())
+      const { importKdata } = await import('./core/import/kdata')
       const { pack, icons, warnings } = importKdata(bytes)
       const stored: StoredPack = {
         id: pack.source.dataVersion,
