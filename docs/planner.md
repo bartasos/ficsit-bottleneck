@@ -44,6 +44,9 @@ WebAssembly loading.
   recipe's max clock (its own or the plan's, within the building's range),
   so a count caps the recipe's machines at count × that clock; with a limit
   on the same recipe, the tighter bound wins.
+- **Plans as buildings** (`embeds`): copies of other saved plans, each its
+  name, its whole input (its own embedded plans included) and the id of the
+  plan it was copied from ([Plans as buildings](#plans-as-buildings)).
 - **Output:** recipe runs (machines at 100 % clock, fractional), products,
   materials to supply, resources used, byproducts. Values under `1e-3` are
   solver tolerance and dropped. Each run also says how it is built
@@ -53,16 +56,21 @@ WebAssembly loading.
   above 100 %; the somersloops in them; power drawn, which grows with clock
   to the building's exponent and with the boost to the amplifier's (2×
   output draws 4× power).
+  Each embedded plan in use comes with its copies (fractional), its own
+  solved chain and its net flows per copy.
 - **Totals** (`src/core/totals.ts`): buildings per type, their build cost,
   power drawn and made, shards, somersloops, and per recipe the unlock
   that allows it at the plan's tier (the lowest milestone if one does;
-  tier 0, the HUB tutorial, is left out).
+  tier 0, the HUB tutorial, is left out). An embedded plan adds its own
+  totals per copy times its copies, unlocks at its own tier; buildings (per
+  type), shards and somersloops are rounded up to whole ones: 2.5 copies of
+  3 Smelters are 8 Smelters.
 
 ## The model
 
-Columns: one per recipe run, resource use (capped at what the user has),
-supply, surplus per item, and one scale per priority group of share
-targets. Rows: one balance per item, equal to the fixed target rate (0 for
+Columns: one per recipe run, one per embedded plan (its copies), resource
+use (capped at what the user has), supply, surplus per item, and one scale
+per priority group of share targets. Rows: one balance per item, equal to the fixed target rate (0 for
 the rest). A group's scale is its total output; its column takes
 `share / total` of it from each target item.
 
@@ -111,6 +119,35 @@ no way to make a fixed target make step 1 infeasible, and the planner says
 Each optimum that becomes a constraint is loosened by `1e-6` relative
 (`loosen`), or tolerance makes the next solve infeasible.
 
+## Plans as buildings
+
+A saved plan B used in plan A (roadmap M8) is planned like a recipe whose
+run is one copy of B:
+
+1. B is solved alone (`planChain` on B's input, same game data), at B's own
+   tier, research, clock and card settings. If that fails, so does A, with
+   an error that starts `In "B", used as a building:`. Products or
+   resources of B that this game data lacks are such a failure.
+2. One copy takes in what B uses and supplies, and puts out B's products
+   and byproducts, net, power included: a power plant plan is a generator.
+3. A gets a column for B's copies, fractional and at least 0, entering the
+   item balances like a recipe run. In the last step a copy weighs its
+   machines (B's own embedded plans included).
+4. **B alone makes its products in A**, as if locked: A's recipes whose main
+   output is one of B's products are left out. Without this rule A mostly
+   made them itself, since B solved alone wastes what A's chain could share,
+   and the plan the user put in read "not used". Which and how many copies
+   is still the solver's choice: two plans making Plate compete on supply.
+5. Embedded plans count as a source in "who can be supplied", like recipes.
+
+A plan stays self-contained: its embedded plans are copies, so plan files
+and shared plans carry them, and changing B changes A only when A takes
+B's new version (`withEmbed` in `src/core/plans.ts`; the UI's "Update").
+Copies form a tree, never a cycle: a plan that holds a copy of A can't go
+into A. Plans nest at most 4 deep (`MAX_NESTING`), at most 32 in one tree
+(`MAX_EMBEDS`, checked on every plan read from a file or a peer): every
+solve of A solves each of them again.
+
 On the SF+ export a solve takes 15–80 ms, on the main thread.
 
 ## Known limits
@@ -123,6 +160,10 @@ On the SF+ export a solve takes 15–80 ms, on the main thread.
   limits on two, are not offered. A building count is a maximum too: it
   caps the recipe, and the buildings it sets clock down to what the chain
   needs of them.
+- **A copy is B as planned.** Fractional copies scale B's flows and power
+  linearly; buildings are rounded up per type, not re-planned for the
+  part copy. Recipes inside an embedded plan are not stamped, so new game
+  data that changes them is not flagged on A.
 - **An at-most limit or a building count and share targets.** A group's
   supply per unit is measured at one unit of output, where such a bound
   rarely binds; if it binds at the group's full scale, the group stops there

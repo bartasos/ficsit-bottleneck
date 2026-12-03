@@ -58,6 +58,7 @@ const plan: Plan = {
   supply: [flow('Ore', 20)],
   used: [flow('Ore', 100)],
   byproducts: [],
+  embeds: [],
 }
 
 describe('chainGraph', () => {
@@ -118,6 +119,7 @@ describe('chainGraph', () => {
         supply: [],
         used: [flow('Ore', 105)],
         byproducts: [],
+        embeds: [],
       },
       { ...pack, machines: [machine('Machine', 4), machine('Turbine', 0)] },
       0,
@@ -137,6 +139,7 @@ describe('chainGraph', () => {
         supply: [],
         used: [],
         byproducts: [],
+        embeds: [],
       },
       { ...pack, machines: [machine('Machine', 4), machine('Turbine', 0)] },
       0,

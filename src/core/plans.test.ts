@@ -13,7 +13,9 @@ import {
   same,
   sharedOf,
   stampOf,
+  outdated,
   undoOf,
+  withEmbed,
 } from './plans'
 
 const recipe = (id: string, ratePerMin: number): Recipe => ({
@@ -53,6 +55,7 @@ const chain = (recipes: Recipe[]): Plan => ({
   supply: [],
   used: [],
   byproducts: [],
+  embeds: [],
 })
 
 describe('plan stamp', () => {
@@ -99,6 +102,7 @@ describe('plan file', () => {
       sloops: { Plate: 2 },
       limits: { Plate: { itemId: 'Plate', kind: 'max' as const, ratePerMin: 780 } },
       counts: { Plate: 4 },
+      embeds: [{ planId: 'p', name: 'Plates', input: blankPlan('p', 'Plates').input }],
     },
     modules: [{ id: 'm', name: 'Plates', nodeIds: ['r:Plate'] }],
     stamp: { Plate: { name: 'Plate', hash: 'x1' } },
@@ -141,6 +145,7 @@ describe('shared plan', () => {
         'clock',
         'clocks',
         'counts',
+        'embeds',
         'limits',
         'locked',
         'sloops',
@@ -224,6 +229,15 @@ describe('changedKeys', () => {
     )
   })
 
+  it('marks an embedded plan copied again, and the list when one went', () => {
+    const plates = { planId: 'p', name: 'Plates', input: blankPlan('p', 'Plates').input }
+    const with1 = { ...was, embeds: [plates] }
+    expect([...changedKeys(was, with1)]).toEqual(['node:plan:p'])
+    const renamed = { ...was, embeds: [{ ...plates, name: 'Iron plates' }] }
+    expect([...changedKeys(with1, renamed)]).toEqual(['node:plan:p'])
+    expect([...changedKeys(with1, was)]).toEqual(['embeds'])
+  })
+
   it('marks a list whose row went, and the progress settings', () => {
     const now = { ...was, resources: [], clock: 2 }
     expect([...changedKeys(was, now)].sort()).toEqual(['progress', 'resources'])
@@ -250,5 +264,56 @@ describe('undo', () => {
     const edit = editOf(was, { ...was, name: 'Engines', tier: 6 })
     const later = { ...was, name: 'Engines', tier: 7 }
     expect(edit && undoOf(later, edit, 'before')).toEqual({ name: 'Motors' })
+  })
+})
+
+describe('embedded plans', () => {
+  const a = blankPlan('a', 'Frames')
+  const b = { ...blankPlan('b', 'Plates'), input: { ...blankPlan('b', '').input, tier: 2 } }
+
+  it('copies a plan in, and again in place of its old copy', () => {
+    const embeds = withEmbed(a, b)
+    expect(embeds).toEqual([{ planId: 'b', name: 'Plates', input: b.input }])
+    const into = { ...a, input: { ...a.input, embeds } }
+    const later = { ...b, name: 'Iron plates', input: { ...b.input, tier: 3 } }
+    expect(outdated(embeds[0]!, b)).toBe(false)
+    expect(outdated(embeds[0]!, later)).toBe(true)
+    expect(withEmbed(into, later)).toEqual([
+      { planId: 'b', name: 'Iron plates', input: later.input },
+    ])
+  })
+
+  it('fills in what an older plan lacks, so it is not taken for changed', () => {
+    const { limits: _, embeds: __, ...old } = b.input
+    const older = { ...b, input: old }
+    const [copy] = withEmbed(a, older)
+    expect(copy?.input).toEqual(b.input)
+    expect(copy && outdated(copy, older)).toBe(false)
+  })
+
+  it('refuses a plan that holds the plan it would go in', () => {
+    const holder = { ...b, input: { ...b.input, embeds: withEmbed(b, a) } }
+    expect(() => withEmbed(a, holder)).toThrow('"Plates" holds this plan already')
+    expect(() => withEmbed(a, a)).toThrow('holds this plan already')
+  })
+
+  it('refuses plans nested too deep or too many, also from someone else', () => {
+    let deep = blankPlan('p0', 'P0')
+    for (let i = 1; i <= 4; i++) {
+      const next = blankPlan(`p${i}`, `P${i}`)
+      deep = { ...next, input: { ...next.input, embeds: withEmbed(next, deep) } }
+    }
+    expect(() => withEmbed(a, deep)).toThrow('nest more than 4 deep')
+    const deeper = sharedOf({
+      ...a,
+      input: { ...a.input, embeds: [{ planId: 'x', name: 'X', input: deep.input }] },
+    })
+    expect(() => readShared(JSON.parse(JSON.stringify(deeper)))).toThrow('nest more than 4 deep')
+    const many = Array.from({ length: 33 }, (_, i) => ({
+      planId: `${i}`,
+      name: `${i}`,
+      input: b.input,
+    }))
+    expect(() => readShared({ ...sharedOf(a), embeds: many })).toThrow('More than 32 plans')
   })
 })

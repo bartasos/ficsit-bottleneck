@@ -56,6 +56,7 @@ const plan = {
   supply: [],
   used: [],
   byproducts: [],
+  embeds: [],
 }
 
 describe('totals', () => {
@@ -81,5 +82,38 @@ describe('totals', () => {
   it('lists one unlock per recipe, the lowest milestone where one does it, not tier 0', () => {
     expect(sum.unlocks).toEqual([milestone(2), milestone(3), alt])
     expect(totals(plan, pack, { tier: 1, research: true }).unlocks).toEqual([alt])
+  })
+
+  it('counts an embedded plan per copy, at its own tier, rounded up to whole buildings', () => {
+    const outer = {
+      ...plan,
+      runs: [],
+      embeds: [
+        {
+          embed: {
+            planId: 'B',
+            name: 'B',
+            input: { resources: [], targets: [], tier: 4, research: true },
+          },
+          copies: 2.5,
+          plan,
+          inputs: [],
+          outputs: [],
+        },
+      ],
+    }
+    const sum = totals(outer, pack, { tier: 0, research: false })
+    expect(sum.buildings).toEqual([
+      { machineId: 'Smelter', count: 8 },
+      { machineId: 'Press', count: 5 },
+      { machineId: 'Turbine', count: 5 },
+    ])
+    expect(sum.cost).toEqual([
+      { itemId: 'Rotor', amount: 55 },
+      { itemId: 'Plate', amount: 50 },
+    ])
+    expect(sum.drawMW).toBe(2.5 * 25)
+    expect(sum.madeMW).toBe(1000)
+    expect(sum.unlocks).toEqual([milestone(2), milestone(3), alt])
   })
 })

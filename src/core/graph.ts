@@ -2,7 +2,8 @@ import { Graph, layout } from '@dagrejs/dagre'
 import type { Build } from './machines'
 import type { Module } from './modules'
 import { availableAtTier, POWER, type DataPack, type Flow, type Recipe } from './pack'
-import type { Plan } from './planner'
+import type { EmbedRun, Plan } from './planner'
+import { totals } from './totals'
 
 type Ports = { id: string; inputs: Flow[]; outputs: Flow[] }
 /** What its buildings draw minus what they generate, MW: below zero, a surplus. */
@@ -19,6 +20,8 @@ type IoKind = 'resource' | 'supply' | 'product' | 'byproduct' | 'in' | 'out'
 export type ChainNode =
   | RecipeNode
   | (Ports & Power & { kind: 'module'; module: Module; members: RecipeNode[] })
+  /** An embedded plan, all its copies; `buildings` per copy. */
+  | (Ports & Power & { kind: 'plan'; run: EmbedRun; buildings: number })
   | (Ports & { kind: IoKind })
 
 /** Lines of one belt or pipe tier that carry a connection. */
@@ -40,6 +43,9 @@ export type ChainGraph = { nodes: ChainNode[]; edges: ChainEdge[] }
 const EPS = 1e-3
 
 const goods = (f: Flow) => f.itemId !== POWER
+/** Flows of one run times `n` runs, without power. */
+const times = (flows: Flow[], n: number) =>
+  flows.filter(goods).map((f) => ({ itemId: f.itemId, ratePerMin: f.ratePerMin * n }))
 
 const io = (kind: IoKind, f: Flow): ChainNode => {
   const source = kind === 'resource' || kind === 'supply' || kind === 'in'
@@ -48,8 +54,6 @@ const io = (kind: IoKind, f: Flow): ChainNode => {
 
 /** The plan's recipe runs as nodes with actual rates and net power. */
 function recipeNodes(plan: Plan): RecipeNode[] {
-  const scale = (flows: Flow[], machines: number) =>
-    flows.filter(goods).map((f) => ({ itemId: f.itemId, ratePerMin: f.ratePerMin * machines }))
   return plan.runs.map((r) => {
     const made = r.recipe.outputs.filter((f) => !goods(f))
     return {
@@ -58,8 +62,8 @@ function recipeNodes(plan: Plan): RecipeNode[] {
       recipe: r.recipe,
       machines: r.machines,
       build: r.build,
-      inputs: scale(r.recipe.inputs, r.machines),
-      outputs: scale(r.recipe.outputs, r.machines),
+      inputs: times(r.recipe.inputs, r.machines),
+      outputs: times(r.recipe.outputs, r.machines),
       powerMW: r.build.powerMW - made.reduce((sum, f) => sum + f.ratePerMin * r.machines, 0),
     }
   })
@@ -135,8 +139,8 @@ function connect(nodes: ChainNode[], pack: DataPack, tier: number): ChainEdge[] 
 
 /**
  * The plan as nodes and connections: resources and materials to supply feed the
- * recipes, which feed products and byproducts. Each of the `collapsed` modules is
- * one node with what its recipes take in and put out, net.
+ * recipes and embedded plans, which feed products and byproducts. Each of the
+ * `collapsed` modules is one node with what its recipes take in and put out, net.
  */
 export function chainGraph(
   plan: Plan,
@@ -151,11 +155,24 @@ export function chainGraph(
     const id = `module:${module.id}`
     return members.length ? [{ id, kind: 'module', module, members, ...net(members) }] : []
   })
+  const plans = plan.embeds.map((run): ChainNode => {
+    const each = totals(run.plan, pack, run.embed.input)
+    return {
+      id: `plan:${run.embed.planId}`,
+      kind: 'plan',
+      run,
+      inputs: times(run.inputs, run.copies),
+      outputs: times(run.outputs, run.copies),
+      powerMW: (each.drawMW - each.madeMW) * run.copies,
+      buildings: each.buildings.reduce((n, b) => n + b.count, 0),
+    }
+  })
   const nodes: ChainNode[] = [
     ...plan.used.filter(goods).map((f) => io('resource', f)),
     ...plan.supply.filter(goods).map((f) => io('supply', f)),
     ...recipes.filter((n) => !hidden.has(n.id)),
     ...boxes,
+    ...plans,
     ...plan.products.filter(goods).map((f) => io('product', f)),
     ...plan.byproducts.filter(goods).map((f) => io('byproduct', f)),
   ]

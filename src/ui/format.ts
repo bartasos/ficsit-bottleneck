@@ -15,6 +15,8 @@ export const power = (mw: number) => `${number.format(mw)} MW`
 
 export const recipes = (n: number) => `${n} recipe${n === 1 ? '' : 's'}`
 
+export const copies = (n: number) => `${number.format(n)} ${n === 1 ? 'copy' : 'copies'}`
+
 const UNLOCK_LABELS = { research: 'MAM', alternate: 'Alt', shop: 'Shop', event: 'Event' } as const
 
 export const unlockLabel = (u: Unlock) =>

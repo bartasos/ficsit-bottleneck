@@ -8,7 +8,7 @@
 
   type Props = {
     id: string
-    data: { node: Exclude<ChainNode, { kind: 'recipe' | 'module' }> }
+    data: { node: Exclude<ChainNode, { kind: 'recipe' | 'module' | 'plan' }> }
   }
   let { id, data }: Props = $props()
 

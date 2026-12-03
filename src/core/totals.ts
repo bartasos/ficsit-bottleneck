@@ -17,7 +17,11 @@ export type Totals = {
 
 const ORDER: Unlock['kind'][] = ['milestone', 'research', 'alternate', 'shop', 'event']
 
-/** Adds up a solved chain: buildings and their cost, power, shards, somersloops, unlocks. */
+/**
+ * Adds up a solved chain: buildings and their cost, power, shards, somersloops, unlocks.
+ * An embedded plan adds its own totals per copy times its copies, at its own tier;
+ * buildings (per type), shards and somersloops rounded up to whole ones.
+ */
 export function totals(
   plan: Plan,
   pack: DataPack,
@@ -36,12 +40,14 @@ export function totals(
     sloops: 0,
     unlocks: [],
   }
-  for (const { recipe, machines: runs, build } of plan.runs) {
-    const id = recipe.machineIds[0] ?? ''
-    buildings.set(id, (buildings.get(id) ?? 0) + build.count)
-    for (const c of machines.get(id)?.cost ?? []) {
-      cost.set(c.itemId, (cost.get(c.itemId) ?? 0) + c.amount * build.count)
+  const add = (machineId: string, count: number) => {
+    buildings.set(machineId, (buildings.get(machineId) ?? 0) + count)
+    for (const c of machines.get(machineId)?.cost ?? []) {
+      cost.set(c.itemId, (cost.get(c.itemId) ?? 0) + c.amount * count)
     }
+  }
+  for (const { recipe, machines: runs, build } of plan.runs) {
+    add(recipe.machineIds[0] ?? '', build.count)
     out.drawMW += build.powerMW
     out.madeMW +=
       recipe.outputs.reduce((s, f) => s + (f.itemId === POWER ? f.ratePerMin : 0), 0) * runs
@@ -53,6 +59,17 @@ export function totals(
       .sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || a.tier - b.tier)
     const u = usable[0]
     if (u && !(u.kind === 'milestone' && u.tier === 0)) unlocks.set(`${u.kind} ${u.name}`, u)
+  }
+  for (const e of plan.embeds) {
+    const each = totals(e.plan, pack, e.embed.input)
+    // the epsilon keeps 2 copies of 3 buildings at 6, solver tolerance or not
+    const whole = (n: number) => Math.max(0, Math.ceil(n * e.copies - 1e-6))
+    each.buildings.forEach((b) => add(b.machineId, whole(b.count)))
+    out.drawMW += each.drawMW * e.copies
+    out.madeMW += each.madeMW * e.copies
+    out.shards += whole(each.shards)
+    out.sloops += whole(each.sloops)
+    each.unlocks.forEach((u) => unlocks.set(`${u.kind} ${u.name}`, u))
   }
   const most = <T>(map: Map<string, number>, make: (id: string, n: number) => T) =>
     [...map].sort(([, a], [, b]) => b - a).map(([id, n]) => make(id, n))

@@ -1,7 +1,7 @@
 import * as v from 'valibot'
 import type { Module } from './modules'
 import type { DataPack, Recipe } from './pack'
-import type { Plan, PlanInput } from './planner'
+import { MAX_NESTING, type Embed, type Plan, type PlanInput } from './planner'
 
 /** A saved plan: what was asked for and how it is grouped. The chain itself is solved again on open. */
 export type PlanDoc = {
@@ -34,6 +34,7 @@ export const blankPlan = (id: string, name: string): PlanDoc => ({
     sloops: {},
     limits: {},
     counts: {},
+    embeds: [],
   },
   modules: null,
   stamp: {},
@@ -82,7 +83,7 @@ export const planFile = ({ name, input, modules, stamp }: PlanDoc) =>
   )
 
 const Num = v.pipe(v.number(), v.finite())
-const Input = v.object({
+const base = {
   resources: v.array(v.object({ itemId: v.string(), ratePerMin: Num })),
   targets: v.array(
     v.variant('kind', [
@@ -109,6 +110,38 @@ const Input = v.object({
     {},
   ),
   counts: v.optional(v.record(v.string(), v.pipe(Num, v.integer(), v.minValue(1))), {}),
+}
+/** Each plan solves every plan it holds, so the whole tree is kept small. */
+const MAX_EMBEDS = 32
+/** Every embedded plan in `embeds`, however deep. */
+const tree = (embeds: Embed[]): Embed[] => embeds.flatMap((e) => [e, ...tree(e.input.embeds ?? [])])
+/** Embedded plans that hold embedded plans themselves at most `levels - 1` deep. */
+const embedsOf = (levels: number): v.GenericSchema<unknown, Embed[]> =>
+  levels > 0
+    ? v.array(
+        v.object({
+          planId: v.string(),
+          name: v.string(),
+          input: v.object({ ...base, embeds: v.optional(embedsOf(levels - 1), []) }),
+        }),
+      )
+    : v.pipe(
+        v.array(v.unknown()),
+        v.maxLength(0, `Plans used as buildings nest more than ${MAX_NESTING} deep`),
+        v.transform((): Embed[] => []),
+      )
+const Input = v.object({
+  ...base,
+  embeds: v.optional(
+    v.pipe(
+      embedsOf(MAX_NESTING),
+      v.check(
+        (embeds) => tree(embeds).length <= MAX_EMBEDS,
+        `More than ${MAX_EMBEDS} plans used as buildings, nested ones included`,
+      ),
+    ),
+    [],
+  ),
 })
 const Modules = v.nullish(
   v.array(v.object({ id: v.string(), name: v.string(), nodeIds: v.array(v.string()) })),
@@ -148,6 +181,33 @@ export function readPlan(value: unknown): Omit<PlanDoc, 'id'> {
   throw new Error(`Not a valid plan:\n${v.summarize([first, ...rest.slice(0, 4)])}`)
 }
 
+/**
+ * The embedded plans of `into` with a fresh copy of `doc` added, or in place of its
+ * old copy. Throws, saying why, when `doc` holds `into` (a copy of it, however deep),
+ * or the plans would nest too deep or be too many.
+ */
+export function withEmbed(into: PlanDoc, doc: PlanDoc): Embed[] {
+  const input = v.safeParse(Input, doc.input) // defaults filled in, as a peer would get it
+  if (!input.success) throw new Error(`"${doc.name}" can't be used: ${input.issues[0].message}`)
+  const embed = { planId: doc.id, name: doc.name, input: input.output }
+  if (tree([embed]).some((e) => e.planId === into.id)) {
+    throw new Error(`"${doc.name}" holds this plan already, so it can't be used in it`)
+  }
+  const list = into.input.embeds ?? []
+  const embeds = list.some((e) => e.planId === doc.id)
+    ? list.map((e) => (e.planId === doc.id ? embed : e))
+    : [...list, embed]
+  const fits = v.safeParse(Input.entries.embeds, embeds)
+  if (!fits.success) throw new Error(`"${doc.name}" can't be used: ${fits.issues[0].message}`)
+  return embeds
+}
+
+/** Whether `doc`, the saved plan `embed` was copied from, has changed since. */
+export function outdated(embed: Embed, doc: PlanDoc): boolean {
+  const input = v.safeParse(Input, doc.input)
+  return doc.name !== embed.name || !same(input.success ? input.output : doc.input, embed.input)
+}
+
 /** Which game data a shared plan was made with, so someone whose game data differs is told. */
 export type MadeWith = { mods: string[]; hash: string }
 
@@ -175,6 +235,7 @@ export const sharedOf = ({ name, input, modules }: PlanDoc): Shared => ({
   sloops: input.sloops ?? {},
   limits: input.limits ?? {},
   counts: input.counts ?? {},
+  embeds: input.embeds ?? [],
   modules,
 })
 
@@ -206,7 +267,8 @@ const canonical = (value: unknown) =>
 /**
  * What changed between two versions of the shared fields, as keys the UI lights up:
  * `name`, `progress`, `resources` / `targets` (a row went) and `resources:<i>` /
- * `targets:<i>` per row, `node:recipe:<id>` and `node:module:<id>` per card.
+ * `targets:<i>` per row, `node:recipe:<id>`, `node:module:<id>` and `node:plan:<id>`
+ * per card, `embeds` (an embedded plan went).
  */
 export function changedKeys(was: Shared, now: Shared): Set<string> {
   const keys = new Set<string>()
@@ -236,6 +298,11 @@ export function changedKeys(was: Shared, now: Shared): Set<string> {
   const before = new Map((was.modules ?? []).map((m) => [m.id, m]))
   for (const m of now.modules ?? []) {
     if (!same(m, before.get(m.id))) keys.add(`node:module:${m.id}`)
+  }
+  if (now.embeds.length < was.embeds.length) keys.add('embeds')
+  const copied = new Map(was.embeds.map((e) => [e.planId, e]))
+  for (const e of now.embeds) {
+    if (!same(e, copied.get(e.planId))) keys.add(`node:plan:${e.planId}`)
   }
   return keys
 }

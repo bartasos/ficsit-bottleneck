@@ -36,9 +36,11 @@ game export file ──► importer ──► data pack ──► plan ──►
    items, recipes, machines, unlocks in the internal schema. One importer
    per source format; nothing else reads an exporter's format.
 3. A **plan** (`src/core/plans.ts`) is what the user asked for —
-   resources, products, tier, building rates — and how they grouped the
-   chain into modules; items and recipes by id. Hand-placed nodes and
-   links come with M4.
+   resources, products, tier, building rates, other plans used as
+   buildings — and how they grouped the chain into modules; items and
+   recipes by id. A plan used as a building is a copy, so a plan is
+   self-contained ([planner.md](planner.md#plans-as-buildings)).
+   Hand-placed nodes and links come with M4.
 4. The **solver** derives the chain — recipes, rates, machine counts,
    clock, power — from plan + data pack ([planner.md](planner.md)). Only
    the plan is saved; the chain is solved again whenever the plan opens.

@@ -4,15 +4,16 @@
   import { assign, autoModules, inGraph, type Module } from '../core/modules'
   import type { Flow } from '../core/pack'
   import { planChain, type RecipeRun, type Target } from '../core/planner'
-  import { changes, madeWith, stampOf, type PlanDoc } from '../core/plans'
+  import { changes, madeWith, outdated, stampOf, withEmbed, type PlanDoc } from '../core/plans'
   import { totals } from '../core/totals'
   import { loadSolver } from '../solver'
   import { app, windowsKey, type LoadedPack } from '../state.svelte'
+  import { loadPlan } from '../storage'
   import type { ChainActions, Win } from './chain-context'
   import ChainCanvas from './ChainCanvas.svelte'
   import { flash } from './flash'
   import { copyText } from './clipboard'
-  import { percent, power, rate, shoppingList, unlockLabel } from './format'
+  import { copies, percent, power, rate, shoppingList, unlockLabel } from './format'
   import Icon from './Icon.svelte'
   import ItemPicker from './ItemPicker.svelte'
   import RecipeSettings from './RecipeSettings.svelte'
@@ -210,6 +211,27 @@
   }
   const addTarget = () =>
     input.targets.push({ itemId: '', kind: 'share', share: 1, priority: 1 } satisfies Target)
+
+  // the saved plans the embedded ones were copied from, as they are in this browser now
+  let sources = $state.raw(new Map<string, PlanDoc>())
+  $effect(() => {
+    const ids = (input.embeds ?? []).map((e) => e.planId)
+    void Promise.all(ids.map((id) => loadPlan(id))).then(
+      (docs) => (sources = new Map(docs.flatMap((d) => (d ? [[d.id, d] as const] : [])))),
+    )
+  })
+  const others = $derived(
+    app.plans.filter((p) => p.id !== plan.id && !input.embeds?.some((e) => e.planId === p.id)),
+  )
+  /** Copies the saved plan `id` into this one, or again over its old copy. */
+  async function embed(id: string) {
+    try {
+      const doc = await loadPlan(id)
+      if (doc) input.embeds = withEmbed($state.snapshot(plan), doc)
+    } catch (e) {
+      app.error = e instanceof Error ? e.message : String(e)
+    }
+  }
 </script>
 
 {#snippet number(value: number, set: (v: number) => void, label: string)}
@@ -336,6 +358,49 @@
         first.
       </p>
     </section>
+
+    <section {@attach flash('embeds')}>
+      <h3>Plans as buildings</h3>
+      {#each input.embeds ?? [] as e, i (e.planId)}
+        {@const used = result?.plan?.embeds.find((r) => r.embed.planId === e.planId)}
+        {@const source = sources.get(e.planId)}
+        <div class="row" {@attach flash(`node:plan:${e.planId}`)}>
+          <span class="grow" title={e.name}>{e.name}</span>
+          {#if result?.plan}
+            <span class="muted">{used ? copies(used.copies) : 'not used'}</span>
+          {/if}
+          {#if source && outdated(e, source)}
+            <button
+              title="Update from {source.name}: take that plan as it is now"
+              onclick={() => embed(e.planId)}
+            >
+              Update
+            </button>
+          {/if}
+          <button class="remove" aria-label="Remove" onclick={() => input.embeds?.splice(i, 1)}>
+            ×
+          </button>
+        </div>
+      {/each}
+      {#if others.length}
+        <select
+          aria-label="Use a plan as a building"
+          value=""
+          onchange={(e) => {
+            const id = e.currentTarget.value
+            e.currentTarget.value = ''
+            void embed(id)
+          }}
+        >
+          <option value="" disabled hidden>Add a plan…</option>
+          {#each others as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+        </select>
+      {/if}
+      <p class="hint">
+        The chain uses as many copies of a plan as it needs, each one built as that plan is. A copy
+        goes in: later changes to that plan come with Update.
+      </p>
+    </section>
   </aside>
   <Splitter
     side="left"
@@ -389,6 +454,15 @@
                   <td class="num">{run.build.count} × {percent(run.build.clock)}</td>
                   <td>{@render flowList(run.recipe.inputs, run.machines)}</td>
                   <td>{@render flowList(run.recipe.outputs, run.machines)}</td>
+                </tr>
+              {/each}
+              {#each result.plan?.embeds ?? [] as e (e.embed.planId)}
+                <tr>
+                  <td>{e.embed.name}</td>
+                  <td class="muted">Plan</td>
+                  <td class="num">{copies(e.copies)}</td>
+                  <td>{@render flowList(e.inputs, e.copies)}</td>
+                  <td>{@render flowList(e.outputs, e.copies)}</td>
                 </tr>
               {/each}
             </tbody>
@@ -618,6 +692,13 @@
   }
   .remove {
     padding: 2px 8px;
+  }
+  .grow {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
   }
   label {
     display: flex;

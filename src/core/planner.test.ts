@@ -1,7 +1,7 @@
 import loadHighs from 'highs'
 import { describe, expect, it } from 'vitest'
 import type { DataPack, Flow, Item, Machine, Recipe } from './pack'
-import { planChain, type PlanInput, type Target } from './planner'
+import { planChain, type Embed, type PlanInput, type Target } from './planner'
 
 const highs = await loadHighs()
 
@@ -58,6 +58,7 @@ const pack: DataPack = {
     'Plastic',
     'Steam',
     'Packaged Steam',
+    'power',
   ].map(item),
   raw: ['Iron Ore', 'Copper Ore', 'Oil'],
   machines: [],
@@ -355,5 +356,72 @@ describe('planChain', () => {
     expect(() => run({ targets: [fixed('Plate', 0)] })).toThrow('Invalid target value 0')
     expect(() => run({ resources: flows([['Iron Ore', -1]]) })).toThrow('Invalid resource rate')
     expect(() => run({ rates: { 'Wire Farm': 0 } })).toThrow('Invalid building rate 0')
+  })
+})
+
+describe('embedded plans', () => {
+  const embed = (name: string, input: Partial<PlanInput>): Embed => ({
+    planId: name,
+    name,
+    input: { resources: [], targets: [], tier: 0, research: false, ...input },
+  })
+  const plates = embed('Plates', { targets: [fixed('Plate', 20)] })
+
+  it('uses copies of a plan like recipe runs, its byproducts carried through', () => {
+    const plan = run({ targets: [fixed('Plate', 50)], embeds: [plates] })
+    expect(plan.runs).toEqual([])
+    const [copy] = plan.embeds
+    expect(copy?.copies).toBe(2.5)
+    expect(rates(copy?.inputs ?? [])).toEqual({ 'Iron Ore': 30 })
+    expect(rates(copy?.outputs ?? [])).toEqual({ Plate: 20, Slag: 5 })
+    expect(rates(plan.supply)).toEqual({ 'Iron Ore': 75 })
+    expect(rates(plan.byproducts)).toEqual({ Slag: 12.5 })
+  })
+
+  it('carries the power a plan makes, and solves it at its own tier', () => {
+    const plant = embed('Plant', { targets: [fixed('power', 200)] })
+    const plan = run({ targets: [fixed('power', 400)], embeds: [plant] })
+    expect(plan.embeds.map((e) => [e.embed.name, e.copies])).toEqual([['Plant', 2]])
+    expect(rates(plan.supply)).toEqual({ Steam: 80 })
+    // Direct Press at tier 5 needs less ore, so the chain at tier 0 still takes it
+    const direct = embed('Direct', { targets: [fixed('Plate', 10)], tier: 5 })
+    const both = run({ targets: [fixed('Plate', 20)], embeds: [plates, direct] })
+    expect(both.embeds.map((e) => [e.embed.name, e.copies])).toEqual([['Direct', 2]])
+  })
+
+  it('makes a plan’s products with it alone, as if locked', () => {
+    // Direct Press at tier 5 needs less ore, but the plan makes Plate here
+    const plan = run({ targets: [fixed('Plate', 40)], tier: 5, embeds: [plates] })
+    expect(plan.runs).toEqual([])
+    expect(plan.embeds[0]?.copies).toBe(2)
+    expect(rates(plan.supply)).toEqual({ 'Iron Ore': 60 })
+  })
+
+  it('leaves a plan out when nothing needs it', () => {
+    expect(run({ targets: [fixed('Wire', 30)], embeds: [plates] }).embeds).toEqual([])
+  })
+
+  it('names the plan that fails', () => {
+    const open = embed('Open', { targets: [share('Plate')] })
+    expect(() => run({ targets: [fixed('Plate', 20)], embeds: [open] })).toThrow(
+      'In "Open", used as a building: Nothing limits Plate',
+    )
+    const other = embed('Other', { targets: [fixed('Desc_Modded', 1)] })
+    expect(() => run({ targets: [fixed('Plate', 20)], embeds: [other] })).toThrow(
+      'In "Other", used as a building: 1 of its products or resources are not in this game data',
+    )
+  })
+
+  it('solves plans in plans, up to a depth', () => {
+    const nest = (levels: number): Embed =>
+      levels === 1
+        ? plates
+        : embed(`L${levels}`, { targets: [fixed('Plate', 20)], embeds: [nest(levels - 1)] })
+    const plan = run({ targets: [fixed('Plate', 40)], embeds: [nest(4)] })
+    expect(plan.embeds[0]?.copies).toBe(2)
+    expect(plan.embeds[0]?.plan.embeds[0]?.plan.embeds[0]?.copies).toBe(1)
+    expect(() => run({ targets: [fixed('Plate', 40)], embeds: [nest(5)] })).toThrow(
+      'plans nest more than 4 deep',
+    )
   })
 })

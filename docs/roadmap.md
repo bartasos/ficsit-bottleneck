@@ -160,10 +160,23 @@ the export: building costs, clock and amplifier power formulas as the
 export gives them. The SF+ Refinery's 1.5× amplifier is not checked in
 game ([game-data.md](game-data.md#what-the-importer-keeps)).
 
-### M8 — Big factories
+### M8 — Big factories ▶
 
 - A group of nodes shown as one node came early, as M3's modules.
-- A saved plan used as a node in another plan.
+- A saved plan used as a building in another plan: done, as
+  [planner.md](planner.md#plans-as-buildings) and
+  [ui.md](ui.md#plans-as-buildings) describe. A copy of the plan goes in,
+  so plan files and shared plans stay self-contained; the solver picks how
+  many copies. Checked with SF+ data: a Reinforced Iron Plate plan (5/min,
+  tier 2) in a Modular Frame plan ran as 2.5 copies, its 10 buildings ×
+  2.5 rounded up per type in the totals.
+
+Later:
+
+- A fixed number of copies, set by hand.
+- Open an embedded plan's chain from its card, in a window or as a plan.
+- A plan card in a module; "Changed" for recipes inside an embedded plan.
+- Keep each embedded plan's solve between solves of the plan that uses it.
 
 **Done when:** a multi-floor factory stays readable.
 

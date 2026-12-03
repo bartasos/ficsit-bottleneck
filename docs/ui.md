@@ -27,7 +27,7 @@ Until the canvas lands (roadmap M3), the top bar switches between two
 pages:
 
 - **Planner:** inputs on the left (tier, research, overclock, resources,
-  products); the chain in the middle as a graph or a table of recipes; on
+  products, [plans as buildings](#plans-as-buildings)); the chain in the middle as a graph or a table of recipes; on
   the right, the clicked recipe's settings ([Recipe settings](#recipe-settings))
   above the summary: products, to supply, resources used, byproducts;
   buildings per type with power drawn, made and to spare (or short), power
@@ -133,6 +133,27 @@ when you want the detail.
   are, their size) are this browser's view: kept per plan in
   `localStorage`, never in the plan or its file.
 
+## Plans as buildings
+
+Another saved plan used in this one as a building, as many copies as the
+chain needs ([planner.md](planner.md#plans-as-buildings)).
+
+- **Left panel**, below the products: one row per plan used, with its
+  copies ("2.5 copies", or "not used"), × to remove it, and "Update" when
+  the saved plan it was copied from has changed in this browser (the
+  tooltip names that plan). "Add a plan…" lists the other saved
+  plans; one that holds a copy of this plan, or would nest plans too deep,
+  is refused with a message.
+- **On the chain:** a card like a module card, drawn as a stack: the plan's
+  first product's icon, its name, "Plan · 2.5 copies", the first product's
+  rate in the pill; the net inputs and outputs of all copies, net power, and
+  the buildings in one copy. It connects like a recipe card; it has no
+  settings and joins no module.
+- **Table:** a row per plan used: name, "Plan", copies, its inputs and
+  outputs.
+- A plan that fails to solve fails this one too: the canvas shows the error,
+  naming the plan.
+
 ## Plans
 
 Every change is saved at once; there is no save button
@@ -175,7 +196,8 @@ Every change is saved at once; there is no save button
   cards they selected, outlined in their colour.
 - **What the others changed** flashes in their colour for 2 seconds: the
   plan's name, a product or resource row (the whole list when one is
-  removed), the progress settings, a recipe or module card.
+  removed), the progress settings, a recipe or module card, a plan used as
+  a building (its row and card; the section when one is removed).
 - **Shared plan without game data:** says the plan is shared and how to
   import game data to see its chain.
 - **Other game data:** a shared plan made from game data that differs from

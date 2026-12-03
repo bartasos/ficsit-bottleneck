@@ -26,9 +26,9 @@ accounts.
 Only the plan's inputs travel. Each browser solves the chain itself, with
 its own game data.
 
-| Shared: one key each in a Yjs map                                                                                                             | Kept per browser                                                |
-| --------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `name`, `resources`, `targets`, `tier`, `research`, `rates`, `clock`, `locked`, `clocks`, `sloops`, `limits`, `counts`, `modules`, `madeWith` | Open windows, zoom, game data stamp, room key, packs, your name |
+| Shared: one key each in a Yjs map                                                                                                                       | Kept per browser                                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `name`, `resources`, `targets`, `tier`, `research`, `rates`, `clock`, `locked`, `clocks`, `sloops`, `limits`, `counts`, `embeds`, `modules`, `madeWith` | Open windows, zoom, game data stamp, room key, packs, your name |
 
 - Each key holds a plain JSON value. Edits to different keys merge; for two
   edits to the same key at the same moment the last write wins (two people
@@ -38,7 +38,9 @@ its own game data.
   `src/core/plans.ts`). Their changes never enter this browser's undo.
 - What comes from the others is checked with Valibot (`readShared` in
   `src/core/plans.ts`) before it touches the plan; an invalid change is
-  left out, with an error.
+  left out, with an error. Plans used as buildings travel whole in
+  `embeds`, as copies: the others need none of your saved plans. The check
+  refuses copies nested more than 4 deep or more than 32 in all.
 - `madeWith` is the sharer's game data: its mod list and a hash of every
   recipe's rates and buildings. Whoever's hash differs sees "Other game
   data" with the mods only one side has.

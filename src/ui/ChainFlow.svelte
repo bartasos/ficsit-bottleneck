@@ -20,6 +20,7 @@
   import { rate, recipes } from './format'
   import IoNode from './nodes/IoNode.svelte'
   import ModuleNode from './nodes/ModuleNode.svelte'
+  import PlanNode from './nodes/PlanNode.svelte'
   import RecipeNode from './nodes/RecipeNode.svelte'
 
   type Props = {
@@ -36,11 +37,12 @@
   let { graph, index, modules, canvas, main = false, idle }: Props = $props()
 
   const chain = getChain()
-  const nodeTypes = { recipe: RecipeNode, module: ModuleNode, io: IoNode }
+  const nodeTypes = { recipe: RecipeNode, module: ModuleNode, plan: PlanNode, io: IoNode }
+  const card = (n: ChainNode) => n.kind === 'recipe' || n.kind === 'module' || n.kind === 'plan'
 
   // must match the card CSS in nodes/: borders 2, header 60, labels 26, 54 per port row, footer 40
   const size = (n: ChainNode) =>
-    n.kind === 'recipe' || n.kind === 'module'
+    card(n)
       ? { width: 440, height: 128 + 54 * Math.max(n.inputs.length, n.outputs.length) }
       : { width: 260, height: 60 }
 
@@ -53,7 +55,7 @@
     const at = layoutGraph(graph, size)
     return graph.nodes.map((n): Node => ({
       id: n.id,
-      type: n.kind === 'recipe' || n.kind === 'module' ? n.kind : 'io',
+      type: card(n) ? n.kind : 'io',
       position: at.get(n.id) ?? { x: 0, y: 0 },
       data: { node: n },
       ...size(n),

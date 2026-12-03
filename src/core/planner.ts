@@ -32,10 +32,24 @@ export type PlanInput = {
   limits?: Record<string, Limit>
   /** Buildings of a recipe as built, by recipe id: whole, at least 1; they run at most at its max clock. */
   counts?: Record<string, number>
+  /** Other saved plans used as buildings, each a copy (docs/planner.md). */
+  embeds?: Embed[]
 }
+
+/** A saved plan used as a building: a copy of its name and input, and the id of the plan it came from. */
+export type Embed = { planId: string; name: string; input: PlanInput }
+
+/** How deep plans used as buildings may nest below the plan that uses them. */
+export const MAX_NESTING = 4
 
 /** One recipe in the chain: `machines` at 100 % clock, fractional, and how they are built. */
 export type RecipeRun = { recipe: Recipe; machines: number; build: Build }
+
+/**
+ * An embedded plan in the chain: `copies`, fractional, each one `plan` (the embed solved
+ * alone), which takes in `inputs` and puts out `outputs` per copy, power included.
+ */
+export type EmbedRun = { embed: Embed; copies: number; plan: Plan; inputs: Flow[]; outputs: Flow[] }
 
 export type Plan = {
   runs: RecipeRun[]
@@ -45,7 +59,10 @@ export type Plan = {
   /** Resources consumed. */
   used: Flow[]
   byproducts: Flow[]
+  embeds: EmbedRun[]
 }
+
+type Ports = Pick<Recipe, 'inputs' | 'outputs'>
 
 const OPTIMAL = 7
 const INFEASIBLE = 8
@@ -60,9 +77,10 @@ const loosen = (v: number) => v + 1e-6 * Math.max(1, Math.abs(v))
  * Builds the production chain for `input` as a sequence of linear programs (see
  * docs/planner.md): fixed targets are met exactly; share targets get the most
  * the resources allow, priority by priority, using no more material to supply
- * per unit than unavoidable. Throws when nothing limits a share target.
+ * per unit than unavoidable. Throws when nothing limits a share target, or when
+ * an embedded plan fails, naming it. `depth`: how deep this plan is embedded.
  */
-export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan {
+export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth = 0): Plan {
   for (const r of input.resources) {
     if (!(r.ratePerMin >= 0)) throw new Error(`Invalid resource rate ${r.ratePerMin}`)
   }
@@ -100,15 +118,48 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan 
     const main = r.outputs[0]?.itemId
     if (main && locked.has(r.id)) pinned.set(main, (pinned.get(main) ?? new Set()).add(r.id))
   }
+  // and an embedded plan alone makes its products, as if locked
+  for (const e of input.embeds ?? [])
+    for (const t of e.input.targets) pinned.set(t.itemId, new Set())
   const recipes = allowed
     .filter((r) => pinned.get(r.outputs[0]?.itemId ?? '')?.has(r.id) ?? true)
     .map((r) =>
       amplify(withRate(r, input.rates?.[r.id]), boost(machineOf(r), input.sloops?.[r.id] ?? 0)),
     )
+  const known = new Set(pack.items.map((i) => i.id))
+  // an embedded plan is solved alone; a copy of it then enters the chain like a recipe run
+  const embeds = (input.embeds ?? []).map((embed) => {
+    let plan: Plan
+    try {
+      if (depth >= MAX_NESTING) throw new Error(`plans nest more than ${MAX_NESTING} deep`)
+      const lacking = [...embed.input.targets, ...embed.input.resources].filter(
+        (f) => !known.has(f.itemId),
+      ).length
+      if (lacking)
+        throw new Error(`${lacking} of its products or resources are not in this game data`)
+      plan = planChain(highs, pack, embed.input, depth + 1)
+    } catch (e) {
+      throw new Error(
+        `In "${embed.name}", used as a building: ${e instanceof Error ? e.message : e}`,
+      )
+    }
+    const negative = (f: Flow) => ({ itemId: f.itemId, ratePerMin: -f.ratePerMin })
+    const net = merge([
+      ...plan.products,
+      ...plan.byproducts,
+      ...[...plan.used, ...plan.supply].map(negative),
+    ])
+    return {
+      embed,
+      plan,
+      inputs: net.filter((f) => f.ratePerMin < -SHOWN).map(negative),
+      outputs: net.filter((f) => f.ratePerMin > SHOWN),
+    }
+  })
   const raw = new Set(pack.raw)
-  const loops = loopsOf(recipes)
+  const loops = loopsOf([...recipes, ...embeds])
   const makeable = reachable(
-    recipes.filter((r) => !loops.has(r)),
+    [...recipes, ...embeds].filter((r) => !loops.has(r)),
     raw,
   )
   const weight = supplyWeight(loops)
@@ -131,6 +182,12 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan 
     column([
       ...r.outputs.map((f): [string, number] => [f.itemId, f.ratePerMin]),
       ...r.inputs.map((f): [string, number] => [f.itemId, -f.ratePerMin]),
+    ]),
+  )
+  const embedCols = embeds.map((e) =>
+    column([
+      ...e.outputs.map((f): [string, number] => [f.itemId, f.ratePerMin]),
+      ...e.inputs.map((f): [string, number] => [f.itemId, -f.ratePerMin]),
     ]),
   )
   const resources = merge(input.resources)
@@ -330,6 +387,7 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan 
   })
   const runCost = zeros()
   runCols.forEach((c) => (runCost[c] = 1))
+  embedCols.forEach((c, i) => (runCost[c] = machinesIn(embeds[i]?.plan)))
   const { x } = lexMin(
     lower,
     upper,
@@ -368,20 +426,29 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan 
     supply: flows(supplyCols),
     used: flows(resources.map((f, j) => [f.itemId, useCols[j] ?? -1])),
     byproducts: flows(items.map((id, i) => [id, surplusCols[i] ?? -1])),
+    embeds: embeds
+      .map((e, i) => ({ ...e, copies: value(embedCols[i] ?? -1) }))
+      .filter((e) => e.copies > SHOWN),
   }
 }
+
+/** Machines at 100 % clock in a solved chain, its embedded plans' included. */
+const machinesIn = (plan: Plan | undefined): number =>
+  (plan?.runs.reduce((sum, r) => sum + r.machines, 0) ?? 0) +
+  (plan?.embeds.reduce((sum, e) => sum + e.copies * machinesIn(e.plan), 0) ?? 0)
 
 /**
  * Loop recipes, which don't count as a first source of anything: one that needs
  * its own output (Coolant in, less Coolant out), or one that undoes another
- * (Unpackage Steam needs Packaged Steam, which needs Steam).
+ * (Unpackage Steam needs Packaged Steam, which needs Steam). Embedded plans count
+ * like recipes.
  */
-function loopsOf(recipes: Recipe[]): Set<Recipe> {
-  const makers = new Map<string, Recipe[]>()
+function loopsOf(recipes: Ports[]): Set<Ports> {
+  const makers = new Map<string, Ports[]>()
   for (const r of recipes) {
     for (const f of r.outputs) makers.set(f.itemId, [...(makers.get(f.itemId) ?? []), r])
   }
-  const loop = (r: Recipe) => {
+  const loop = (r: Ports) => {
     const outs = new Set(r.outputs.map((f) => f.itemId))
     return r.inputs.some(
       (i) =>
@@ -397,7 +464,7 @@ function loopsOf(recipes: Recipe[]): Set<Recipe> {
  * nothing makes. So at a tier without boilers, Steam is a material to supply, and
  * Steel made with it is still makeable.
  */
-function reachable(sources: Recipe[], raw: Set<string>): Set<string> {
+function reachable(sources: Ports[], raw: Set<string>): Set<string> {
   const outputs = new Set(sources.flatMap((r) => r.outputs.map((f) => f.itemId)))
   const made = new Set<string>()
   const have = (id: string) => raw.has(id) || !outputs.has(id) || made.has(id)
@@ -418,7 +485,7 @@ function reachable(sources: Recipe[], raw: Set<string>): Set<string> {
  * apart on its own (Unpackage Steam: Packaged Steam → 2 Steam + Empty Fluid Tank),
  * which weighs what it gives (3), so a packed form never costs less than its contents.
  */
-function supplyWeight(loops: Set<Recipe>): (id: string) => number {
+function supplyWeight(loops: Set<Ports>): (id: string) => number {
   const parts = new Map<string, Flow[]>()
   for (const r of loops) {
     const [input, ...more] = r.inputs
