@@ -11,6 +11,15 @@
   --danger: light-dark(#c62828, #ff6b6b);
   --good: light-dark(#2e7d32, #5fd38d);
   --radius: 6px;
+  /* people's signature colours in a shared plan: cursors, highlights, their edits */
+  --person-0: light-dark(#1f6feb, #58a6ff);
+  --person-1: light-dark(#cf222e, #ff7b72);
+  --person-2: light-dark(#1a7f37, #3fb950);
+  --person-3: light-dark(#8250df, #bc8cff);
+  --person-4: light-dark(#bf3989, #f778ba);
+  --person-5: light-dark(#0e7c86, #39c5cf);
+  --person-6: light-dark(#9a6700, #e3b341);
+  --person-7: light-dark(#57606a, #c9d1d9);
 
   font-family: system-ui, sans-serif;
   font-size: 14px;

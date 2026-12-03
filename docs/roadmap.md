@@ -108,7 +108,8 @@ Next after M5, decided 2026-12-03.
   Worker relays them. No accounts: the link is the key.
 - Everyone imports their own game data; a plan made with different game
   data (mods, versions) shows a warning.
-- Open windows, selection and zoom stay per person.
+- Open windows and zoom stay per person; everyone sees the others' names,
+  pointers and selections in their colour, and what they change flashes.
 - Built as [collaboration.md](collaboration.md) describes. On the live site
   a change reached a second browser in 125 ms; the same inputs gave the same
   chain in both (checked against the local relay, with game data).
@@ -178,7 +179,6 @@ to get them, then place buildings on a grid. Scope set after the research.
     Dimensional Depot move items, they don't make them.
 
 - Save-file import: unlocked recipes read from the save instead of a tier.
-- Share a plan as a read-only link.
 
 ## Reference projects
 

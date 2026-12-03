@@ -180,3 +180,34 @@ const canonical = (value: unknown) =>
       ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
       : v,
   )
+
+/**
+ * What changed between two versions of the shared fields, as keys the UI lights up:
+ * `name`, `progress`, `resources` / `targets` (a row went) and `resources:<i>` /
+ * `targets:<i>` per row, `node:recipe:<id>` and `node:module:<id>` per card.
+ */
+export function changedKeys(was: Shared, now: Shared): Set<string> {
+  const keys = new Set<string>()
+  if (was.name !== now.name) keys.add('name')
+  if (was.tier !== now.tier || was.research !== now.research || was.clock !== now.clock) {
+    keys.add('progress')
+  }
+  for (const list of ['resources', 'targets'] as const) {
+    if (now[list].length < was[list].length) keys.add(list)
+    for (const [i, row] of now[list].entries()) {
+      if (!same(row, was[list][i])) keys.add(`${list}:${i}`)
+    }
+  }
+  const toggled = (a: string[], b: string[]) => a.filter((id) => !b.includes(id))
+  const recipes = [
+    ...Object.keys(now.rates).filter((id) => now.rates[id] !== was.rates[id]),
+    ...toggled(now.amplified, was.amplified),
+    ...toggled(was.amplified, now.amplified),
+  ]
+  for (const id of recipes) keys.add(`node:recipe:${id}`)
+  const before = new Map((was.modules ?? []).map((m) => [m.id, m]))
+  for (const m of now.modules ?? []) {
+    if (!same(m, before.get(m.id))) keys.add(`node:module:${m.id}`)
+  }
+  return keys
+}

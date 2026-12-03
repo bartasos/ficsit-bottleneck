@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte'
   import type { Flow } from '../../core/pack'
   import { getTrace } from '../chain-context'
+  import { flash } from '../flash'
   import Port from './Port.svelte'
 
   type Props = {
@@ -20,9 +21,18 @@
 
   const trace = getTrace()
   const dim = $derived(!!trace.related && !trace.related.has(id))
+  const peer = $derived(trace.peers.get(id))
 </script>
 
-<div class="card" class:dim class:stack class:active>
+<div
+  class="card"
+  class:dim
+  class:stack
+  class:active
+  class:peer={peer !== undefined}
+  style:--peer={peer === undefined ? undefined : `var(--person-${peer})`}
+  {@attach flash(`node:${id}`)}
+>
   <header>{@render header()}</header>
   <div class="labels">
     <span>→ Inputs <b>{inputs.length}</b></span>
@@ -60,6 +70,11 @@
   }
   .active {
     outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+  /* someone else has it selected */
+  .peer {
+    outline: 2px solid var(--peer);
     outline-offset: 3px;
   }
   .dim {

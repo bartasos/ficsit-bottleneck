@@ -46,7 +46,7 @@
 
 <!-- an open module floats over the chain in its own window -->
 <div class="canvas">
-  <ChainFlow {graph} {index} {modules} main {idle} />
+  <ChainFlow {graph} {index} {modules} canvas="chain" main {idle} />
   {#each windows as win (win.id)}
     {@const module = byId.get(win.id)}
     {@const inside = module && inner(win.id)}

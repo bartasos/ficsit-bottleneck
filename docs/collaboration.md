@@ -28,7 +28,7 @@ its own game data.
 
 | Shared: one key each in a Yjs map                                                                        | Kept per browser                                                |
 | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `name`, `resources`, `targets`, `tier`, `research`, `rates`, `clock`, `amplified`, `modules`, `madeWith` | Open windows, selection, zoom, game data stamp, room key, packs |
+| `name`, `resources`, `targets`, `tier`, `research`, `rates`, `clock`, `amplified`, `modules`, `madeWith` | Open windows, zoom, game data stamp, room key, packs, your name |
 
 - Each key holds a plain JSON value. Edits to different keys merge; for two
   edits to the same key at the same moment the last write wins (two people
@@ -39,6 +39,31 @@ its own game data.
 - `madeWith` is the sharer's game data: its mod list and a hash of every
   recipe's rates and buildings. Whoever's hash differs sees "Other game
   data" with the mods only one side has.
+
+Selection and the pointer are shown to the others live
+([Who is here](#who-is-here)), but never stored.
+
+## Who is here
+
+Presence is what each person shows the others while connected: a name, a
+signature colour, the pointer and the selection (`src/core/presence.ts`).
+It goes through the relay as text and is never stored.
+
+- **Name and colour** are this browser's, kept in `localStorage`
+  (`bottleneck.me`): "Pioneer 123" and a random colour of 8 at first,
+  changed in the people list of the top bar ([ui.md](ui.md#plans)).
+- **Pointer and selection** are in a canvas's own coordinates and name the
+  canvas (`chain`, or a module's id for its window), so they land on the
+  same node whatever each person's zoom. The pointer is sent at most every
+  80 ms; a canvas shows only the pointers and selections on it.
+- **Who changed what:** the relay names the sender before each update it
+  passes on, so the app knows whose colour to flash the changed fields in
+  (`changedKeys` in `src/core/plans.ts`).
+- A client sends its presence when it connects, when it changes, and again
+  whenever someone joins, so the newcomer learns who is there.
+- What comes from the others is checked (`readPresence`); a presence that
+  doesn't fit is left out. Someone on an older version of the app sends
+  none and is counted, not named.
 
 ## The relay
 
@@ -52,8 +77,14 @@ plan offers); every other path is a static file from `dist/`.
 2. Every update a client sends is applied to the room's doc, stored,
    confirmed to the sender with `{"saved": true}` as text, and passed on to
    everyone else in the room.
-3. On every join and leave the room sends `{"peers": n}` as text; the top
-   bar shows "● n here".
+3. On every join and leave the room sends `{"peers": n, "joined": id}` or
+   `{"peers": n, "gone": id}` as text. The id is the connection's, random,
+   made by the room.
+4. Before each update it passes on, the room sends `{"by": id}`: whose it
+   is.
+5. A text message `{"presence": {…}}` from a client goes to everyone else
+   as `{"id": id, "presence": {…}}`. Anything else sent as text closes the
+   connection.
 
 The client counts its updates against the confirmations: the top bar says
 "Syncing…" while any is unconfirmed, and "Not synced" when edits were made
@@ -78,7 +109,9 @@ relay.
 - Rooms are never deleted, and a link cannot be revoked; to move on without
   it, duplicate the plan and share the copy.
 - The room stores its whole state on every edit (fine at a few KB a plan)
-  and refuses updates over 512 KB.
+  and refuses updates over 512 KB, presence over 32 KB.
+- Presence is not checked by the room: anyone with the link can claim any
+  name or colour.
 
 ## Local development
 

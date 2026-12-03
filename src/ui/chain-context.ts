@@ -30,6 +30,12 @@ export type ChainView = {
 }
 export const [getChain, setChain] = createContext<ChainView>()
 
-/** Per canvas: what the selected node feeds and is fed by; null when nothing is traced. */
-export type Trace = { readonly related: ReadonlySet<string> | null }
+/**
+ * Per canvas: what the selected node feeds and is fed by (null when nothing is
+ * traced), and the nodes others in a shared plan have selected, by signature colour.
+ */
+export type Trace = {
+  readonly related: ReadonlySet<string> | null
+  readonly peers: ReadonlyMap<string, number>
+}
 export const [getTrace, setTrace] = createContext<Trace>()

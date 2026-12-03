@@ -14,14 +14,14 @@ which the user is happy with — but **dark**.
 
 ## Layout
 
-| Area                          | Content                                                                   |
-| ----------------------------- | ------------------------------------------------------------------------- |
-| Top bar                       | Plan picker and plan menu, game data pack, import                         |
-| Floating toolbar (top centre) | Undo, redo, copy, paste, delete, find, arrange                            |
-| Canvas                        | Node graph, dotted background                                             |
-| Right side panel              | Summary (inputs, outputs, to supply, power, unlocks), inspector, messages |
-| Bottom left                   | Zoom controls, fit view, grid snap                                        |
-| Bottom right                  | Minimap                                                                   |
+| Area                          | Content                                                                    |
+| ----------------------------- | -------------------------------------------------------------------------- |
+| Top bar                       | Plan name, plans, plan menu, save status, people, share; game data, import |
+| Floating toolbar (top centre) | Undo, redo, copy, paste, delete, find, arrange                             |
+| Canvas                        | Node graph, dotted background                                              |
+| Right side panel              | Summary (inputs, outputs, to supply, power, unlocks), inspector, messages  |
+| Bottom left                   | Zoom controls, fit view, grid snap                                         |
+| Bottom right                  | Minimap                                                                    |
 
 Until the canvas lands (roadmap M3), the top bar switches between two
 pages:
@@ -105,9 +105,10 @@ when you want the detail.
 Every change is saved at once; there is no save button
 ([architecture.md](architecture.md#versioning)).
 
-- **Top bar:** a picker of every plan (shared ones marked "· shared"),
-  and a `⋯` menu: new plan, rename, duplicate, export to file, import from
-  file, delete. The menu closes on a click outside it or Escape. A plan
+- **Top bar:** the plan's name, renamed by clicking it (Enter keeps,
+  Escape reverts); "Plans", a list of every plan (the open one ticked,
+  shared ones marked "· shared") that opens the one picked; and a `⋯`
+  menu: new plan, duplicate, export to file, import from file, delete. The menu closes on a click outside it or Escape. A plan
   file (`<name>.bottleneck.json`) dropped on the window is imported as a
   new plan; a `.kdata` dropped there is still game data.
 - **Save status**, next to the menu: "Saving…", then "✓ Saved" (it
@@ -123,9 +124,17 @@ Every change is saved at once; there is no save button
   game data are left out of the plan, and the right panel counts them.
 - **Sharing** ([collaboration.md](collaboration.md)): "Share" in the top
   bar shares the plan and copies its link in one click. While the plan is
-  shared the button is "Copy link", next to "● n here" in green,
-  "Connecting…" or "Offline"; "Stop sharing" is in the menu. Without
-  clipboard access the link comes up to copy by hand.
+  shared the button is "Copy link", next to "n here" in green with a dot
+  in each person's colour, "Connecting…" or "Offline"; "Stop sharing" is
+  in the menu. Without clipboard access the link comes up to copy by hand.
+- **People:** hovering "n here" lists everyone with their colour. Your own
+  row is where you change your name and pick your colour of 8.
+- **Others on the canvas** ([collaboration.md](collaboration.md#who-is-here)):
+  their pointer, an arrow in their colour with their name beside it; the
+  cards they selected, outlined in their colour.
+- **What the others changed** flashes in their colour for 2 seconds: the
+  plan's name, a product or resource row (the whole list when one is
+  removed), the progress settings, a recipe or module card.
 - **Shared plan without game data:** says the plan is shared and how to
   import game data to see its chain.
 - **Other game data:** a shared plan made from game data that differs from
@@ -139,5 +148,6 @@ Every change is saved at once; there is no save button
 Defined once as custom properties in `src/app.css`: `--bg`, `--panel`,
 `--raised`, `--border`, `--text`, `--muted`, `--accent` (with
 `--accent-text` on top of it), `--danger`, `--good` (power to spare,
-live, saved), plus `--radius`. Components use the variables, never literal
+live, saved), `--person-0` … `--person-7` (the signature colours of the
+people in a shared plan), plus `--radius`. Components use the variables, never literal
 colours.

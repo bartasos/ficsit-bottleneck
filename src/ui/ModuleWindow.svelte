@@ -69,7 +69,7 @@
     </button>
   </header>
   <div class="body">
-    {#key structure}<ChainFlow {graph} {index} {modules} />{/key}
+    {#key structure}<ChainFlow {graph} {index} {modules} canvas={module.id} />{/key}
   </div>
   <span
     class="resize"

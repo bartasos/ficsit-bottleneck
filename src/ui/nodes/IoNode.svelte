@@ -27,9 +27,15 @@
   const out = $derived(node.kind === 'resource' || node.kind === 'supply' || node.kind === 'in')
   const flow = $derived(node.outputs[0] ?? node.inputs[0])
   const item = $derived(app.current?.index.items.get(flow?.itemId ?? ''))
+  const peer = $derived(trace.peers.get(id))
 </script>
 
-<div class="card {node.kind}" class:dim={!!trace.related && !trace.related.has(id)}>
+<div
+  class="card {node.kind}"
+  class:dim={!!trace.related && !trace.related.has(id)}
+  class:peer={peer !== undefined}
+  style:--peer={peer === undefined ? undefined : `var(--person-${peer})`}
+>
   <Handle
     type={out ? 'source' : 'target'}
     position={out ? Position.Right : Position.Left}
@@ -101,5 +107,9 @@
   }
   .card.dim {
     opacity: 0.25;
+  }
+  .card.peer {
+    outline: 2px solid var(--peer);
+    outline-offset: 3px;
   }
 </style>

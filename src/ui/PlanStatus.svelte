@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { COLORS } from '../core/presence'
   import { app } from '../state.svelte'
 
   const room = $derived(app.room)
@@ -16,11 +17,20 @@
   })
   const presence = $derived(
     room?.status === 'live'
-      ? `● ${room.peers} here`
+      ? `${room.peers} here`
       : room?.status === 'connecting'
         ? 'Connecting…'
         : 'Offline',
   )
+  const everyone = $derived(room ? [{ ...app.me, id: 'me' }, ...room.others] : [])
+  // someone on an older version of the app says nothing about who they are
+  const unnamed = $derived(room ? Math.max(0, room.peers - 1 - room.others.length) : 0)
+
+  function rename(input: HTMLInputElement) {
+    const name = input.value.trim().slice(0, 40)
+    if (name) app.setMe({ ...app.me, name })
+    else input.value = app.me.name
+  }
 
   let copied = $state(false)
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -47,13 +57,53 @@
     <span class="saved {saved.tone}" title={saved.title}>{saved.text}</span>
   {/key}
   {#if room}
-    <span
-      class="presence"
-      class:on={room.status === 'live'}
-      title="People editing this plan right now, you included"
-    >
-      {presence}
-    </span>
+    <!-- the list opens on hover, and stays open while you edit your name in it -->
+    <div class="people" role="group" aria-label="People in this plan">
+      <button class="presence" class:on={room.status === 'live'}>
+        {#if room.status === 'live'}
+          {#each everyone as p (p.id)}<span class="dot" style:--who="var(--person-{p.color})"
+            ></span>{/each}
+        {/if}
+        {presence}
+      </button>
+      <div class="list">
+        <label class="person">
+          <span class="dot" style:--who="var(--person-{app.me.color})"></span>
+          <input
+            value={app.me.name}
+            maxlength="40"
+            aria-label="Your name"
+            onchange={(e) => rename(e.currentTarget)}
+            onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          />
+          <span class="muted">you</span>
+        </label>
+        <div class="swatches" role="radiogroup" aria-label="Your colour">
+          {#each Array.from({ length: COLORS }, (_, c) => c) as c (c)}
+            <button
+              class="swatch"
+              class:on={c === app.me.color}
+              style:--who="var(--person-{c})"
+              role="radio"
+              aria-checked={c === app.me.color}
+              aria-label="Colour {c + 1}"
+              onclick={() => app.setMe({ ...app.me, color: c })}
+            ></button>
+          {/each}
+        </div>
+        {#each room.others as p (p.id)}
+          <div class="person">
+            <span class="dot" style:--who="var(--person-{p.color})"></span>{p.name}
+          </div>
+        {/each}
+        {#if unnamed}
+          <div class="person muted">{unnamed} more, on an older version of the app</div>
+        {/if}
+        {#if room.status !== 'live'}
+          <div class="person muted">Others show up once the connection is back.</div>
+        {/if}
+      </div>
+    </div>
     <button onclick={copy} title="Anyone with the link can edit this plan with you">
       {copied ? 'Copied ✓' : 'Copy link'}
     </button>
@@ -88,15 +138,87 @@
       color: var(--good);
     }
   }
+  .people {
+    position: relative;
+  }
   .presence {
+    display: flex;
+    align-items: center;
+    gap: 3px;
     padding: 3px 10px;
     border: 1px solid var(--border);
     border-radius: 999px;
+    background: none;
     font-size: 12px;
     color: var(--muted);
   }
   .presence.on {
     border-color: var(--good);
     color: var(--good);
+  }
+  .presence .dot:last-of-type {
+    margin-right: 3px;
+  }
+  .dot {
+    flex: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--who);
+  }
+  /* padding instead of a gap, so the pointer can cross to the list without closing it */
+  .list {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    z-index: 30;
+    display: none;
+    gap: 6px;
+    min-width: 220px;
+    margin-top: 4px;
+    padding: 8px;
+    background: var(--raised);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .list::before {
+    content: '';
+    position: absolute;
+    inset: -6px 0 auto;
+    height: 6px;
+  }
+  .people:hover .list,
+  .people:focus-within .list {
+    display: grid;
+  }
+  .person {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .person input {
+    flex: 1;
+    min-width: 0;
+  }
+  .swatches {
+    display: flex;
+    gap: 6px;
+    padding: 0 0 6px 17px;
+    border-bottom: 1px solid var(--border);
+  }
+  .swatch {
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: 2px solid transparent;
+    border-radius: 50%;
+    background: var(--who);
+  }
+  .swatch.on {
+    border-color: var(--text);
+  }
+  .muted {
+    color: var(--muted);
   }
 </style>

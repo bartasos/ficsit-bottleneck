@@ -3,6 +3,7 @@ import type { DataPack, Recipe } from './pack'
 import type { Plan } from './planner'
 import {
   blankPlan,
+  changedKeys,
   changes,
   madeWith,
   planFile,
@@ -160,5 +161,54 @@ describe('shared plan', () => {
     const b = recipe('Plate', 20)
     expect(madeWith(pack([a, b])).hash).toBe(madeWith(pack([b, a])).hash)
     expect(madeWith(pack([a, recipe('Plate', 25)])).hash).not.toBe(madeWith(pack([a, b])).hash)
+  })
+})
+
+describe('changedKeys', () => {
+  const was = sharedOf({
+    ...blankPlan('a', 'Motors'),
+    input: {
+      resources: [{ itemId: 'Ore', ratePerMin: 480 }],
+      targets: [
+        { itemId: 'Motor', kind: 'fixed', ratePerMin: 5 },
+        { itemId: 'Plate', kind: 'fixed', ratePerMin: 10 },
+      ],
+      tier: 5,
+      research: false,
+      rates: { Air: 30 },
+      clock: 1,
+      amplified: ['Press'],
+    },
+    modules: [{ id: 'm', name: 'Plates', nodeIds: ['recipe:Press'] }],
+  })
+
+  it('names what changed, down to the row and the card', () => {
+    const now = {
+      ...was,
+      name: 'Engines',
+      targets: [
+        ...was.targets.slice(0, 1),
+        { itemId: 'Plate', kind: 'fixed' as const, ratePerMin: 20 },
+      ],
+      rates: { Air: 40 },
+      amplified: ['Smelt'],
+      modules: [{ id: 'm', name: 'Iron', nodeIds: ['recipe:Press'] }],
+    }
+    expect([...changedKeys(was, now)].sort()).toEqual(
+      [
+        'name',
+        'targets:1',
+        'node:recipe:Air',
+        'node:recipe:Smelt',
+        'node:recipe:Press',
+        'node:module:m',
+      ].sort(),
+    )
+  })
+
+  it('marks a list whose row went, and the progress settings', () => {
+    const now = { ...was, resources: [], clock: 2 }
+    expect([...changedKeys(was, now)].sort()).toEqual(['progress', 'resources'])
+    expect(changedKeys(was, was).size).toBe(0)
   })
 })

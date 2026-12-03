@@ -10,6 +10,7 @@
   import { app, windowsKey, type LoadedPack } from '../state.svelte'
   import type { ChainActions, Win } from './chain-context'
   import ChainCanvas from './ChainCanvas.svelte'
+  import { flash } from './flash'
   import { percent, power, rate, unlockLabel } from './format'
   import Icon from './Icon.svelte'
   import ItemPicker from './ItemPicker.svelte'
@@ -227,7 +228,7 @@
 
 <div class="planner" style:grid-template-columns={columns}>
   <aside inert={panels.leftHidden}>
-    <section>
+    <section {@attach flash('progress')}>
       <h3>Progress</h3>
       <div class="row">
         <select bind:value={input.tier} aria-label="Unlocked tier">
@@ -251,10 +252,10 @@
       </div>
     </section>
 
-    <section>
+    <section {@attach flash('resources')}>
       <h3>Resources you have</h3>
       {#each input.resources as r, i (i)}
-        <div class="row">
+        <div class="row" {@attach flash(`resources:${i}`)}>
           <ItemPicker {items} value={r.itemId} onpick={(id) => (r.itemId = id)} />
           {@render number(r.ratePerMin, (v) => (r.ratePerMin = v), 'Rate per minute')}
           <span class="muted">/min</span>
@@ -268,10 +269,10 @@
       </button>
     </section>
 
-    <section>
+    <section {@attach flash('targets')}>
       <h3>Products you want</h3>
       {#each input.targets as t, i (i)}
-        <div class="target">
+        <div class="target" {@attach flash(`targets:${i}`)}>
           <div class="row">
             <ItemPicker {items} value={t.itemId} onpick={(id) => (t.itemId = id)} />
             <button class="remove" aria-label="Remove" onclick={() => input.targets.splice(i, 1)}>

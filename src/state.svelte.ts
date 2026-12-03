@@ -3,6 +3,7 @@ import { importKdata } from './core/import/kdata'
 import { indexPack, PACK_SCHEMA_VERSION, type DataPack, type PackIndex } from './core/pack'
 import {
   blankPlan,
+  changedKeys,
   madeWith,
   planFile,
   readPlan,
@@ -26,7 +27,8 @@ import {
   type PlanSummary,
   type StoredPack,
 } from './storage'
-import { Room } from './sync.svelte'
+import { COLORS } from './core/presence'
+import { Room, type Identity, type Peer } from './sync.svelte'
 
 export type LoadedPack = {
   id: string
@@ -38,11 +40,32 @@ export type LoadedPack = {
 
 const CURRENT_KEY = 'bottleneck.pack'
 const PLAN_KEY = 'bottleneck.plan'
+const ME_KEY = 'bottleneck.me'
 /** Where a plan's open windows are kept: they belong to this browser, not to the plan. */
 export const windowsKey = (planId: string) => `bottleneck.windows.${planId}`
 const newId = () => crypto.randomUUID()
 /** A share link: the app's address with the room's key after `#join=`. */
 const JOIN = /^#join=([0-9a-f-]{36})$/
+
+/** This browser's name and colour in shared plans; a random pioneer the first time. */
+function storedMe(): Identity {
+  try {
+    const { name, color } = JSON.parse(localStorage.getItem(ME_KEY) ?? '{}')
+    if (typeof name === 'string' && name && Number.isInteger(color) && color >= 0 && color < COLORS)
+      return { name, color }
+  } catch {
+    // unreadable: pick a new one
+  }
+  const me = {
+    name: `Pioneer ${100 + Math.floor(Math.random() * 900)}`,
+    color: Math.floor(Math.random() * COLORS),
+  }
+  localStorage.setItem(ME_KEY, JSON.stringify(me))
+  return me
+}
+
+/** What someone else just changed, to light it up in their colour: keys as `changedKeys` gives them. */
+export type Flash = { at: number; color: number; keys: ReadonlySet<string> }
 
 /** The one plan kept in localStorage before plans were saved (roadmap M5); drop once no such browser is left. */
 function legacyPlan(id: string): PlanDoc | null {
@@ -73,6 +96,8 @@ class AppState {
   saving = $state(0)
   savedAt = $state<number | null>(null)
   saveFailed = $state(false)
+  me = $state(storedMe())
+  flash = $state.raw<Flash | null>(null)
 
   async init() {
     await this.guard(async () => {
@@ -164,6 +189,12 @@ class AppState {
     return this.add({ ...blankPlan(newId(), 'Shared plan'), room })
   }
 
+  setMe(me: Identity) {
+    this.me = me
+    localStorage.setItem(ME_KEY, JSON.stringify(me))
+    this.room?.say()
+  }
+
   private connect(room: string) {
     this.room = new Room(
       room,
@@ -171,12 +202,13 @@ class AppState {
         ...sharedOf($state.snapshot(this.plan) ?? blankPlan('', '')),
         madeWith: this.current ? madeWith(this.current.pack) : undefined,
       }),
-      (fields) => this.applyShared(fields),
+      (fields, by) => this.applyShared(fields, by),
+      () => this.me,
     )
   }
 
   /** Takes in what someone else changed, after checking it: it comes from outside. */
-  private applyShared(fields: unknown) {
+  private applyShared(fields: unknown, by: Peer | undefined) {
     const plan = this.plan
     if (!plan) return
     let shared: Shared
@@ -189,6 +221,10 @@ class AppState {
     }
     const { name, modules, madeWith, ...input } = shared
     if (this.room) this.room.madeWith = madeWith ?? null
+    if (by) {
+      const keys = changedKeys(sharedOf($state.snapshot(plan)), shared)
+      if (keys.size) this.flash = { at: Date.now(), color: by.color, keys }
+    }
     if (plan.name !== name) {
       plan.name = name
       this.plans = this.plans.map((p) => (p.id === plan.id ? { ...p, name } : p))

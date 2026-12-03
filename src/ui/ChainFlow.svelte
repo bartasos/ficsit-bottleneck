@@ -8,12 +8,14 @@
     SvelteFlow,
     type Edge,
     type Node,
+    type Viewport,
   } from '@xyflow/svelte'
   import '@xyflow/svelte/dist/style.css'
-  import type { Snippet } from 'svelte'
+  import { untrack, type Snippet } from 'svelte'
   import { layoutGraph, type ChainGraph, type ChainNode, type Lines } from '../core/graph'
   import type { Module } from '../core/modules'
   import type { PackIndex } from '../core/pack'
+  import { app } from '../state.svelte'
   import { getChain, setTrace } from './chain-context'
   import { rate, recipes } from './format'
   import IoNode from './nodes/IoNode.svelte'
@@ -24,12 +26,14 @@
     graph: ChainGraph
     index: PackIndex
     modules: Module[]
+    /** Which canvas this is, for cursors and selections in a shared plan: `chain` or a module id. */
+    canvas: string
     /** The main canvas: a minimap, and recipe cards dropped on a module card join it. */
     main?: boolean
     /** Toolbar content while nothing is selected. */
     idle?: Snippet
   }
-  let { graph, index, modules, main = false, idle }: Props = $props()
+  let { graph, index, modules, canvas, main = false, idle }: Props = $props()
 
   const chain = getChain()
   const nodeTypes = { recipe: RecipeNode, module: ModuleNode, io: IoNode }
@@ -73,11 +77,42 @@
     !trace ||
     (trace.up.has(e.source) && trace.up.has(e.target)) ||
     (trace.down.has(e.source) && trace.down.has(e.target))
+  // what the others in a shared plan point at and have selected on this canvas
+  const others = $derived(app.room?.others ?? [])
+  const peers = $derived(
+    new Map(
+      others.flatMap((p) =>
+        p.selected?.canvas === canvas ? p.selected.ids.map((id) => [id, p.color] as const) : [],
+      ),
+    ),
+  )
+  const cursors = $derived(
+    others.flatMap((p) => (p.cursor?.canvas === canvas ? [{ ...p, at: p.cursor }] : [])),
+  )
   setTrace({
     get related() {
       return related
     },
+    get peers() {
+      return peers
+    },
   })
+
+  // bound with a value from the start, or Svelte Flow keeps its viewport to itself
+  let viewport = $state<Viewport>({ x: 0, y: 0, zoom: 1 })
+  function point(e: PointerEvent) {
+    const room = app.room
+    if (!room) return
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    const { x, y, zoom } = viewport
+    room.point({
+      canvas,
+      x: (e.clientX - box.left - x) / zoom,
+      y: (e.clientY - box.top - y) / zoom,
+    })
+  }
+  // a canvas that goes away takes its selection with it
+  $effect(() => () => app.room?.select(canvas, []))
 
   let edges = $derived(
     graph.edges.map((e): Edge => ({
@@ -116,16 +151,27 @@
   }
 </script>
 
-<div class="flow">
+<div
+  class="flow"
+  role="presentation"
+  onpointermove={point}
+  onpointerleave={() => app.room?.point(null)}
+>
   <SvelteFlow
     bind:nodes
     bind:edges
+    bind:viewport
     {nodeTypes}
     fitView
     minZoom={0.05}
     nodesConnectable={false}
     deleteKey={null}
-    onselectionchange={({ nodes }) => (selected = nodes.map((n) => n.id))}
+    onselectionchange={({ nodes }) => {
+      // Svelte Flow calls this inside its own effect: reading state here would make it a dependency
+      const ids = nodes.map((n) => n.id)
+      selected = ids
+      untrack(() => app.room?.select(canvas, ids))
+    }}
     onnodedragstop={drop}
   >
     <Background variant={BackgroundVariant.Dots} gap={20} />
@@ -155,10 +201,24 @@
       </Panel>
     {/if}
   </SvelteFlow>
+  {#each cursors as p (p.id)}
+    <div
+      class="cursor"
+      style:--who="var(--person-{p.color})"
+      style:translate="{p.at.x * viewport.zoom + viewport.x}px {p.at.y * viewport.zoom +
+        viewport.y}px"
+    >
+      <svg width="16" height="18" viewBox="0 0 16 18" aria-hidden="true">
+        <path d="M1 1v14l4-4 3 6 2.5-1-3-6H13z" />
+      </svg>
+      <span>{p.name}</span>
+    </div>
+  {/each}
 </div>
 
 <style>
   .flow {
+    position: relative;
     height: 100%;
     --xy-background-color: var(--bg);
     --xy-background-pattern-dots-color: var(--border);
@@ -192,6 +252,31 @@
   }
   .flow :global(.svelte-flow__node.selected > div) {
     border-color: var(--accent);
+  }
+  .cursor {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 10;
+    display: flex;
+    align-items: flex-start;
+    pointer-events: none;
+    transition: translate 80ms linear;
+  }
+  .cursor path {
+    fill: var(--who);
+    stroke: var(--bg);
+    stroke-width: 1.2;
+  }
+  .cursor span {
+    margin: 14px 0 0 -2px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--who);
+    color: var(--bg);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
   }
   .toolbar {
     display: flex;

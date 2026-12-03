@@ -9,6 +9,11 @@ type Env = { ROOMS: DurableObjectNamespace<PlanRoom> }
 const ROOM = /^\/sync\/([0-9a-f-]{36})$/
 /** A plan's whole history is a few KB; anything far bigger is not a plan. */
 const MAX_UPDATE = 512 * 1024
+/** Presence is a name, a cursor and a selection. */
+const MAX_PRESENCE = 32 * 1024
+
+/** Who a connection is: a short id the others know it by, kept through hibernation. */
+const idOf = (ws: WebSocket) => (ws.deserializeAttachment() as { id: string }).id
 
 export class PlanRoom extends DurableObject<Env> {
   private doc = new Y.Doc()
@@ -28,15 +33,16 @@ export class PlanRoom extends DurableObject<Env> {
     }
     const { 0: client, 1: server } = new WebSocketPair()
     this.ctx.acceptWebSocket(server)
+    const id = crypto.randomUUID().slice(0, 8)
+    server.serializeAttachment({ id })
     server.send(Y.encodeStateAsUpdate(this.doc))
-    this.count()
+    this.count({ joined: id })
     return new Response(null, { status: 101, webSocket: client })
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
-    if (typeof message === 'string' || message.byteLength > MAX_UPDATE) {
-      return ws.close(1003, 'Expected a Yjs update')
-    }
+    if (typeof message === 'string') return this.relayPresence(ws, message)
+    if (message.byteLength > MAX_UPDATE) return ws.close(1009, 'Update too big')
     const update = new Uint8Array(message)
     try {
       Y.applyUpdate(this.doc, update)
@@ -46,21 +52,42 @@ export class PlanRoom extends DurableObject<Env> {
     // ponytail: the whole state on every edit; fine for KB-sized plans, batch with an alarm if writes add up
     await this.ctx.storage.put('doc', Y.encodeStateAsUpdate(this.doc))
     ws.send(JSON.stringify({ saved: true })) // one per update, in order: the sender counts them
-    for (const peer of this.ctx.getWebSockets()) if (peer !== ws) peer.send(update)
+    const by = JSON.stringify({ by: idOf(ws) }) // so the others can show whose edit it was
+    for (const peer of this.ctx.getWebSockets()) {
+      if (peer !== ws) {
+        peer.send(by)
+        peer.send(update)
+      }
+    }
+  }
+
+  /** Passes someone's presence on to the others, never stored: it is only ever the latest. */
+  private relayPresence(ws: WebSocket, message: string) {
+    let presence: unknown
+    try {
+      if (message.length > MAX_PRESENCE) throw new Error()
+      presence = (JSON.parse(message) as { presence?: unknown }).presence
+      if (typeof presence !== 'object' || presence === null) throw new Error()
+    } catch {
+      return ws.close(1003, 'Expected presence')
+    }
+    const relayed = JSON.stringify({ id: idOf(ws), presence })
+    for (const peer of this.ctx.getWebSockets()) if (peer !== ws) peer.send(relayed)
   }
 
   webSocketClose(ws: WebSocket) {
-    this.count(ws)
+    this.count({ gone: idOf(ws) }, ws)
   }
 
   webSocketError(ws: WebSocket) {
-    this.count(ws)
+    this.count({ gone: idOf(ws) }, ws)
   }
 
-  /** Tells everyone how many are in the room. */
-  private count(leaving?: WebSocket) {
+  /** Tells everyone how many are in the room, and who came or went. */
+  private count(change: { joined: string } | { gone: string }, leaving?: WebSocket) {
     const here = this.ctx.getWebSockets().filter((p) => p !== leaving)
-    for (const peer of here) peer.send(JSON.stringify({ peers: here.length }))
+    const message = JSON.stringify({ peers: here.length, ...change })
+    for (const peer of here) peer.send(message)
   }
 }
 
