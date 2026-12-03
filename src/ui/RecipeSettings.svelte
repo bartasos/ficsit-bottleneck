@@ -5,6 +5,7 @@
   import type { ChainActions } from './chain-context'
   import { flash } from './flash'
   import { percent, rate } from './format'
+  import Icon from './Icon.svelte'
 
   type Props = {
     run: RecipeRun
@@ -20,6 +21,8 @@
   const amplifier = $derived(machine?.amplifier)
   const item = (itemId: string) => data.index.items.get(itemId)
   const main = $derived(item(run.recipe.outputs[0]?.itemId ?? ''))
+  // as on the card: the recipe's own icon, else its main output's, else the building's
+  const icon = $derived(run.recipe.icon ?? main?.icon ?? machine?.icon ?? null)
   const clock = $derived(input.clocks?.[id])
   const limit = $derived(input.limits?.[id])
   // what each port carries now, so a new limit starts from the chain as it is
@@ -51,12 +54,16 @@
 
 <section {@attach flash(`node:recipe:${id}`)}>
   <div class="head">
-    <h3>{run.recipe.name}</h3>
+    <span class="icon"><Icon path={icon} size={32} /></span>
+    <div class="title">
+      <h3>{run.recipe.name}</h3>
+      <span class="muted">
+        <Icon path={machine?.icon ?? null} size={16} />
+        {machine?.name ?? '?'} · {run.build.count} × {percent(run.build.clock)}
+      </span>
+    </div>
     <button class="close" aria-label="Close settings" onclick={onclose}>×</button>
   </div>
-  <p class="muted">
-    {machine?.name ?? '?'} · {run.build.count} × {percent(run.build.clock)}
-  </p>
   <label title="Only this recipe makes {main?.name ?? 'its main output'}, whatever else would do">
     <input
       type="checkbox"
@@ -96,6 +103,7 @@
   {/if}
   <label class="row" title="Keep what one port carries within a rate: the solver plans around it">
     Limit
+    {#if limit}<Icon path={item(limit.itemId)?.icon ?? null} size={20} />{/if}
     <select value={limit?.itemId ?? ''} onchange={(e) => setPort(e.currentTarget.value)}>
       <option value="">None</option>
       {#each ports as p (p.itemId)}
@@ -106,6 +114,7 @@
   {#if limit}
     <div class="row">
       <select
+        class="kind"
         aria-label="Limit kind"
         value={limit.kind}
         onchange={(e) => change({ kind: e.currentTarget.value as Limit['kind'] })}
@@ -132,28 +141,54 @@
 </section>
 
 <style>
+  /* floats above the panel, with a faint glow: it is what you are working on */
   section {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-    padding: 12px 14px;
-    border-bottom: 1px solid var(--border);
+    gap: 10px;
+    margin: 12px 10px;
+    padding: 14px;
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+    border-radius: 10px;
     background: var(--raised);
+    box-shadow:
+      0 0 18px -4px color-mix(in srgb, var(--accent) 22%, transparent),
+      0 10px 24px -12px rgb(0 0 0 / 0.6);
+    animation: rise 0.18s ease-out;
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      translate: 0 6px;
+    }
   }
   .head {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
   }
-  h3 {
+  .icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 6px;
+    background: var(--panel);
+  }
+  .title {
     flex: 1;
     min-width: 0;
-    margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    display: grid;
+    gap: 2px;
   }
-  p {
+  /* a narrow panel wraps the name and building line rather than cut them */
+  .title span :global(img) {
+    vertical-align: middle;
+  }
+  h3 {
     margin: 0;
   }
   .row {
@@ -168,7 +203,15 @@
   .number {
     width: 80px;
   }
+  .row .kind {
+    flex: none;
+  }
+  .kind ~ .number {
+    flex: 1;
+    min-width: 0;
+  }
   .close {
+    align-self: start;
     border: none;
     background: none;
     color: var(--muted);

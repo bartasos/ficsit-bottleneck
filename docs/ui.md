@@ -73,8 +73,10 @@ byproducts are small one-port cards; supply has an accent border.
 
 ## Recipe settings
 
-Clicking a recipe card opens its settings at the top of the right panel;
-× or a click on the empty canvas closes them. Every change re-solves the
+Clicking a recipe card opens its settings at the top of the right panel,
+as a card floating over it with a faint accent glow, headed by the
+recipe's icon, name, building and count; × or a click on the empty canvas
+closes them. Every change re-solves the
 chain ([planner.md](planner.md)), and the settings stay open meanwhile,
 also when the solve fails, so the change that broke it can be taken back.
 
