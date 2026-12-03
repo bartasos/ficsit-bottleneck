@@ -1,0 +1,6 @@
+// Cloudflare Workers: serves the build output as static files (docs/build.md#deploy)
+{
+  "name": "bottleneck-plus",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" },
+}

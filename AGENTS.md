@@ -51,7 +51,7 @@ documentation costs more than none.
 | [docs/stack.md](docs/stack.md)               | Chosen tools and why, what is deliberately left out, planned additions     |
 | [docs/architecture.md](docs/architecture.md) | `src/core` vs UI, data flow, internal schema, units, versioning            |
 | [docs/game-data.md](docs/game-data.md)       | Export sources and importers, SF+ gaps, test data (never shipped)          |
-| [docs/roadmap.md](docs/roadmap.md)           | The planner goal, milestones M0–M9 with status and done-when checks        |
+| [docs/roadmap.md](docs/roadmap.md)           | The planner goal, milestones M0–M10 with status and done-when checks       |
 | [docs/planner.md](docs/planner.md)           | The planner's linear programs: supply rules, solve steps, known limits     |
 | [docs/ui.md](docs/ui.md)                     | Look and feel: dark, Production Modeler-style layout, node cards, colours  |
 | [docs/build.md](docs/build.md)               | Toolchain setup, scripts, the gate before "done"                           |

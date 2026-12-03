@@ -35,6 +35,20 @@ Strictness lives in `tsconfig.json`: `strict`, `noUncheckedIndexedAccess`
 (indexing an array or record yields `T | undefined`), `noUnusedLocals`,
 `noUnusedParameters`, `erasableSyntaxOnly` (no `enum`, no `namespace`).
 
+## Deploy
+
+The app is served by **Cloudflare Workers** as static files: `wrangler.jsonc`
+points Cloudflare at `dist/`, with no Worker code yet. Workers Builds is
+connected to the GitHub repo and deploys `main` on every push:
+
+- Build command: `pnpm build` (Node 24 and the pinned pnpm come from the
+  build image and `packageManager`).
+- Deploy command: `npx wrangler deploy`.
+
+The Worker's name in the Cloudflare dashboard must match `name` in
+`wrangler.jsonc`. No Cloudflare token or secret lives in the repo: the
+dashboard holds the connection.
+
 ## Tests
 
 - Test files sit next to the code: `machines.ts` → `machines.test.ts`.

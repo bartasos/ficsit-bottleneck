@@ -64,7 +64,7 @@ checked in game one by one.
 **Done when:** "I have X, I want Y and Z at 70 / 30, tier 4" gives a
 balanced chain whose numbers check out in game.
 
-### M3 — Plan on the canvas ▶
+### M3 — Plan on the canvas ✅
 
 - The solved chain drawn as a graph, auto-arranged, in the Production
   Modeler style ([ui.md](ui.md)).
@@ -86,15 +86,32 @@ balanced chain whose numbers check out in game.
 
 **Done when:** a generated chain can be adjusted and stays balanced.
 
-### M5 — Plans persist, first release
+### M5 — Plans persist, first release ▶
 
 - Autosave to IndexedDB; plan list (new, rename, duplicate, delete).
 - Plan export / import as a file, with version stamp.
 - Re-importing game data flags nodes whose recipes changed or vanished.
-- Static deploy (GitHub Pages or Cloudflare Pages) for you and friends.
+- Static deploy for you and friends: Cloudflare Workers, from `main` on
+  every push ([build.md](build.md#deploy)).
 
 **Done when:** a plan survives closing the browser, and friends can open
 the site.
+
+### M10 — Real-time collaboration
+
+Next after M5, decided 2026-12-03.
+
+- Share a plan by link; everyone who opens it edits it together, live.
+- Only the plan's inputs sync (products, resources, tier, rates, groups);
+  each browser solves the chain itself, so a few KB travel, not the graph.
+- Yjs merges simultaneous edits; a Durable Object on the app's Cloudflare
+  Worker relays them. No accounts: the link is the key.
+- Everyone imports their own game data; a plan made with different game
+  data (mods, versions) shows a warning.
+- Open windows, selection and zoom stay per person.
+
+**Done when:** two people editing one plan from two browsers see each
+other's changes within a second, and get the same chain.
 
 ### M6 — SF+ special buildings ✅
 

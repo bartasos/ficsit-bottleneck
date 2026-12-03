@@ -20,6 +20,7 @@ data comes from files the user imports, plans are stored in the browser.
 | **IndexedDB** (native, no wrapper)      | Persistence       | Holds data packs and icons, too big for `localStorage`; a few lines of promise wrapping in `src/storage.ts` cover it                    |
 | **dagre** (`@dagrejs/dagre`)            | Graph layout      | Layered left-to-right layout for the chain; handles loops                                                                               |
 | **HiGHS** (`highs`, WebAssembly)        | LP solver         | The planner is a sequence of linear programs ([planner.md](planner.md)); fast and exact                                                 |
+| **Cloudflare Workers** (static assets)  | Hosting           | Free, deploys from GitHub on push ([build.md](build.md#deploy)); the collaboration relay can later run in the same Worker               |
 
 Plain Vite + Svelte, **not SvelteKit**: one page, no routing, no server
 rendering. Styling is **plain CSS** — Svelte's component-scoped `<style>` plus
@@ -36,12 +37,15 @@ TypeScript 7 native compiler yet. Revisit when it does.
 | Tailwind / CSS framework | Scoped CSS + custom properties | Styling grows hard to keep consistent                |
 | ESLint                   | svelte-check + strict tsconfig | A class of bug shows up that a lint rule would catch |
 | State library            | Runes in `.svelte.ts` modules  | — (Svelte 5 covers it)                               |
-| Backend / accounts       | Local-first, files in and out  | Sharing plans between people becomes a goal          |
+| Accounts                 | A share link is the key (M10)  | Plans are shared with more than friends              |
 
 ## Planned additions
 
 Added when the feature that needs them is built, not before:
 
+- **Collaboration relay:** Yjs to merge edits and a Durable Object on the
+  app's Cloudflare Worker to relay them, for roadmap M10 — the first server
+  code.
 - **Web Worker for the solver:** HiGHS runs on the main thread; a solve
   takes 15–80 ms on the SF+ export. Move it to a worker when solves get
   slow enough to stutter typing.
