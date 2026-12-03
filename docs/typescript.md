@@ -7,7 +7,7 @@
 - Files: `kebab-case.ts` for modules, `PascalCase.svelte` for components.
 - Names carry units where not obvious: `ratePerMin`, `durationSec`
   ([architecture.md](architecture.md#units)).
-- Game ids keep the game's spelling: `Desc_IronIngot_C`, not `ironIngot`.
+- Game ids stay exactly as exported (asset paths), never shortened to `ironIngot`.
 
 ## Types
 

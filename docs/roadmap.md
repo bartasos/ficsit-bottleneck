@@ -4,33 +4,135 @@ Reference point: K-Mods' Production Modeler
 (<https://docs.k-mods.com/production-modeler/>) — closed source, so we build
 our own, with modded games (mainly SF+) as a first-class target.
 
-## Phases
+## The goal
 
-1. **Flow planning.** A canvas of recipe nodes and connections; calculates
-   item rates, machine counts, clock speed and power.
-2. **Automatic chain planning.** Given a target item and rate, find the
-   production chain with linear programming (HiGHS as WebAssembly, see
-   [stack.md](stack.md)).
-3. **Physical layout.** Place buildings in space. Needs building footprints
-   and port positions, which no recipe dump contains — a separate extraction
-   job ([game-data.md](game-data.md)).
+The first thing the app must do well:
 
-## Next steps
+1. Say what you **have**: resources at given rates (e.g. 480 Iron Ore/min).
+2. Say what you **want**: one or more products.
+3. Say how far you are: the **unlocked tier**, so only unlocked recipes and
+   buildings are used.
+4. The app **builds the production chain**: picks recipes, counts machines,
+   and lists the materials you still have to supply.
+5. Several products from one chain are balanced by **priority or
+   percentage**; the app decides the numbers, unless a product has a fixed
+   amount (a breakpoint) you set.
 
-1. Get a real `game_data.json` export from a modded save.
-2. Design the internal schema against it and write its importer.
-3. Build the canvas: recipe nodes, connections, rate propagation.
+Hand-editing on the canvas comes after this works. Audience: you and a few
+friends — little onboarding needed.
 
-## Open questions
+Each milestone ends in something usable and has a **done when** check.
+Status: ✅ done, ▶ current.
 
-- Exact fields in `game_data.json` (blocks step 2).
-- Where power figures come from if the recipe dump lacks them.
-- How to model SF+ systems that are not plain recipes.
+## Milestones
+
+### M0 — Foundation ✅
+
+Docs and conventions, Svelte + Vite stack, first core function.
+
+### M1 — Game data in ▶
+
+The `.kdata` export ([game-data.md](game-data.md)) becomes a data pack.
+
+- Internal schema: items, fluids, recipes, machines, progression tiers,
+  version stamp.
+- `.kdata` importer: read the zip in the browser, validate, convert;
+  readable errors.
+- Data packs and icons stored in IndexedDB; switch and delete packs.
+- Data browser: search items and recipes with icons, "made by" / "used in",
+  filter by tier.
+
+**Done when:** your SF+ export imports, and recipe numbers match the game.
+
+### M2 — Planner core
+
+The goal above, as a linear program solved by HiGHS in a Web Worker.
+
+- Inputs: available resources and rates, targets (priority, percentage or
+  fixed amount), unlocked tier, alternate recipes on / off.
+- Output: chosen recipes, machine counts and clock, every flow rate, and
+  the materials still to supply.
+- Objective: targets first (fixed amounts as hard constraints, then
+  priority or shares), then fewest missing materials, then fewest
+  resources.
+- SF+ special buildings (crops, air collector, slug hatchery, …): their
+  products count as materials to supply until M6 models them.
+- Simple page: input form, results as tables.
+
+**Done when:** "I have X, I want Y and Z at 70 / 30, tier 4" gives a
+balanced chain whose numbers check out in game.
+
+### M3 — Plan on the canvas
+
+- The solved chain drawn as a graph, auto-arranged, in the Production
+  Modeler style ([ui.md](ui.md)).
+- Node cards: recipe, building, machine count, clock, per-port rates.
+- Edges with rates; belts / pipes needed per connection.
+- Side panel: inputs, outputs, materials to supply.
+
+**Done when:** the M2 result is readable at a glance.
+
+### M4 — Edit and re-solve
+
+- Lock a recipe choice, set machine counts or clock, limit a port (exactly
+  / at most / at least); the solver works around the locks.
+- Add, remove and connect nodes by hand; splitters, mergers, sinks.
+- Undo / redo, copy / paste, multi-select.
+
+**Done when:** a generated chain can be adjusted and stays balanced.
+
+### M5 — Plans persist, first release
+
+- Autosave to IndexedDB; plan list (new, rename, duplicate, delete).
+- Plan export / import as a file, with version stamp.
+- Re-importing game data flags nodes whose recipes changed or vanished.
+- Static deploy (GitHub Pages or Cloudflare Pages) for you and friends.
+
+**Done when:** a plan survives closing the browser, and friends can open
+the site.
+
+### M6 — SF+ special buildings
+
+Every SF+ chain uses them, so this starts as soon as M2 stands. One node
+type each, with its own settings, in the order chains need them:
+
+- Farming plots and crops (modules, watering, fertiliser)
+- Modular Miner (head, attachments, boosters)
+- Boilers, heaters, turbines (Refined Power)
+- Air Collector (height or scanning, crowding)
+- Slug Hatchery / Terrarium (temperature, humidity)
+- Modular Reactor, Solar Tower, Icarus, FaxIT, Dimensional Depot
+
+**Done when:** a chain using each building gives the game's numbers.
+
+### M7 — Totals that matter
+
+- Power per node (clock curve), power shards, somersloops.
+- Summary panel: building counts, build cost, power, unlocks needed.
+
+**Done when:** plan totals match the game.
+
+### M8 — Big factories
+
+- Factory containers: a group of nodes shown as one node; enter / leave.
+- A saved plan used as a node in another plan.
+
+**Done when:** a multi-floor factory stays readable.
+
+### M9 — Physical layout
+
+Building footprints and port positions are in no export yet: research how
+to get them, then place buildings on a grid. Scope set after the research.
+
+## Later / ideas
+
+- Save-file import: unlocked recipes read from the save instead of a tier.
+- Share a plan as a read-only link.
 
 ## Reference projects
 
+- Production Modeler (closed source) — feature and look reference.
 - Ficsit Companion — MIT, C++/imgui, node-based planner:
   `github.com/adepierre/ficsit-companion`
 - Yet Another Factory Planner — solver-based:
   `github.com/hamuz/yet-another-factory-planner`
-- `satisfactory-docs-parser` (npm) — `Docs.json` parsing

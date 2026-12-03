@@ -10,15 +10,14 @@
   if a component computes a rate, that computation belongs in core.
 
 The split keeps the expensive-to-get-right logic independent of the canvas
-library, and lets Phase 2 move the solver into a Web Worker without
-touching the UI.
+library, and lets the solver run in a Web Worker without touching the UI.
 
 ## Data flow
 
 ```
-game export file ──► importer ──► data pack ──► plan ──► calculator / solver ──► UI
-  (game_data.json,    (core/import/)  (internal     (nodes,     (rates, machines,
-   Docs.json, …)                       schema)       links)      clock, power)
+game export file ──► importer ──► data pack ──► plan ──► solver ──► UI
+  (game_data.json,    (core/import/)  (internal     (nodes,    (rates, machines,
+   .kdata, …)                          schema)       links)     clock, power)
 ```
 
 1. The user exports data from their running game (see
@@ -28,8 +27,10 @@ game export file ──► importer ──► data pack ──► plan ──►
    per source format; nothing else reads an exporter's format.
 3. A **plan** references recipes in a data pack by id and adds the user's
    layout: nodes, links, target rates, clock settings.
-4. The calculator (Phase 1) or solver (Phase 2) derives rates, machine
-   counts, clock speeds and power from plan + data pack.
+4. The **solver** derives rates, machine counts, clock speeds and power
+   from plan + data pack. One solver serves both modes: the planner
+   (roadmap M2) also chooses recipes; for a hand-edited plan (M4) the
+   nodes and links are fixed and it only balances flows.
 
 ## Internal schema
 
@@ -38,18 +39,19 @@ Not defined yet — it is designed against a real `game_data.json` export, see
 
 - The schema is ours. Exporter formats change with mods and game versions;
   only the importers absorb that.
-- Ids are the game's class names (e.g. `Desc_IronIngot_C`,
-  `Recipe_IngotIron_C`), so a plan survives a re-import.
+- Ids are the game's asset paths as the export gives them (e.g.
+  `/Game/FactoryGame/Resource/Parts/IronIngot/Desc_IronIngot`), so a plan
+  survives a re-import.
 
 ## Units
 
-| Quantity        | Unit in core          | Notes                                                                                 |
-| --------------- | --------------------- | ------------------------------------------------------------------------------------- |
-| Item rate       | items / min           | What the game shows                                                                   |
-| Fluid rate      | m³ / min              | Game data stores fluids ×1000; importers convert. **Unverified** for `game_data.json` |
-| Recipe duration | seconds               |                                                                                       |
-| Clock speed     | fraction, `1` = 100 % | Range 0.01–2.5 in the vanilla game                                                    |
-| Power           | MW                    |                                                                                       |
+| Quantity        | Unit in core          | Notes                                               |
+| --------------- | --------------------- | --------------------------------------------------- |
+| Item rate       | items / min           | What the game shows                                 |
+| Fluid rate      | m³ / min              | `.kdata` stores fluids ×1000; the importer converts |
+| Recipe duration | seconds               |                                                     |
+| Clock speed     | fraction, `1` = 100 % | Range 0.01–2.5 in the vanilla game                  |
+| Power           | MW                    |                                                     |
 
 A name carries its unit where it is not obvious: `durationSec`,
 `ratePerMin`.

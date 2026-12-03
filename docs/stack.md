@@ -37,13 +37,16 @@ TypeScript 7 native compiler yet. Revisit when it does.
 
 Added when the feature that needs them is built, not before:
 
+- **Zip reading:** fflate (small, streaming) to read only the needed
+  entries of the 184 MB `.kdata` — roadmap M1.
 - **Import validation:** Valibot (small, tree-shakeable) to check imported
-  files at the trust boundary — first importer.
-- **Persistence:** IndexedDB for data packs and plans (exports are too big
-  for `localStorage`) — first saved plan.
+  files at the trust boundary — roadmap M1.
+- **Persistence:** IndexedDB for data packs, icons and plans (exports are
+  too big for `localStorage`) — roadmap M1.
 - **LP solver:** HiGHS compiled to WebAssembly (`highs` on npm), run in a
-  Web Worker — Phase 2. GLPK (`glpk.js`) is the fallback.
-- **Layout canvas:** possibly a WebGL renderer (e.g. PixiJS) for Phase 3 if
+  Web Worker — roadmap M2. Both the automatic planner and balancing a
+  hand-edited graph are linear programs. GLPK (`glpk.js`) is the fallback.
+- **Layout canvas:** possibly a WebGL renderer (e.g. PixiJS) for roadmap M9 if
   the DOM-based canvas cannot handle building footprints at scale.
 - **Desktop app:** wrapping the SPA in Tauri, only if reading the export file
   directly from disk becomes worth it.

@@ -24,9 +24,10 @@ Svelte 5 only — no legacy syntax.
 ## Styling
 
 - Component-scoped `<style>`; global rules only in `src/app.css`.
-- Colours and spacing as CSS custom properties. Write colours with
-  `light-dark(<light>, <dark>)` so both schemes keep working — the app
-  follows the OS scheme via `color-scheme: light dark`.
+- Colours and spacing as CSS custom properties, defined once in
+  `src/app.css` ([ui.md](ui.md)). The app is dark (`color-scheme: dark`);
+  write colours with `light-dark(<light>, <dark>)` anyway, so a light theme
+  stays a one-line switch.
 - No inline `style=` except for values computed at runtime (positions,
   sizes).
 
