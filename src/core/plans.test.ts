@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { HandChain } from './hand'
 import type { DataPack, Recipe } from './pack'
 import type { Plan } from './planner'
 import {
@@ -45,8 +46,17 @@ const pack = (recipes: Recipe[]): DataPack => ({
   transports: [],
 })
 
+const hand: HandChain = {
+  nodes: [
+    { id: 'n1', x: 0, y: 0, kind: 'supply', itemId: 'Ore', ratePerMin: 60 },
+    { id: 'n2', x: 200, y: 40, kind: 'recipe', recipeId: 'Smelt' },
+  ],
+  links: [{ from: 'n1', to: 'n2', itemId: 'Ore' }],
+}
+
 const chain = (recipes: Recipe[]): Plan => ({
   runs: recipes.map((recipe) => ({
+    key: recipe.id,
     recipe,
     machines: 1,
     build: { count: 1, clock: 1, shards: 0, sloops: 0, powerMW: 0 },
@@ -105,6 +115,7 @@ describe('plan file', () => {
       embeds: [{ planId: 'p', name: 'Plates', input: blankPlan('p', 'Plates').input }],
     },
     modules: [{ id: 'm', name: 'Plates', nodeIds: ['r:Plate'] }],
+    hand,
     stamp: { Plate: { name: 'Plate', hash: 'x1' } },
   }
 
@@ -146,6 +157,7 @@ describe('shared plan', () => {
         'clocks',
         'counts',
         'embeds',
+        'hand',
         'limits',
         'locked',
         'sloops',
@@ -163,6 +175,16 @@ describe('shared plan', () => {
 
   it('refuses what someone else sent when it is not a plan', () => {
     expect(() => readShared({ ...sharedOf(plan), tier: 'six' })).toThrow('at tier')
+    const belt = { id: 'n3', x: 0, y: 0, kind: 'belt', itemId: 'Ore' }
+    expect(() => readShared({ ...sharedOf(plan), hand: { nodes: [belt], links: [] } })).toThrow(
+      'at hand.nodes.0',
+    )
+  })
+
+  it('shares a hand-drawn chain whole, as one field', () => {
+    const shared = sharedOf({ ...plan, hand })
+    expect(readShared(JSON.parse(JSON.stringify(shared)))).toEqual(shared)
+    expect(sharedOf(plan).hand).toBeNull()
   })
 
   it('compares JSON whatever the key order', () => {
@@ -236,6 +258,14 @@ describe('changedKeys', () => {
     const renamed = { ...was, embeds: [{ ...plates, name: 'Iron plates' }] }
     expect([...changedKeys(with1, renamed)]).toEqual(['node:plan:p'])
     expect([...changedKeys(with1, was)]).toEqual(['embeds'])
+  })
+
+  it('marks the hand-drawn nodes that changed', () => {
+    const drawn = { ...was, hand }
+    const [ore, smelt] = hand.nodes
+    const moved = { ...drawn, hand: { ...hand, nodes: [ore!, { ...smelt!, x: 300 }] } }
+    expect([...changedKeys(drawn, moved)]).toEqual(['node:recipe:n2'])
+    expect([...changedKeys(was, drawn)].sort()).toEqual(['node:recipe:n2', 'node:supply:n1'])
   })
 
   it('marks a list whose row went, and the progress settings', () => {

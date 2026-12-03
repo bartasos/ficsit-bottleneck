@@ -2,7 +2,8 @@
   import { Handle, Position } from '@xyflow/svelte'
   import type { ChainNode } from '../../core/graph'
   import { app } from '../../state.svelte'
-  import { getTrace } from '../chain-context'
+  import { getChain, getTrace } from '../chain-context'
+  import { flash } from '../flash'
   import { rate } from '../format'
   import Icon from '../Icon.svelte'
 
@@ -12,6 +13,7 @@
   }
   let { id, data }: Props = $props()
 
+  const chain = getChain()
   const trace = getTrace()
 
   const LABELS = {
@@ -21,32 +23,77 @@
     byproduct: 'Byproduct',
     in: 'Comes in',
     out: 'Goes out',
+    splitter: 'Splitter',
+    merger: 'Merger',
+    sink: 'Sink',
   } as const
 
   const node = $derived(data.node)
-  const out = $derived(node.kind === 'resource' || node.kind === 'supply' || node.kind === 'in')
+  const kind = $derived(node.kind)
+  const takes = $derived(!['resource', 'supply', 'in'].includes(kind))
+  const gives = $derived(['resource', 'supply', 'in', 'splitter', 'merger'].includes(kind))
   const flow = $derived(node.outputs[0] ?? node.inputs[0])
   const item = $derived(app.current?.index.items.get(flow?.itemId ?? ''))
   const peer = $derived(trace.peers.get(id))
+  // drawn by hand: a supply's cap and a product's target are set on the card
+  const editable = $derived(
+    chain.hand && (kind === 'supply' || kind === 'product' || kind === 'byproduct'),
+  )
+  const short = $derived(node.short?.[0]?.ratePerMin)
+  const points = $derived(
+    kind === 'sink' && item?.sinkPoints ? item.sinkPoints * (flow?.ratePerMin ?? 0) : 0,
+  )
+  const unit = $derived(rate(0, item?.form).replace(/^0 ?/, ''))
+
+  function setTarget(value: number) {
+    chain.actions.target(id, Number.isFinite(value) && value >= 0 ? value : null)
+  }
 </script>
 
 <div
-  class="card {node.kind}"
+  class="card {kind}"
   class:dim={!!trace.related && !trace.related.has(id)}
   class:peer={peer !== undefined}
+  class:short={!!short}
   style:--peer={peer === undefined ? undefined : `var(--person-${peer})`}
+  title={short ? `${rate(short, item?.form)} short of the target` : undefined}
+  {@attach flash(`node:${id}`)}
 >
-  <Handle
-    type={out ? 'source' : 'target'}
-    position={out ? Position.Right : Position.Left}
-    id="{out ? 'out' : 'in'}:{flow?.itemId}"
-  />
+  {#if takes}
+    <Handle type="target" position={Position.Left} id="in:{flow?.itemId}" />
+  {/if}
+  {#if gives}
+    <Handle type="source" position={Position.Right} id="out:{flow?.itemId}" />
+  {/if}
   <span class="icon"><Icon path={item?.icon ?? null} size={26} /></span>
   <div class="text">
-    <span class="kind">{LABELS[node.kind]}</span>
+    <span class="kind">
+      {kind === 'supply' && chain.hand ? 'Supply' : LABELS[kind]}{#if editable || kind === 'sink'}
+        · {rate(flow?.ratePerMin ?? 0, item?.form)}{/if}
+    </span>
     <strong title={item?.name}>{item?.name ?? flow?.itemId}</strong>
   </div>
-  <span class="rate">{rate(flow?.ratePerMin ?? 0, item?.form)}</span>
+  {#if editable}
+    <input
+      class="nodrag nowheel"
+      type="number"
+      min="0"
+      step="any"
+      placeholder="any"
+      aria-label={kind === 'supply' ? 'Supply up to' : 'Target rate'}
+      title={kind === 'supply'
+        ? `Up to this much, ${unit}; empty: as much as needed`
+        : `Target, ${unit}; empty: takes whatever reaches it`}
+      value={node.limit ?? ''}
+      onchange={(e) => setTarget(e.currentTarget.valueAsNumber)}
+    />
+  {:else if points}
+    <span class="rate" title="Sink points per minute">
+      {points.toLocaleString('en', { maximumFractionDigits: 0 })} pts
+    </span>
+  {:else}
+    <span class="rate">{rate(flow?.ratePerMin ?? 0, item?.form)}</span>
+  {/if}
 </div>
 
 <style>
@@ -80,7 +127,8 @@
     min-width: 0;
     display: grid;
   }
-  strong {
+  strong,
+  .kind {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -102,8 +150,20 @@
   .product .rate {
     color: var(--accent);
   }
+  input {
+    width: 56px;
+    padding: 0 4px;
+  }
   .byproduct {
     opacity: 0.8;
+  }
+  .splitter,
+  .merger {
+    border-style: dashed;
+  }
+  .card.short {
+    border-color: var(--danger);
+    box-shadow: inset 3px 0 0 var(--danger);
   }
   .card.dim {
     opacity: 0.25;

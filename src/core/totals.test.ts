@@ -48,6 +48,7 @@ const runs: [Recipe, number, Machine][] = [
 ]
 const plan = {
   runs: runs.map(([r, machines, m]) => ({
+    key: r.id,
     recipe: r,
     machines,
     build: buildOf(machines, m, 1, 0),

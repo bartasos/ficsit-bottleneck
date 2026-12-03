@@ -26,13 +26,18 @@ accounts.
 Only the plan's inputs travel. Each browser solves the chain itself, with
 its own game data.
 
-| Shared: one key each in a Yjs map                                                                                                                       | Kept per browser                                                |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `name`, `resources`, `targets`, `tier`, `research`, `rates`, `clock`, `locked`, `clocks`, `sloops`, `limits`, `counts`, `embeds`, `modules`, `madeWith` | Open windows, zoom, game data stamp, room key, packs, your name |
+| Shared: one key each in a Yjs map                                                                                                                               | Kept per browser                                                |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `name`, `resources`, `targets`, `tier`, `research`, `rates`, `clock`, `locked`, `clocks`, `sloops`, `limits`, `counts`, `embeds`, `modules`, `hand`, `madeWith` | Open windows, zoom, game data stamp, room key, packs, your name |
 
 - Each key holds a plain JSON value. Edits to different keys merge; for two
   edits to the same key at the same moment the last write wins (two people
   adding a product in the same instant: one list wins).
+- A [hand-drawn chain](planner.md#hand-drawn-chains) is one key, `hand`:
+  its nodes (with their positions) and links. Two people changing the
+  drawing at the same moment, even different nodes, keep one of the two
+  edits. Its recipe settings travel in `rates`, `clocks` and the rest,
+  under node ids.
 - **Undo** takes back only this browser's edits, key by key: a key
   someone else has changed since keeps their value (`undoOf` in
   `src/core/plans.ts`). Their changes never enter this browser's undo.

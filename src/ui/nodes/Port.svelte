@@ -5,13 +5,18 @@
   import { rate } from '../format'
   import Icon from '../Icon.svelte'
 
-  type Props = { flow: Flow; side: 'in' | 'out' }
-  let { flow, side }: Props = $props()
+  /** `short`: what this input misses, per minute. */
+  type Props = { flow: Flow; side: 'in' | 'out'; short?: number }
+  let { flow, side, short }: Props = $props()
 
   const item = $derived(app.current?.index.items.get(flow.itemId))
 </script>
 
-<div class="port {side}" title={item?.name}>
+<div
+  class="port {side}"
+  class:short={!!short}
+  title={short ? `${item?.name}: ${rate(short, item?.form)} short` : item?.name}
+>
   <Handle
     type={side === 'in' ? 'target' : 'source'}
     position={side === 'in' ? Position.Left : Position.Right}
@@ -38,6 +43,14 @@
   }
   .port.out {
     flex-direction: row-reverse;
+  }
+  /* an input that isn't fed in full */
+  .port.short {
+    background: color-mix(in srgb, var(--danger) 18%, transparent);
+    box-shadow: inset 3px 0 0 var(--danger);
+  }
+  .short strong {
+    color: var(--danger);
   }
   /* connectors sit on the card edge, level with their port */
   .port.in :global(.svelte-flow__handle) {

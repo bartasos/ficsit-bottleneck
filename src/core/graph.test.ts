@@ -48,6 +48,7 @@ const pack: DataPack = {
 }
 const flow = (itemId: string, ratePerMin: number) => ({ itemId, ratePerMin })
 const run = (recipe: Recipe, machines: number, machine?: Machine) => ({
+  key: recipe.id,
   recipe,
   machines,
   build: buildOf(machines, machine, 1, 0),

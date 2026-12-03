@@ -7,6 +7,7 @@ const recipe = (id: string): ChainNode => {
   return {
     id: `recipe:${id}`,
     kind: 'recipe',
+    key: id,
     recipe: {
       id,
       name: id,

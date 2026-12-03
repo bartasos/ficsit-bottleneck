@@ -10,6 +10,8 @@
     id: string
     inputs: Flow[]
     outputs: Flow[]
+    /** What input ports miss (hand-drawn chains). */
+    short?: Flow[]
     /** A collapsed module: drawn as a stack of cards. */
     stack?: boolean
     /** Its window is open. */
@@ -17,7 +19,16 @@
     header: Snippet
     footer: Snippet
   }
-  let { id, inputs, outputs, stack = false, active = false, header, footer }: Props = $props()
+  let {
+    id,
+    inputs,
+    outputs,
+    short = [],
+    stack = false,
+    active = false,
+    header,
+    footer,
+  }: Props = $props()
 
   const trace = getTrace()
   const dim = $derived(!!trace.related && !trace.related.has(id))
@@ -40,7 +51,9 @@
   </div>
   <div class="ports">
     <div>
-      {#each inputs as flow (flow.itemId)}<Port {flow} side="in" />{/each}
+      {#each inputs as flow (flow.itemId)}
+        <Port {flow} side="in" short={short.find((s) => s.itemId === flow.itemId)?.ratePerMin} />
+      {/each}
     </div>
     <div>
       {#each outputs as flow (flow.itemId)}<Port {flow} side="out" />{/each}

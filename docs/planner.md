@@ -150,6 +150,59 @@ solve of A solves each of them again.
 
 On the SF+ export a solve takes 15–80 ms, on the main thread.
 
+## Hand-drawn chains
+
+`balanceHand` in [src/core/hand.ts](../src/core/hand.ts) balances a chain
+the user drew (roadmap M4). Its nodes and links are given; the solver finds
+how many machines each recipe node runs and what each link carries, and so
+how splitters split.
+
+- **Nodes:** recipe nodes, and one-item nodes. A supply has a cap or none
+  (as much as needed); a product has a target or none (it takes what
+  reaches it, a byproduct); a sink takes any amount; a splitter or merger
+  passes on what comes in, with any number of links (no 3-port limit).
+- **Links** go from an output port to an input port of the same item; a
+  port takes any number of them. A link between ports that don't exist, a
+  self link or a repeat is left out.
+- **Settings** of a recipe node live in the plan's maps (`rates`, `clocks`,
+  `sloops`, `limits`, `counts`) under the **node id** (`n3`) instead of the
+  recipe id, so two nodes of one recipe can differ; recipe ids are paths,
+  so the two never collide. `locked` has no meaning here, and the tier and
+  research only filter what the UI offers to add. Modules are not applied
+  (`plan.modules` waits for the solved chain).
+- **Freeze** (`freeze`): the solved chain, as laid out, becomes a hand chain:
+  resources become supply capped at what the plan has, materials to supply
+  uncapped supply, products products at their rate, byproducts products
+  without one; each recipe's settings are copied to its node's id. Going
+  back to the solved chain drops the drawing and the node-keyed settings.
+
+The model: one row per recipe port and per other node, what comes in equals
+what leaves. Columns: machines per recipe node (bounded by its limit and
+building count as in [Input and output](#input-and-output)), a shortfall
+per recipe input, an excess per recipe output, one per supply, product and
+sink, one per link.
+
+The solve, lexicographic:
+
+1. **Most of the product targets**, each at most its target. Each product
+   then keeps exactly what it got.
+2. **Least shortfall** on recipe inputs; each keeps exactly what it got. So
+   a target can be met while an input up the chain is short: the chain
+   shows what it makes once fed, and the port shows what it misses.
+3. **The rest in order** (`lexMin`, loosened by `1e-6` as above): least
+   uncapped supply, least capped supply (each as a fraction of its cap),
+   fewest machines, least excess (output that has a link to go to takes
+   it), least total flow on links (no flow running in circles).
+
+Steps 1 and 2 fix each column rather than keep a sum within `loosen`: with
+a sum, the later steps shaved met targets to 0.999999 machines.
+
+Output: a plan (runs keyed by node id), flow per link, what each one-item
+node carries, what each node misses (recipe inputs; a product's target
+less what it got), the sink flows, and how many nodes this game data lacks
+(left out). Limits or counts that clash fail with "The limits on cards
+leave no way to balance the chain".
+
 ## Known limits
 
 - **Different materials are summed in plain units.** Within a level, 1 m³
@@ -168,3 +221,8 @@ On the SF+ export a solve takes 15–80 ms, on the main thread.
   supply per unit is measured at one unit of output, where such a bound
   rarely binds; if it binds at the group's full scale, the group stops there
   rather than take a route with more supply.
+- **Hand-drawn chains:** flows after step 2 sit within the `1e-6`
+  tolerance, so a sink may get 4.999999/min where 5 fits. A drawn recipe is
+  not checked against the tier. A plan with a hand-drawn chain used as a
+  building is planned from its products and resources, not from its
+  drawing; a chain that uses plans as buildings can't be frozen.

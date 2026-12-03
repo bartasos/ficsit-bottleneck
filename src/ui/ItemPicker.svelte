@@ -2,8 +2,16 @@
   import type { Item } from '../core/pack'
   import Icon from './Icon.svelte'
 
-  type Props = { items: Item[]; value: string; onpick: (id: string) => void }
-  let { items, value, onpick }: Props = $props()
+  /** An item, or anything shown like one (a recipe); `search` is what a query matches, the name by default. */
+  type Option = Pick<Item, 'id' | 'name' | 'icon'> & { search?: string }
+  type Props = {
+    items: Option[]
+    value: string
+    onpick: (id: string) => void
+    /** Shown while nothing is picked; without it an empty pick is marked invalid. */
+    placeholder?: string
+  }
+  let { items, value, onpick, placeholder }: Props = $props()
 
   const uid = $props.id()
   let open = $state(false)
@@ -14,7 +22,7 @@
   const current = $derived(items.find((i) => i.id === value))
   const matches = $derived.by(() => {
     const needle = query.trim().toLowerCase()
-    return items.filter((i) => i.name.toLowerCase().includes(needle))
+    return items.filter((i) => (i.search ?? i.name).toLowerCase().includes(needle))
   })
 
   function show(text: string) {
@@ -23,7 +31,7 @@
     open = true
   }
 
-  function pick(item: Item | undefined) {
+  function pick(item: Option | undefined) {
     if (item) onpick(item.id)
     input?.blur()
   }
@@ -52,8 +60,8 @@
     aria-controls="{uid}-list"
     aria-autocomplete="list"
     aria-activedescendant={open && matches.length ? `${uid}-${active}` : undefined}
-    placeholder={current?.name ?? 'Item'}
-    class:invalid={!current}
+    placeholder={current?.name ?? placeholder ?? 'Item'}
+    class:invalid={!current && !placeholder}
     value={open ? query : (current?.name ?? '')}
     onfocus={() => show('')}
     oninput={(e) => show(e.currentTarget.value)}
@@ -82,7 +90,7 @@
           {item.name}
         </li>
       {:else}
-        <li class="none">No item matches</li>
+        <li class="none">Nothing matches</li>
       {/each}
     </ul>
   {/if}

@@ -77,7 +77,7 @@ balanced chain whose numbers check out in game.
 
 **Done when:** the M2 result is readable at a glance.
 
-### M4 — Edit and re-solve ▶
+### M4 — Edit and re-solve ✅
 
 Done, as [planner.md](planner.md) and [ui.md](ui.md#recipe-settings)
 describe:
@@ -85,11 +85,19 @@ describe:
 - Lock a recipe, set a card's clock, somersloops and building count, limit
   a port (exactly / at most / at least); the solver works around them.
 - Undo / redo, your own edits only in a shared plan.
+- Hand-drawn chains ([planner.md](planner.md#hand-drawn-chains),
+  [ui.md](ui.md#hand-drawn-chains)): freeze the solved chain, or start an
+  empty one; add, remove and connect nodes by hand; splitters, mergers,
+  sinks (with sink points); copy / paste; a port that misses input is
+  highlighted with the amount. The solver only balances the flows. "Back
+  to solved" throws the drawing away.
 
-Still to come:
+Later:
 
-- Add, remove and connect nodes by hand; splitters, mergers, sinks.
-- Copy / paste.
+- Modules in a hand-drawn chain (it is shown without them), and plans as
+  buildings in one (a chain using them can't be frozen yet).
+- Copy in a solved chain (paste there freezes it first), find and arrange.
+- A splitter's or merger's 3 ports; the tier checked on drawn recipes.
 
 **Done when:** a generated chain can be adjusted and stays balanced.
 

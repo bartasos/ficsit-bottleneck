@@ -1,16 +1,24 @@
 import { Graph, layout } from '@dagrejs/dagre'
+import { canvasId, linkId, type HandChain, type HandPlan } from './hand'
 import type { Build } from './machines'
 import type { Module } from './modules'
 import { availableAtTier, POWER, type DataPack, type Flow, type Recipe } from './pack'
-import type { EmbedRun, Plan } from './planner'
+import type { EmbedRun, Plan, RecipeRun } from './planner'
 import { totals } from './totals'
 
-type Ports = { id: string; inputs: Flow[]; outputs: Flow[] }
+/** `short`: what input ports miss, in a hand-drawn chain. */
+type Ports = { id: string; inputs: Flow[]; outputs: Flow[]; short?: Flow[] }
 /** What its buildings draw minus what they generate, MW: below zero, a surplus. */
 type Power = { powerMW: number }
-type RecipeNode = Ports & Power & { kind: 'recipe'; recipe: Recipe; machines: number; build: Build }
-/** `in` and `out` are what crosses a module's edge, in the module's own graph. */
-type IoKind = 'resource' | 'supply' | 'product' | 'byproduct' | 'in' | 'out'
+/** `key`: what its settings are keyed by (RecipeRun). */
+type RecipeNode = Ports &
+  Power & { kind: 'recipe'; key: string; recipe: Recipe; machines: number; build: Build }
+/**
+ * `in` and `out` are what crosses a module's edge, in the module's own graph; splitters,
+ * mergers and sinks are drawn by hand.
+ */
+type IoKind =
+  'resource' | 'supply' | 'product' | 'byproduct' | 'in' | 'out' | 'splitter' | 'merger' | 'sink'
 
 /**
  * One box on the canvas; flows are its actual rates. A collapsed module shows its
@@ -22,7 +30,8 @@ export type ChainNode =
   | (Ports & Power & { kind: 'module'; module: Module; members: RecipeNode[] })
   /** An embedded plan, all its copies; `buildings` per copy. */
   | (Ports & Power & { kind: 'plan'; run: EmbedRun; buildings: number })
-  | (Ports & { kind: IoKind })
+  /** `limit`: a hand-drawn supply's cap, or a product's target. */
+  | (Ports & { kind: IoKind; limit?: number })
 
 /** Lines of one belt or pipe tier that carry a connection. */
 export type Lines = { kind: 'belt' | 'pipe'; mk: number; count: number }
@@ -37,7 +46,12 @@ export type ChainEdge = {
   lines: Lines | null
 }
 
-export type ChainGraph = { nodes: ChainNode[]; edges: ChainEdge[] }
+/** `at`: where each node stands, top left, when placed by hand; else it is laid out. */
+export type ChainGraph = {
+  nodes: ChainNode[]
+  edges: ChainEdge[]
+  at?: Map<string, { x: number; y: number }>
+}
 
 /** Below this a leftover is rounding, not a connection (the planner drops flows under 1e-3). */
 const EPS = 1e-3
@@ -52,22 +66,22 @@ const io = (kind: IoKind, f: Flow): ChainNode => {
   return { id: `${kind}:${f.itemId}`, kind, inputs: source ? [] : [f], outputs: source ? [f] : [] }
 }
 
-/** The plan's recipe runs as nodes with actual rates and net power. */
-function recipeNodes(plan: Plan): RecipeNode[] {
-  return plan.runs.map((r) => {
-    const made = r.recipe.outputs.filter((f) => !goods(f))
-    return {
-      id: `recipe:${r.recipe.id}`,
-      kind: 'recipe',
-      recipe: r.recipe,
-      machines: r.machines,
-      build: r.build,
-      inputs: times(r.recipe.inputs, r.machines),
-      outputs: times(r.recipe.outputs, r.machines),
-      powerMW: r.build.powerMW - made.reduce((sum, f) => sum + f.ratePerMin * r.machines, 0),
-    }
-  })
+/** A recipe run as a node with actual rates and net power. */
+function recipeNode(r: RecipeRun): RecipeNode {
+  const made = r.recipe.outputs.filter((f) => !goods(f))
+  return {
+    id: `recipe:${r.key}`,
+    kind: 'recipe',
+    key: r.key,
+    recipe: r.recipe,
+    machines: r.machines,
+    build: r.build,
+    inputs: times(r.recipe.inputs, r.machines),
+    outputs: times(r.recipe.outputs, r.machines),
+    powerMW: r.build.powerMW - made.reduce((sum, f) => sum + f.ratePerMin * r.machines, 0),
+  }
 }
+const recipeNodes = (plan: Plan) => plan.runs.map(recipeNode)
 
 /** What recipes take in and put out together, net, and their net power. */
 function net(members: RecipeNode[]): Pick<Ports, 'inputs' | 'outputs'> & Power {
@@ -84,10 +98,23 @@ function net(members: RecipeNode[]): Pick<Ports, 'inputs' | 'outputs'> & Power {
   return { inputs: side(-1), outputs: side(1), powerMW }
 }
 
+/** The slowest belt or pipe unlocked at `tier` that carries a rate of an item, or several of the fastest. */
+function linesAt(pack: DataPack, tier: number) {
+  const forms = new Map(pack.items.map((i) => [i.id, i.form]))
+  const usable = pack.transports
+    .filter((t) => availableAtTier(t, tier))
+    .sort((a, b) => a.ratePerMin - b.ratePerMin)
+  return (itemId: string, rate: number): Lines | null => {
+    const kind = forms.get(itemId) === 'solid' ? 'belt' : 'pipe'
+    const tiers = usable.filter((t) => t.kind === kind)
+    const fit = tiers.find((t) => rate <= t.ratePerMin * (1 + 1e-9)) ?? tiers.at(-1)
+    return fit ? { kind, mk: fit.mk, count: Math.ceil(rate / fit.ratePerMin - 1e-9) } : null
+  }
+}
+
 /**
  * Where several nodes make and use one item, each maker fills users in turn, so
- * an item gets at most makers + users - 1 connections. Each connection gets the
- * slowest belt or pipe unlocked at `tier` that carries it, or several of the fastest.
+ * an item gets at most makers + users - 1 connections, each with its belts or pipes.
  */
 function connect(nodes: ChainNode[], pack: DataPack, tier: number): ChainEdge[] {
   const ends = (side: 'inputs' | 'outputs') => {
@@ -100,16 +127,7 @@ function connect(nodes: ChainNode[], pack: DataPack, tier: number): ChainEdge[] 
     return byItem
   }
   const users = ends('inputs')
-  const forms = new Map(pack.items.map((i) => [i.id, i.form]))
-  const usable = pack.transports
-    .filter((t) => availableAtTier(t, tier))
-    .sort((a, b) => a.ratePerMin - b.ratePerMin)
-  const lines = (itemId: string, rate: number): Lines | null => {
-    const kind = forms.get(itemId) === 'solid' ? 'belt' : 'pipe'
-    const tiers = usable.filter((t) => t.kind === kind)
-    const fit = tiers.find((t) => rate <= t.ratePerMin * (1 + 1e-9)) ?? tiers.at(-1)
-    return fit ? { kind, mk: fit.mk, count: Math.ceil(rate / fit.ratePerMin - 1e-9) } : null
-  }
+  const lines = linesAt(pack, tier)
 
   const edges: ChainEdge[] = []
   for (const [itemId, makers] of ends('outputs')) {
@@ -188,6 +206,70 @@ export function moduleGraph(plan: Plan, pack: DataPack, tier: number, module: Mo
   const { inputs, outputs } = net(members)
   const nodes = [...inputs.map((f) => io('in', f)), ...members, ...outputs.map((f) => io('out', f))]
   return { nodes, edges: connect(nodes, pack, tier) }
+}
+
+/**
+ * A balanced hand-drawn chain as nodes, where they were placed, and its links with
+ * their flows. Node ids are `canvasId`s, edge ids `linkId`s. Nodes and links the
+ * balance left out (not in this game data) are left out here too.
+ */
+export function handGraph(
+  plan: HandPlan,
+  hand: HandChain,
+  pack: DataPack,
+  tier: number,
+): ChainGraph {
+  const runs = new Map(plan.runs.map((r) => [r.key, r]))
+  const ids = new Map<string, string>()
+  const at = new Map<string, { x: number; y: number }>()
+  const nodes = hand.nodes.flatMap((n): ChainNode[] => {
+    const id = canvasId(n)
+    const short = plan.short.get(n.id)
+    let node: ChainNode | undefined
+    if (n.kind === 'recipe') {
+      const run = runs.get(n.id)
+      if (run) node = { ...recipeNode(run), short }
+    } else {
+      const rate = plan.through.get(n.id)
+      const f = [{ itemId: n.itemId, ratePerMin: rate ?? 0 }]
+      const through = n.kind === 'splitter' || n.kind === 'merger'
+      // a product without a target takes what comes: a byproduct
+      const kind = n.kind === 'product' && n.ratePerMin === undefined ? 'byproduct' : n.kind
+      if (rate !== undefined) {
+        node = {
+          id,
+          kind,
+          inputs: n.kind === 'supply' ? [] : f,
+          outputs: n.kind === 'supply' || through ? f : [],
+          short,
+          limit: n.ratePerMin,
+        }
+      }
+    }
+    if (!node) return []
+    ids.set(n.id, id)
+    at.set(id, { x: n.x, y: n.y })
+    return [node]
+  })
+  const lines = linesAt(pack, tier)
+  const edges = hand.links.flatMap((l): ChainEdge[] => {
+    const rate = plan.links.get(linkId(l))
+    const source = ids.get(l.from)
+    const target = ids.get(l.to)
+    if (rate === undefined || !source || !target) return []
+    const id = linkId(l)
+    return [
+      {
+        id,
+        source,
+        target,
+        itemId: l.itemId,
+        ratePerMin: rate,
+        lines: rate > 0 ? lines(l.itemId, rate) : null,
+      },
+    ]
+  })
+  return { nodes, edges, at }
 }
 
 export type Size = { width: number; height: number }

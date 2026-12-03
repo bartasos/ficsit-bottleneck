@@ -47,6 +47,7 @@ export function totals(
     }
   }
   for (const { recipe, machines: runs, build } of plan.runs) {
+    if (!build.count) continue // a hand-drawn node that does nothing
     add(recipe.machineIds[0] ?? '', build.count)
     out.drawMW += build.powerMW
     out.madeMW +=

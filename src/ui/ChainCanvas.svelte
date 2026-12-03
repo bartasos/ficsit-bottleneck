@@ -20,8 +20,11 @@
     changed: ReadonlySet<string>
     actions: ChainActions
     input: PlanInput
+    /** The chain is drawn by hand. */
+    hand: boolean
   }
-  let { graph, index, modules, windows, inner, custom, changed, actions, input }: Props = $props()
+  let { graph, index, modules, windows, inner, custom, changed, actions, input, hand }: Props =
+    $props()
 
   const open = $derived(new Set(windows.map((w) => w.id)))
   setChain({
@@ -37,14 +40,17 @@
     get input() {
       return input
     },
+    get hand() {
+      return hand
+    },
   })
   const byId = $derived(new Map(modules.map((m) => [m.id, m])))
 </script>
 
 {#snippet idle()}
   <span class="muted">Click to trace · Shift-drag to select</span>
-  {#if windows.length}<button onclick={actions.closeAll}>Close windows</button>{/if}
-  {#if custom}
+  {#if windows.length && !hand}<button onclick={actions.closeAll}>Close windows</button>{/if}
+  {#if custom && !hand}
     <button title="Throw away your groups" onclick={actions.reset}>Auto groups</button>
   {/if}
 {/snippet}

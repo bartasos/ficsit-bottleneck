@@ -40,12 +40,14 @@ game export file ──► importer ──► data pack ──► plan ──►
    buildings — and how they grouped the chain into modules; items and
    recipes by id. A plan used as a building is a copy, so a plan is
    self-contained ([planner.md](planner.md#plans-as-buildings)).
-   Hand-placed nodes and links come with M4.
+   A plan may also hold a chain drawn by hand (`hand`, `src/core/hand.ts`):
+   its nodes, where they are, and their links.
 4. The **solver** derives the chain — recipes, rates, machine counts,
    clock, power — from plan + data pack ([planner.md](planner.md)). Only
    the plan is saved; the chain is solved again whenever the plan opens.
-   For a hand-edited plan (M4) the nodes and links will be fixed and the
-   solver only balances flows.
+   For a plan with a hand-drawn chain the nodes and links are fixed and the
+   solver only balances the flows (`balanceHand`,
+   [planner.md](planner.md#hand-drawn-chains)).
 
 ## Internal schema
 

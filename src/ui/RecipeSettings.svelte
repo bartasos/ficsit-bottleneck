@@ -12,11 +12,14 @@
     input: PlanInput
     data: LoadedPack
     actions: ChainActions
+    /** The chain is drawn by hand: its recipes are fixed, so there is nothing to lock. */
+    hand: boolean
     onclose: () => void
   }
-  let { run, input, data, actions, onclose }: Props = $props()
+  let { run, input, data, actions, hand, onclose }: Props = $props()
 
-  const id = $derived(run.recipe.id)
+  // settings go by the run's key: the recipe, or the node of a hand-drawn chain
+  const id = $derived(run.key)
   const machine = $derived(data.index.machines.get(run.recipe.machineIds[0] ?? ''))
   const amplifier = $derived(machine?.amplifier)
   const item = (itemId: string) => data.index.items.get(itemId)
@@ -64,14 +67,16 @@
     </div>
     <button class="close" aria-label="Close settings" onclick={onclose}>×</button>
   </div>
-  <label title="Only this recipe makes {main?.name ?? 'its main output'}, whatever else would do">
-    <input
-      type="checkbox"
-      checked={input.locked?.includes(id) ?? false}
-      onchange={(e) => actions.lock(id, e.currentTarget.checked)}
-    />
-    Lock recipe
-  </label>
+  {#if !hand}
+    <label title="Only this recipe makes {main?.name ?? 'its main output'}, whatever else would do">
+      <input
+        type="checkbox"
+        checked={input.locked?.includes(id) ?? false}
+        onchange={(e) => actions.lock(id, e.currentTarget.checked)}
+      />
+      Lock recipe
+    </label>
+  {/if}
   <label class="row" title="These buildings run up to this clock; empty: the plan's">
     Clock up to
     <input

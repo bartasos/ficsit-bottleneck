@@ -1,4 +1,15 @@
 import type { Highs } from 'highs'
+import {
+  capped,
+  INFEASIBLE,
+  lexMin as lexMinLp,
+  loosen,
+  OPTIMAL,
+  SHOWN,
+  solveLp,
+  sparse,
+  type Lp,
+} from './lp'
 import { boost, buildOf, clockOf, type Build } from './machines'
 import { availableAtTier, type DataPack, type Flow, type Recipe } from './pack'
 
@@ -42,8 +53,11 @@ export type Embed = { planId: string; name: string; input: PlanInput }
 /** How deep plans used as buildings may nest below the plan that uses them. */
 export const MAX_NESTING = 4
 
-/** One recipe in the chain: `machines` at 100 % clock, fractional, and how they are built. */
-export type RecipeRun = { recipe: Recipe; machines: number; build: Build }
+/**
+ * One recipe in the chain: `machines` at 100 % clock, fractional, and how they are built.
+ * `key` is what its settings are keyed by: the recipe id, or a hand-drawn node's id.
+ */
+export type RecipeRun = { key: string; recipe: Recipe; machines: number; build: Build }
 
 /**
  * An embedded plan in the chain: `copies`, fractional, each one `plan` (the embed solved
@@ -64,14 +78,7 @@ export type Plan = {
 
 type Ports = Pick<Recipe, 'inputs' | 'outputs'>
 
-const OPTIMAL = 7
-const INFEASIBLE = 8
 const UNBOUNDED = [9, 10] // unbounded, or infeasible-or-unbounded (T = 0 is always feasible)
-/** Below this (per min, or machines) a value is solver tolerance, not a flow. */
-const SHOWN = 1e-3
-
-/** Room for solver tolerance when a found optimum becomes a constraint. */
-const loosen = (v: number) => v + 1e-6 * Math.max(1, Math.abs(v))
 
 /**
  * Builds the production chain for `input` as a sequence of linear programs (see
@@ -233,6 +240,14 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth 
     )
 
   type Cap = { coefs: Map<number, number>; upper: number }
+  const lpOf = (lower: number[], upper: number[], rhs: number[], caps: Cap[]): Lp =>
+    caps.reduce((lp, cap) => capped(lp, cap.coefs, cap.upper), {
+      columns,
+      lower,
+      upper,
+      rowLower: rhs,
+      rowUpper: rhs,
+    })
   const solve = (
     lower: number[],
     upper: number[],
@@ -240,50 +255,7 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth 
     maximize: boolean,
     rhs: number[],
     caps: Cap[],
-  ) => {
-    const numRows = items.length + caps.length
-    const starts = [0]
-    const indices: number[] = []
-    const values: number[] = []
-    columns.forEach((entries, c) => {
-      const add = (r: number, v: number | undefined) => {
-        if (v) (indices.push(r), values.push(v))
-      }
-      entries.forEach((v, r) => add(r, v))
-      caps.forEach((cap, j) => add(items.length + j, cap.coefs.get(c)))
-      starts.push(indices.length)
-    })
-    const sense = highs.constants.objectiveSense
-    return highs.withModel(
-      {
-        numCols: n,
-        numRows,
-        sense: maximize ? sense.maximize : sense.minimize,
-        colCost: cost,
-        colLower: lower,
-        colUpper: upper,
-        rowLower: [...rhs, ...caps.map(() => -INF)],
-        rowUpper: [...rhs, ...caps.map((cap) => cap.upper)],
-        matrix: {
-          format: 'csc',
-          numRows,
-          numCols: n,
-          starts: Int32Array.from(starts),
-          indices: Int32Array.from(indices),
-          values: Float64Array.from(values),
-        },
-      },
-      (model) => {
-        model.options.set({ output_flag: false })
-        model.run()
-        const status = model.getModelStatus() as number
-        return status === OPTIMAL
-          ? { status, value: model.getObjectiveValue(), x: model.getSolution().colValue }
-          : { status, value: NaN, x: new Float64Array() }
-      },
-    )
-  }
-  const sparse = (cost: number[]) => new Map(cost.flatMap((v, c) => (v ? [[c, v]] : [])))
+  ) => solveLp(highs, lpOf(lower, upper, rhs, caps), cost, maximize)
   /** Minimizes each objective in turn, keeping the earlier ones at their optimum. */
   const lexMin = (
     lower: number[],
@@ -293,17 +265,9 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth 
     objectives: number[][],
     step: string,
   ) => {
-    const kept = [...caps]
-    const values: number[] = []
-    let x: Float64Array = new Float64Array()
-    for (const cost of objectives) {
-      const r = solve(lower, upper, cost, false, rhs, kept)
-      if (r.status !== OPTIMAL) throw failed(step, r.status)
-      values.push(r.value)
-      kept.push({ coefs: sparse(cost), upper: loosen(r.value) })
-      x = r.x
-    }
-    return { values, x }
+    const r = lexMinLp(highs, lpOf(lower, upper, rhs, caps), objectives)
+    if (r.status !== OPTIMAL) throw failed(step, r.status)
+    return r
   }
 
   const lowerBase = zeros()
@@ -404,7 +368,7 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth 
       .filter((f) => f.ratePerMin > SHOWN)
   return {
     runs: recipes
-      .map((recipe, i) => ({ recipe, machines: value(runCols[i] ?? -1) }))
+      .map((recipe, i) => ({ key: recipe.id, recipe, machines: value(runCols[i] ?? -1) }))
       .filter((r) => r.machines > SHOWN)
       .map((r) => ({
         ...r,
@@ -502,7 +466,7 @@ function supplyWeight(loops: Set<Ports>): (id: string) => number {
 }
 
 /** The recipe with its first output at `rate` per building, the other flows in proportion. */
-function withRate(recipe: Recipe, rate: number | undefined): Recipe {
+export function withRate(recipe: Recipe, rate: number | undefined): Recipe {
   const base = recipe.outputs[0]?.ratePerMin
   if (rate === undefined || !base || rate === base) return recipe
   const scale = (flows: Flow[]) =>
@@ -511,13 +475,14 @@ function withRate(recipe: Recipe, rate: number | undefined): Recipe {
 }
 
 /** Somersloops multiply what a building puts out; what it takes in stays the same. */
-function amplify(recipe: Recipe, multiplier: number): Recipe {
+export function amplify(recipe: Recipe, multiplier: number): Recipe {
   if (multiplier === 1) return recipe
   const outputs = recipe.outputs.map((f) => ({ ...f, ratePerMin: f.ratePerMin * multiplier }))
   return { ...recipe, outputs }
 }
 
-function merge(flows: Flow[]): Flow[] {
+/** Flows of the same item added up. */
+export function merge(flows: Flow[]): Flow[] {
   const sum = new Map<string, number>()
   for (const f of flows) sum.set(f.itemId, (sum.get(f.itemId) ?? 0) + f.ratePerMin)
   return [...sum].map(([itemId, ratePerMin]) => ({ itemId, ratePerMin }))

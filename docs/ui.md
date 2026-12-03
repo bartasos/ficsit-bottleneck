@@ -17,7 +17,7 @@ which the user is happy with — but **dark**.
 | Area                          | Content                                                                                |
 | ----------------------------- | -------------------------------------------------------------------------------------- |
 | Top bar                       | Plan name, plans, plan menu, undo, redo, save status, people, share; game data, import |
-| Floating toolbar (top centre) | Copy, paste, delete, find, arrange (planned)                                           |
+| Floating toolbar (top centre) | Edit by hand, add a node, copy, paste, delete, back to solved; find, arrange (planned) |
 | Canvas                        | Node graph, dotted background                                                          |
 | Right side panel              | Summary (inputs, outputs, to supply, power, unlocks), inspector, messages              |
 | Bottom left                   | Zoom controls, fit view, grid snap                                                     |
@@ -53,8 +53,9 @@ byproducts are small one-port cards; supply has an accent border.
   output's rate.
 - **Body:** "Inputs" and "Outputs" labels with counts; one tile per port
   with name above rate, its icon next to the connector, the connector on
-  the card edge. Long names end in an ellipsis, never overflow. (Planned: a
-  port in deficit is highlighted.)
+  the card edge. Long names end in an ellipsis, never overflow. In a
+  [hand-drawn chain](#hand-drawn-chains) a port that misses input is tinted
+  danger, the amount in its tooltip ("Iron Ingot: 10/min short").
 - **Footer:** net power (drawn minus generated; a surplus shows as `+` in
   green), machine count × clock (accent when the card has its own clock
   or building count),
@@ -99,6 +100,41 @@ when the solve fails, so the change that broke it can be taken back.
   gives.
 - **Limit:** one port, then at most / exactly / at least a rate; it starts
   from what the port carries now.
+
+## Hand-drawn chains
+
+A solved chain frozen so its nodes and links are the user's; the solver
+only balances the flows ([planner.md](planner.md#hand-drawn-chains)).
+
+- **Toolbar** (top centre of the chain): "Edit by hand" freezes the solved
+  chain as it is laid out; a plan without products offers "draw a chain by
+  hand", an empty one. Then a kind (Recipe, Splitter, Merger, Sink,
+  Supply, Product) and a picker: recipes the plan's tier and research
+  allow, found by name or by any item they make or use; items for the
+  rest. The new node lands in the middle of the view. Copy, Paste and
+  Delete act on the selection; Ctrl+C, Ctrl+V and Delete (Backspace) do
+  too, outside a text field. A paste lands a little apart from the last,
+  selected, as one undoable edit with the links among the copied nodes and
+  their settings. Adding or pasting into a solved chain freezes it first,
+  in the same edit. "Back to solved" throws the drawing away. On a canvas
+  narrower than 1200 px the toolbar moves left of centre and the grouping
+  toolbar below it.
+- **Linking:** drag from an output to an input of the same item; a port
+  takes any number of links. Nodes stay where they are dragged; a selected
+  link deletes like a node.
+- **Cards:** recipe cards as in a solved chain; their settings work, Lock
+  aside. Splitters and mergers are one-item cards with a dashed border and
+  what passes through. Supply and product cards get a rate field: a
+  supply's cap and a product's target, empty for "any"; a product without
+  a target reads "Byproduct". A sink shows what it takes and its sink
+  points per minute. A product short of its target gets the danger style.
+- **Left panel:** "Drawn by hand" with a line on how it works and "Back to
+  the solved chain" in place of resources, products and plans as
+  buildings. The right panel adds "Short" (what each port misses) and
+  "Sunk" to the summary; nodes the game data lacks are left out and
+  counted.
+- No modules: the chain shows every recipe, and "Auto groups" and "Close
+  windows" are hidden. The grouping comes back with the solved chain.
 
 ## Modules
 
@@ -196,8 +232,8 @@ Every change is saved at once; there is no save button
   cards they selected, outlined in their colour.
 - **What the others changed** flashes in their colour for 2 seconds: the
   plan's name, a product or resource row (the whole list when one is
-  removed), the progress settings, a recipe or module card, a plan used as
-  a building (its row and card; the section when one is removed).
+  removed), the progress settings, a recipe or module card, a node of a
+  hand-drawn chain, a plan used as a building (its row and card; the section when one is removed).
 - **Shared plan without game data:** says the plan is shared and how to
   import game data to see its chain.
 - **Other game data:** a shared plan made from game data that differs from

@@ -1,4 +1,5 @@
 import * as v from 'valibot'
+import type { HandChain } from './hand'
 import type { Module } from './modules'
 import type { DataPack, Recipe } from './pack'
 import { MAX_NESTING, type Embed, type Plan, type PlanInput } from './planner'
@@ -10,6 +11,8 @@ export type PlanDoc = {
   input: PlanInput
   /** The hand-made grouping; null = automatic. */
   modules: Module[] | null
+  /** The chain as drawn by hand; null (or missing in plans saved before) = solved from the input. */
+  hand?: HandChain | null
   /** The chain's recipes as last seen, so new game data that changes them is flagged. */
   stamp: Stamp
   /** The share link's key while the plan is shared. Kept by this browser: never in a file. */
@@ -37,6 +40,7 @@ export const blankPlan = (id: string, name: string): PlanDoc => ({
     embeds: [],
   },
   modules: null,
+  hand: null,
   stamp: {},
 })
 
@@ -75,9 +79,9 @@ export function changes(stamp: Stamp, pack: DataPack): { changed: string[]; gone
 const FORMAT = 'bottleneck-plan'
 const VERSION = 1
 
-export const planFile = ({ name, input, modules, stamp }: PlanDoc) =>
+export const planFile = ({ name, input, modules, hand, stamp }: PlanDoc) =>
   JSON.stringify(
-    { format: FORMAT, version: VERSION, plan: { name, input, modules, stamp } },
+    { format: FORMAT, version: VERSION, plan: { name, input, modules, hand: hand ?? null, stamp } },
     null,
     2,
   )
@@ -147,10 +151,29 @@ const Modules = v.nullish(
   v.array(v.object({ id: v.string(), name: v.string(), nodeIds: v.array(v.string()) })),
   null,
 )
+const Place = { id: v.string(), x: Num, y: Num }
+const Hand = v.nullish(
+  v.object({
+    nodes: v.array(
+      v.variant('kind', [
+        v.object({ ...Place, kind: v.literal('recipe'), recipeId: v.string() }),
+        v.object({
+          ...Place,
+          kind: v.picklist(['splitter', 'merger', 'sink', 'supply', 'product']),
+          itemId: v.string(),
+          ratePerMin: v.optional(v.pipe(Num, v.minValue(0))),
+        }),
+      ]),
+    ),
+    links: v.array(v.object({ from: v.string(), to: v.string(), itemId: v.string() })),
+  }),
+  null,
+)
 const SavedPlan = v.object({
   name: v.string(),
   input: Input,
   modules: Modules,
+  hand: Hand,
   stamp: v.optional(v.record(v.string(), v.object({ name: v.string(), hash: v.string() })), {}),
 })
 const PlanFile = v.object({ format: v.literal(FORMAT), version: v.number(), plan: v.unknown() })
@@ -223,9 +246,9 @@ export const madeWith = (pack: DataPack): MadeWith => ({
 
 /** What everyone in a shared plan edits: one field per key, so edits to different fields merge. */
 export type Shared = Required<PlanInput> &
-  Pick<PlanDoc, 'name' | 'modules'> & { madeWith?: MadeWith }
+  Pick<PlanDoc, 'name' | 'modules'> & { hand: HandChain | null; madeWith?: MadeWith }
 
-export const sharedOf = ({ name, input, modules }: PlanDoc): Shared => ({
+export const sharedOf = ({ name, input, modules, hand }: PlanDoc): Shared => ({
   name,
   ...input,
   rates: input.rates ?? {},
@@ -237,12 +260,14 @@ export const sharedOf = ({ name, input, modules }: PlanDoc): Shared => ({
   counts: input.counts ?? {},
   embeds: input.embeds ?? [],
   modules,
+  hand: hand ?? null,
 })
 
 const SharedFields = v.object({
   name: v.string(),
   ...Input.entries,
   modules: Modules,
+  hand: Hand,
   madeWith: v.optional(v.object({ mods: v.array(v.string()), hash: v.string() })),
 })
 
@@ -268,7 +293,7 @@ const canonical = (value: unknown) =>
  * What changed between two versions of the shared fields, as keys the UI lights up:
  * `name`, `progress`, `resources` / `targets` (a row went) and `resources:<i>` /
  * `targets:<i>` per row, `node:recipe:<id>`, `node:module:<id>` and `node:plan:<id>`
- * per card, `embeds` (an embedded plan went).
+ * per card, `embeds` (an embedded plan went), `node:<kind>:<id>` per hand-drawn node.
  */
 export function changedKeys(was: Shared, now: Shared): Set<string> {
   const keys = new Set<string>()
@@ -300,6 +325,10 @@ export function changedKeys(was: Shared, now: Shared): Set<string> {
     if (!same(m, before.get(m.id))) keys.add(`node:module:${m.id}`)
   }
   if (now.embeds.length < was.embeds.length) keys.add('embeds')
+  const drawn = new Map((was.hand?.nodes ?? []).map((n) => [n.id, n]))
+  for (const n of now.hand?.nodes ?? []) {
+    if (!same(n, drawn.get(n.id))) keys.add(`node:${n.kind}:${n.id}`)
+  }
   const copied = new Map(was.embeds.map((e) => [e.planId, e]))
   for (const e of now.embeds) {
     if (!same(e, copied.get(e.planId))) keys.add(`node:plan:${e.planId}`)

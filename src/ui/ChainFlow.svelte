@@ -12,12 +12,13 @@
   } from '@xyflow/svelte'
   import '@xyflow/svelte/dist/style.css'
   import { untrack, type Snippet } from 'svelte'
-  import { layoutGraph, type ChainGraph, type ChainNode, type Lines } from '../core/graph'
+  import { layoutGraph, type ChainGraph, type Lines } from '../core/graph'
   import type { Module } from '../core/modules'
   import type { PackIndex } from '../core/pack'
   import { app } from '../state.svelte'
-  import { getChain, setTrace } from './chain-context'
+  import { card, getChain, setTrace, size } from './chain-context'
   import { rate, recipes } from './format'
+  import HandTools from './HandTools.svelte'
   import IoNode from './nodes/IoNode.svelte'
   import ModuleNode from './nodes/ModuleNode.svelte'
   import PlanNode from './nodes/PlanNode.svelte'
@@ -38,32 +39,29 @@
 
   const chain = getChain()
   const nodeTypes = { recipe: RecipeNode, module: ModuleNode, plan: PlanNode, io: IoNode }
-  const card = (n: ChainNode) => n.kind === 'recipe' || n.kind === 'module' || n.kind === 'plan'
-
-  // must match the card CSS in nodes/: borders 2, header 60, labels 26, 54 per port row, footer 40
-  const size = (n: ChainNode) =>
-    card(n)
-      ? { width: 440, height: 128 + 54 * Math.max(n.inputs.length, n.outputs.length) }
-      : { width: 260, height: 60 }
 
   // belt or pipe shows in the unit: m³ flows run in pipes
   const linesLabel = (l: Lines | null) =>
     l ? ` · ${l.count > 1 ? `${l.count}× ` : ''}Mk.${l.mk}` : ''
 
-  // re-derived when the graph changes; dragging a node overrides it until then
+  // one node selected: light up what feeds it and what it feeds
+  let selected = $state<string[]>([])
+  let selectedEdges = $state<string[]>([])
+
+  // re-derived when the graph changes, keeping the selection; dragging a node overrides
+  // it until then. Placed by hand, or laid out.
   let nodes = $derived.by(() => {
-    const at = layoutGraph(graph, size)
+    const at = graph.at ?? layoutGraph(graph, size)
+    const keep = untrack(() => new Set(selected))
     return graph.nodes.map((n): Node => ({
       id: n.id,
       type: card(n) ? n.kind : 'io',
       position: at.get(n.id) ?? { x: 0, y: 0 },
       data: { node: n },
+      selected: keep.has(n.id),
       ...size(n),
     }))
   })
-
-  // one node selected: light up what feeds it and what it feeds
-  let selected = $state<string[]>([])
   const trace = $derived.by(() => {
     const focus = selected.length === 1 ? selected[0] : undefined
     if (!focus) return null
@@ -116,6 +114,15 @@
   // a canvas that goes away takes its selection with it
   $effect(() => () => app.room?.select(canvas, []))
 
+  // the middle of the view, in canvas coordinates: where a node added by hand goes
+  function centre() {
+    const { x, y, zoom } = viewport
+    return {
+      x: ((el?.clientWidth ?? 0) / 2 - x) / zoom,
+      y: ((el?.clientHeight ?? 0) / 2 - y) / zoom,
+    }
+  }
+
   // jumping to someone's pointer: centred here at the current zoom; a window opened for it
   // centres it instead of fitting its canvas to view
   let el = $state<HTMLElement>()
@@ -158,8 +165,10 @@
     }),
   )
 
-  // a recipe card dropped on a module card of this canvas joins that module
+  // a recipe card dropped on a module card of this canvas joins that module; a node
+  // drawn by hand stays where it was dropped
   function drop({ nodes: dragged, event }: { nodes: Node[]; event: MouseEvent | TouchEvent }) {
+    if (chain.hand) return chain.actions.move(dragged.map((n) => [n.id, n.position]))
     const at = 'changedTouches' in event ? event.changedTouches[0] : event
     const root = (event.target as Element | null)?.closest('.svelte-flow')
     if (!main || !at || !root) return
@@ -176,6 +185,7 @@
 
 <div
   class="flow"
+  class:main
   role="presentation"
   bind:this={el}
   onpointermove={point}
@@ -188,12 +198,22 @@
     {nodeTypes}
     fitView={fit}
     minZoom={0.05}
-    nodesConnectable={false}
+    nodesConnectable={chain.hand}
     deleteKey={null}
-    onselectionchange={({ nodes }) => {
+    isValidConnection={(c) =>
+      c.source !== c.target &&
+      !!c.sourceHandle &&
+      c.sourceHandle.slice(4) === c.targetHandle?.slice(3)}
+    onbeforeconnect={(c) => {
+      // the link goes into the plan; the edge comes back from it
+      chain.actions.connect(c.source, c.target, c.sourceHandle?.slice(4) ?? '')
+      return false
+    }}
+    onselectionchange={({ nodes, edges }) => {
       // Svelte Flow calls this inside its own effect: reading state here would make it a dependency
       const ids = nodes.map((n) => n.id)
       selected = ids
+      selectedEdges = edges.map((e) => e.id)
       untrack(() => {
         app.room?.select(canvas, ids)
         // one recipe card picked: its settings open; picking anything else leaves them
@@ -206,11 +226,21 @@
   >
     <Background variant={BackgroundVariant.Dots} gap={20} />
     <Controls showLock={false} />
-    {#if main}<MiniMap pannable zoomable />{/if}
-    {#if picked.length || idle}
+    {#if main}
+      <MiniMap pannable zoomable />
+      <Panel position="top-center">
+        <HandTools
+          nodes={selected}
+          edges={selectedEdges}
+          {centre}
+          onselect={(ids) => (selected = ids)}
+        />
+      </Panel>
+    {/if}
+    {#if (picked.length && !chain.hand) || idle}
       <Panel position="top-right">
         <div class="toolbar">
-          {#if picked.length}
+          {#if picked.length && !chain.hand}
             <span class="muted">{recipes(picked.length)}</span>
             <button onclick={() => chain.actions.assign(picked, 'new')}>Group</button>
             {#if modules.length}
@@ -250,6 +280,7 @@
   .flow {
     position: relative;
     height: 100%;
+    container-type: inline-size;
     --xy-background-color: var(--bg);
     --xy-background-pattern-dots-color: var(--border);
     --xy-edge-stroke: var(--muted);
@@ -265,6 +296,18 @@
     --xy-controls-button-color: var(--text);
     --xy-controls-button-border-color: var(--border);
     --xy-attribution-background-color: transparent;
+  }
+  /* a narrow chain canvas: the middle toolbar moves left, after the graph / table switch,
+     and the corner toolbar goes below it */
+  @container (max-width: 1200px) {
+    .main :global(.svelte-flow__panel.top.center) {
+      left: 120px;
+      max-width: calc(100% - 140px);
+      transform: none;
+    }
+    .main :global(.svelte-flow__panel.top.right) {
+      top: 48px;
+    }
   }
   .flow :global(.svelte-flow__edge-label) {
     font-size: 11px;

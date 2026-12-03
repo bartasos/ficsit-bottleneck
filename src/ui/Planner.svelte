@@ -1,15 +1,28 @@
 <script lang="ts">
   import type { Highs } from 'highs'
-  import { chainGraph, moduleGraph } from '../core/graph'
+  import { chainGraph, handGraph, layoutGraph, moduleGraph } from '../core/graph'
+  import {
+    balanceHand,
+    canvasId,
+    copyOf,
+    freeze,
+    handId,
+    linkId,
+    nextId,
+    pasteInto,
+    removeFrom,
+    settingsWithout,
+    type HandChain,
+  } from '../core/hand'
   import { assign, autoModules, inGraph, type Module } from '../core/modules'
   import type { Flow } from '../core/pack'
-  import { planChain, type RecipeRun, type Target } from '../core/planner'
+  import { merge, planChain, type Plan, type RecipeRun, type Target } from '../core/planner'
   import { changes, madeWith, outdated, stampOf, withEmbed, type PlanDoc } from '../core/plans'
   import { totals } from '../core/totals'
   import { loadSolver } from '../solver'
   import { app, windowsKey, type LoadedPack } from '../state.svelte'
   import { loadPlan } from '../storage'
-  import type { ChainActions, Win } from './chain-context'
+  import { size, type ChainActions, type Win } from './chain-context'
   import ChainCanvas from './ChainCanvas.svelte'
   import { flash } from './flash'
   import { copyText } from './clipboard'
@@ -51,11 +64,18 @@
   const item = (id: string) => data.index.items.get(id)
   const known = (f: { itemId: string }) => data.index.items.has(f.itemId)
 
+  // a chain drawn by hand is balanced as drawn; otherwise the solver builds it
   const result = $derived.by(() => {
+    if (!highs) return null
     const plain = $state.snapshot(input)
-    const targets = plain.targets.filter(known)
-    if (!highs || targets.length === 0) return null
+    const chain = plan.hand ? $state.snapshot(plan.hand) : null
     try {
+      if (chain) {
+        const balanced = balanceHand(highs, data.pack, chain, plain)
+        return { plan: balanced as Plan, hand: { chain, plan: balanced } }
+      }
+      const targets = plain.targets.filter(known)
+      if (targets.length === 0) return null
       const resources = plain.resources.filter(known)
       return { plan: planChain(highs, data.pack, { ...plain, resources, targets }) }
     } catch (e) {
@@ -68,7 +88,9 @@
   let stale = $state(changes(plan.stamp, data.pack))
   const flagged = $derived(new Set(stale.changed))
   const missing = $derived(
-    [...input.resources, ...input.targets].filter((f) => f.itemId && !known(f)).length,
+    plan.hand
+      ? (result?.hand?.plan.lost ?? 0)
+      : [...input.resources, ...input.targets].filter((f) => f.itemId && !known(f)).length,
   )
   // the stamp follows the chain until changes are acknowledged
   const fresh = $derived(result?.plan ? stampOf(result.plan, data.pack) : null)
@@ -95,21 +117,28 @@
   const view = $state(stored(windowsKey(plan.id), { windows: [] as Win[] }))
   $effect(() => localStorage.setItem(windowsKey(plan.id), JSON.stringify(view)))
 
-  const full = $derived(result?.plan ? chainGraph(result.plan, data.pack, input.tier) : null)
+  const full = $derived(
+    result?.plan && !result.hand ? chainGraph(result.plan, data.pack, input.tier) : null,
+  )
   const modules = $derived.by(() => {
     if (!full) return []
     if (plan.modules) return inGraph(plan.modules, full)
     return autoModules(full, (id) => item(id)?.name ?? id)
   })
   const graph = $derived(
-    result?.plan ? chainGraph(result.plan, data.pack, input.tier, modules) : null,
+    result?.hand
+      ? handGraph(result.hand.plan, result.hand.chain, data.pack, input.tier)
+      : result?.plan
+        ? chainGraph(result.plan, data.pack, input.tier, modules)
+        : null,
   )
   const inner = (id: string) => {
     const module = modules.find((m) => m.id === id)
     return module && result?.plan ? moduleGraph(result.plan, data.pack, input.tier, module) : null
   }
-  // a new set of recipes gets a fresh canvas, fitted to view; rates and grouping keep the viewport
-  const structure = $derived(full?.nodes.map((n) => n.id).join('|'))
+  // a new set of recipes gets a fresh canvas, fitted to view; rates and grouping keep the
+  // viewport, and so does every change to a chain drawn by hand
+  const structure = $derived(result?.hand ? 'hand' : full?.nodes.map((n) => n.id).join('|'))
 
   // any change to the modules makes the grouping hand-made from then on
   const edit = (change: (ms: Module[]) => Module[]) =>
@@ -124,9 +153,39 @@
   // while the solve fails, the last solved run: the setting that broke it can be changed back
   let kept: RecipeRun | undefined
   const focus = $derived.by(() => {
-    if (!result?.error) kept = result?.plan?.runs.find((r) => r.recipe.id === inspected)
-    return kept?.recipe.id === inspected ? kept : undefined
+    if (!result?.error) kept = result?.plan?.runs.find((r) => r.key === inspected)
+    return kept?.key === inspected ? kept : undefined
   })
+
+  const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+  /**
+   * The chain drawn by hand, as plain data. A solved chain is frozen into one first (one
+   * edit with what is done next), a plan without a chain starts an empty one.
+   */
+  function drawn(): HandChain | null {
+    if (plan.hand) return $state.snapshot(plan.hand)
+    if (!highs || result?.error) {
+      app.error = 'The chain has to solve before it can be drawn by hand'
+      return null
+    }
+    try {
+      const frozen = full
+        ? freeze(full, layoutGraph(full, size), $state.snapshot(input))
+        : { hand: { nodes: [], links: [] } }
+      if ('settings' in frozen) Object.assign(input, frozen.settings)
+      plan.hand = frozen.hand
+      return frozen.hand
+    } catch (e) {
+      app.error = message(e)
+      return null
+    }
+  }
+  /** Changes the chain drawn by hand, if there is one. */
+  function redraw(change: (hand: HandChain) => HandChain) {
+    if (plan.hand) plan.hand = change($state.snapshot(plan.hand))
+  }
+  // pasting the same nodes again moves each copy a little further
+  let pastes = 0
   const actions: ChainActions = {
     rate: (id, rate) => (input.rates = { ...input.rates, [id]: rate }),
     sloops: (id, n) =>
@@ -176,6 +235,77 @@
     },
     closeAll: () => (view.windows = []),
     reset: () => (plan.modules = null),
+    draw: () => void drawn(),
+    undraw: () => {
+      if (!plan.hand) return
+      Object.assign(
+        input,
+        settingsWithout(
+          $state.snapshot(input),
+          plan.hand.nodes.map((n) => n.id),
+        ),
+      )
+      plan.hand = null
+      inspected = null
+    },
+    add: (kind, ref, at) => {
+      const hand = drawn()
+      if (!hand) return
+      const place = { id: nextId(hand), x: Math.round(at.x), y: Math.round(at.y) }
+      const node =
+        kind === 'recipe' ? { ...place, kind, recipeId: ref } : { ...place, kind, itemId: ref }
+      plan.hand = { ...hand, nodes: [...hand.nodes, node] }
+    },
+    connect: (from, to, itemId) =>
+      redraw((hand) => {
+        const link = { from: handId(from), to: handId(to), itemId }
+        const known = hand.links.some((l) => linkId(l) === linkId(link))
+        return link.from === link.to || known ? hand : { ...hand, links: [...hand.links, link] }
+      }),
+    remove: (nodeIds, linkIds) => {
+      if (!plan.hand) return
+      const out = removeFrom(
+        $state.snapshot(plan.hand),
+        $state.snapshot(input),
+        nodeIds.map(handId),
+        linkIds,
+      )
+      Object.assign(input, out.settings)
+      plan.hand = out.hand
+    },
+    move: (moved) => {
+      const at = new Map(moved.map(([id, p]) => [handId(id), p]))
+      redraw((hand) => ({
+        ...hand,
+        nodes: hand.nodes.map((n) => {
+          const p = at.get(n.id)
+          return p ? { ...n, x: Math.round(p.x), y: Math.round(p.y) } : n
+        }),
+      }))
+    },
+    copy: (nodeIds) => {
+      if (!plan.hand || !nodeIds.length) return
+      app.clip = copyOf($state.snapshot(plan.hand), $state.snapshot(input), nodeIds.map(handId))
+      pastes = 0
+    },
+    paste: () => {
+      const clip = app.clip
+      const hand = clip && drawn()
+      if (!clip || !hand) return []
+      const out = pasteInto(hand, $state.snapshot(input), clip, 40 * ++pastes)
+      Object.assign(input, out.settings)
+      plan.hand = out.hand
+      return out.hand.nodes.filter((n) => out.ids.includes(n.id)).map(canvasId)
+    },
+    target: (nodeId, rate) =>
+      redraw((hand) => ({
+        ...hand,
+        nodes: hand.nodes.map((n) => {
+          if (n.id !== handId(nodeId) || n.kind === 'recipe') return n
+          const { ratePerMin: _, ...rest } = n
+          return rate === null ? rest : { ...rest, ratePerMin: rate }
+        }),
+      })),
   }
   let mode = $state<'graph' | 'table'>('graph')
 
@@ -188,6 +318,7 @@
     ),
   )
   const sum = $derived(result?.plan ? totals(result.plan, data.pack, input) : null)
+  const short = $derived(merge([...(result?.hand?.plan.short.values() ?? [])].flat()))
   const machine = (id: string) => data.index.machines.get(id)
   const available = $derived(new Map(input.resources.map((r) => [r.itemId, r.ratePerMin] as const)))
 
@@ -305,102 +436,119 @@
       </div>
     </section>
 
-    <section {@attach flash('resources')}>
-      <h3>Resources you have</h3>
-      {#each input.resources as r, i (i)}
-        <div class="row" {@attach flash(`resources:${i}`)}>
-          <ItemPicker {items} value={r.itemId} onpick={(id) => (r.itemId = id)} />
-          {@render number(r.ratePerMin, (v) => (r.ratePerMin = v), 'Rate per minute')}
-          <span class="muted">/min</span>
-          <button class="remove" aria-label="Remove" onclick={() => input.resources.splice(i, 1)}>
-            ×
-          </button>
-        </div>
-      {/each}
-      <button onclick={() => input.resources.push({ itemId: '', ratePerMin: 60 })}>
-        Add resource
-      </button>
-    </section>
-
-    <section {@attach flash('targets')}>
-      <h3>Products you want</h3>
-      {#each input.targets as t, i (i)}
-        <div class="target" {@attach flash(`targets:${i}`)}>
-          <div class="row">
-            <ItemPicker {items} value={t.itemId} onpick={(id) => (t.itemId = id)} />
-            <button class="remove" aria-label="Remove" onclick={() => input.targets.splice(i, 1)}>
+    {#if plan.hand}
+      <section>
+        <h3>Drawn by hand</h3>
+        <p class="hint">
+          The chain's nodes and links are yours: add, copy and delete them on the canvas, and drag
+          from an output to an input of the same item to link them. The solver only balances the
+          flows. Products and resources are the chain's own nodes.
+        </p>
+        <button
+          title="Throw the hand-drawn chain away: the solver builds it from products and resources again"
+          onclick={actions.undraw}
+        >
+          Back to the solved chain
+        </button>
+      </section>
+    {:else}
+      <section {@attach flash('resources')}>
+        <h3>Resources you have</h3>
+        {#each input.resources as r, i (i)}
+          <div class="row" {@attach flash(`resources:${i}`)}>
+            <ItemPicker {items} value={r.itemId} onpick={(id) => (r.itemId = id)} />
+            {@render number(r.ratePerMin, (v) => (r.ratePerMin = v), 'Rate per minute')}
+            <span class="muted">/min</span>
+            <button class="remove" aria-label="Remove" onclick={() => input.resources.splice(i, 1)}>
               ×
             </button>
           </div>
-          <div class="row">
-            <select
-              aria-label="Amount"
-              value={t.kind}
-              onchange={(e) => setKind(i, e.currentTarget.value)}
-            >
-              <option value="share">Share</option>
-              <option value="fixed">Fixed rate</option>
-            </select>
-            {#if t.kind === 'fixed'}
-              {@render number(t.ratePerMin, (v) => (t.ratePerMin = v), 'Rate per minute')}
-              <span class="muted">/min</span>
-            {:else}
-              {@render number(t.share, (v) => (t.share = v), 'Share')}
-              <span class="muted">priority</span>
-              {@render number(t.priority, (v) => (t.priority = v), 'Priority')}
-            {/if}
-          </div>
-        </div>
-      {/each}
-      <button onclick={addTarget}>Add product</button>
-      <p class="hint">
-        Fixed rates are met exactly. Shares split what your resources allow; priority 1 is served
-        first.
-      </p>
-    </section>
+        {/each}
+        <button onclick={() => input.resources.push({ itemId: '', ratePerMin: 60 })}>
+          Add resource
+        </button>
+      </section>
 
-    <section {@attach flash('embeds')}>
-      <h3>Plans as buildings</h3>
-      {#each input.embeds ?? [] as e, i (e.planId)}
-        {@const used = result?.plan?.embeds.find((r) => r.embed.planId === e.planId)}
-        {@const source = sources.get(e.planId)}
-        <div class="row" {@attach flash(`node:plan:${e.planId}`)}>
-          <span class="grow" title={e.name}>{e.name}</span>
-          {#if result?.plan}
-            <span class="muted">{used ? copies(used.copies) : 'not used'}</span>
-          {/if}
-          {#if source && outdated(e, source)}
-            <button
-              title="Update from {source.name}: take that plan as it is now"
-              onclick={() => embed(e.planId)}
-            >
-              Update
+      <section {@attach flash('targets')}>
+        <h3>Products you want</h3>
+        {#each input.targets as t, i (i)}
+          <div class="target" {@attach flash(`targets:${i}`)}>
+            <div class="row">
+              <ItemPicker {items} value={t.itemId} onpick={(id) => (t.itemId = id)} />
+              <button class="remove" aria-label="Remove" onclick={() => input.targets.splice(i, 1)}>
+                ×
+              </button>
+            </div>
+            <div class="row">
+              <select
+                aria-label="Amount"
+                value={t.kind}
+                onchange={(e) => setKind(i, e.currentTarget.value)}
+              >
+                <option value="share">Share</option>
+                <option value="fixed">Fixed rate</option>
+              </select>
+              {#if t.kind === 'fixed'}
+                {@render number(t.ratePerMin, (v) => (t.ratePerMin = v), 'Rate per minute')}
+                <span class="muted">/min</span>
+              {:else}
+                {@render number(t.share, (v) => (t.share = v), 'Share')}
+                <span class="muted">priority</span>
+                {@render number(t.priority, (v) => (t.priority = v), 'Priority')}
+              {/if}
+            </div>
+          </div>
+        {/each}
+        <button onclick={addTarget}>Add product</button>
+        <p class="hint">
+          Fixed rates are met exactly. Shares split what your resources allow; priority 1 is served
+          first.
+        </p>
+      </section>
+
+      <section {@attach flash('embeds')}>
+        <h3>Plans as buildings</h3>
+        {#each input.embeds ?? [] as e, i (e.planId)}
+          {@const used = result?.plan?.embeds.find((r) => r.embed.planId === e.planId)}
+          {@const source = sources.get(e.planId)}
+          <div class="row" {@attach flash(`node:plan:${e.planId}`)}>
+            <span class="grow" title={e.name}>{e.name}</span>
+            {#if result?.plan}
+              <span class="muted">{used ? copies(used.copies) : 'not used'}</span>
+            {/if}
+            {#if source && outdated(e, source)}
+              <button
+                title="Update from {source.name}: take that plan as it is now"
+                onclick={() => embed(e.planId)}
+              >
+                Update
+              </button>
+            {/if}
+            <button class="remove" aria-label="Remove" onclick={() => input.embeds?.splice(i, 1)}>
+              ×
             </button>
-          {/if}
-          <button class="remove" aria-label="Remove" onclick={() => input.embeds?.splice(i, 1)}>
-            ×
-          </button>
-        </div>
-      {/each}
-      {#if others.length}
-        <select
-          aria-label="Use a plan as a building"
-          value=""
-          onchange={(e) => {
-            const id = e.currentTarget.value
-            e.currentTarget.value = ''
-            void embed(id)
-          }}
-        >
-          <option value="" disabled hidden>Add a plan…</option>
-          {#each others as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
-        </select>
-      {/if}
-      <p class="hint">
-        The chain uses as many copies of a plan as it needs, each one built as that plan is. A copy
-        goes in: later changes to that plan come with Update.
-      </p>
-    </section>
+          </div>
+        {/each}
+        {#if others.length}
+          <select
+            aria-label="Use a plan as a building"
+            value=""
+            onchange={(e) => {
+              const id = e.currentTarget.value
+              e.currentTarget.value = ''
+              void embed(id)
+            }}
+          >
+            <option value="" disabled hidden>Add a plan…</option>
+            {#each others as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+          </select>
+        {/if}
+        <p class="hint">
+          The chain uses as many copies of a plan as it needs, each one built as that plan is. A
+          copy goes in: later changes to that plan come with Update.
+        </p>
+      </section>
+    {/if}
   </aside>
   <Splitter
     side="left"
@@ -416,7 +564,10 @@
     {:else if !highs}
       <p class="message muted">Loading the solver…</p>
     {:else if !result}
-      <p class="message muted">Add a product to make.</p>
+      <p class="message muted">
+        Add a product to make, or
+        <button onclick={actions.draw}>draw a chain by hand</button>
+      </p>
     {:else if result.error}
       <p class="message error">{result.error}</p>
     {:else if graph}
@@ -436,6 +587,7 @@
             changed={flagged}
             {actions}
             {input}
+            hand={!!result.hand}
           />
         {/key}
       {:else}
@@ -447,7 +599,7 @@
               </tr>
             </thead>
             <tbody>
-              {#each runs as run (run.recipe.id)}
+              {#each runs as run (run.key)}
                 <tr>
                   <td>{run.recipe.name}</td>
                   <td class="muted">{building(run)}</td>
@@ -514,18 +666,25 @@
     {#if missing}
       <section class="notice">
         <p>
-          {missing === 1 ? '1 product or resource is' : `${missing} products or resources are`} not in
-          this game data, so the plan leaves {missing === 1 ? 'it' : 'them'} out.
+          {#if plan.hand}
+            {missing === 1 ? '1 node is' : `${missing} nodes are`} not in this game data, so the chain
+            leaves {missing === 1 ? 'it' : 'them'} out.
+          {:else}
+            {missing === 1 ? '1 product or resource is' : `${missing} products or resources are`}
+            not in this game data, so the plan leaves {missing === 1 ? 'it' : 'them'} out.
+          {/if}
         </p>
       </section>
     {/if}
     {#if result?.plan && sum}
       {@const plan = result.plan}
       <section>
+        {@render flowTable('Short', short, true)}
         {@render flowTable('Products', plan.products, true)}
         {@render flowTable('To supply', plan.supply, true)}
         {@render flowTable('Resources used', plan.used)}
         {@render flowTable('Byproducts', plan.byproducts)}
+        {@render flowTable('Sunk', result.hand?.plan.sunk ?? [])}
       </section>
       <section>
         <h3 class="with-action">
@@ -609,7 +768,14 @@
       class:float={panels.rightHidden}
       style:width={panels.rightHidden ? `${panels.right}px` : undefined}
     >
-      <RecipeSettings run={focus} {input} {data} {actions} onclose={() => (inspected = null)} />
+      <RecipeSettings
+        run={focus}
+        {input}
+        {data}
+        {actions}
+        hand={!!plan.hand}
+        onclose={() => (inspected = null)}
+      />
     </div>
   {/if}
 </div>

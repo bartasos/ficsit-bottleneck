@@ -1,4 +1,5 @@
 import { untrack } from 'svelte'
+import type { Clip } from './core/hand'
 import { indexPack, PACK_SCHEMA_VERSION, type DataPack, type PackIndex } from './core/pack'
 import {
   blankPlan,
@@ -105,6 +106,8 @@ class AppState {
   jump = $state.raw<Presence['cursor']>(null)
   canUndo = $state(false)
   canRedo = $state(false)
+  /** Hand-drawn nodes copied, to paste into this plan or another. */
+  clip = $state.raw<Clip | null>(null)
   /** This browser's edits of the open plan since it opened, to undo and redo. */
   private undos: Edit[] = []
   private redos: Edit[] = []
@@ -190,12 +193,13 @@ class AppState {
   }
 
   /** Sets shared fields on the open plan, each only if it differs. */
-  private assign(plan: PlanDoc, { name, modules, madeWith: _, ...input }: Partial<Shared>) {
+  private assign(plan: PlanDoc, { name, modules, hand, madeWith: _, ...input }: Partial<Shared>) {
     if (name !== undefined && plan.name !== name) {
       plan.name = name
       this.plans = this.plans.map((p) => (p.id === plan.id ? { ...p, name } : p))
     }
     if (modules !== undefined && !same(plan.modules, modules)) plan.modules = modules
+    if (hand !== undefined && !same(plan.hand ?? null, hand)) plan.hand = hand
     for (const key of Object.keys(input) as (keyof PlanInput)[]) {
       if (!same(plan.input[key], input[key])) Object.assign(plan.input, { [key]: input[key] })
     }

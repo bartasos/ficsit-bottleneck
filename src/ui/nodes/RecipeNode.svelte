@@ -22,15 +22,16 @@
   )
   const build = $derived(node.build)
   const amplifier = $derived(machine?.amplifier)
-  const locked = $derived(chain.input.locked?.includes(node.recipe.id) ?? false)
+  // a hand-drawn chain's recipes are fixed: nothing to lock
+  const locked = $derived(!chain.hand && (chain.input.locked?.includes(node.recipe.id) ?? false))
   // what of "count × clock" the card sets itself
   const own = $derived(
     [
-      chain.input.counts?.[node.recipe.id] !== undefined && 'building count',
-      chain.input.clocks?.[node.recipe.id] !== undefined && 'clock',
+      chain.input.counts?.[node.key] !== undefined && 'building count',
+      chain.input.clocks?.[node.key] !== undefined && 'clock',
     ].filter(Boolean),
   )
-  const limit = $derived(chain.input.limits?.[node.recipe.id])
+  const limit = $derived(chain.input.limits?.[node.key])
   const limited = $derived(limit && index?.items.get(limit.itemId))
   const SIGN = { max: '≤', exactly: '=', min: '≥' } as const
   const range = $derived(node.recipe.rateRange)
@@ -38,11 +39,11 @@
 
   function setRate(value: number) {
     if (range && Number.isFinite(value))
-      chain.actions.rate(node.recipe.id, Math.min(range.max, Math.max(range.min, value)))
+      chain.actions.rate(node.key, Math.min(range.max, Math.max(range.min, value)))
   }
 </script>
 
-<Card {id} inputs={node.inputs} outputs={node.outputs}>
+<Card {id} inputs={node.inputs} outputs={node.outputs} short={node.short}>
   {#snippet header()}
     <span class="head-icon"><Icon path={icon} size={32} /></span>
     <div class="title">
@@ -87,7 +88,7 @@
           : `Fill every somersloop slot: ${amplifier.multiplier}× output from the same input, ${amplifier.multiplier ** amplifier.powerExponent}× power. Fewer in the card's settings`}
         onclick={(e) => {
           e.stopPropagation()
-          chain.actions.sloops(node.recipe.id, build.sloops ? 0 : amplifier.slots)
+          chain.actions.sloops(node.key, build.sloops ? 0 : amplifier.slots)
         }}
       >
         {build.sloops
