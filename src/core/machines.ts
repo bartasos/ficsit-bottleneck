@@ -59,23 +59,32 @@ export function boost(machine: Machine | undefined, sloops: number): number {
   return amp && n ? 1 + ((amp.multiplier - 1) * n) / amp.slots : 1
 }
 
+/** `maxClock` within the building's own clock range. */
+export const clockOf = (machine: Machine | undefined, maxClock: number) =>
+  Math.max(machine?.clockMin ?? 0.01, Math.min(maxClock, machine?.clockMax ?? 1))
+
 /**
  * Lays out `machines` (fractional, at 100 % clock) as buildings: as few as `maxClock`
- * allows, within the building's own range. `sloops` go in each building; the extra
- * output must already be in the recipe's rates.
+ * allows, within the building's own range, or exactly `count` of them, clocked to
+ * share the work. `sloops` go in each building; the extra output must already be in
+ * the recipe's rates.
  */
 export function buildOf(
   machines: number,
   machine: Machine | undefined,
   maxClock: number,
   sloops: number,
+  count?: number,
 ): Build {
-  const clock = Math.max(machine?.clockMin ?? 0.01, Math.min(maxClock, machine?.clockMax ?? 1))
-  const group = planMachines(machines, 1, clock)[0]
+  const group =
+    count && machines > 0
+      ? { count, clock: machines / count }
+      : planMachines(machines, 1, clockOf(machine, maxClock))[0]
   if (!group) return { count: 0, clock: 0, shards: 0, sloops: 0, powerMW: 0 }
   const n = filled(machine, sloops)
-  // the epsilon keeps a clock a hair above 100 % from rounding error off the shard count
-  const shards = Math.max(0, Math.ceil((group.clock - 1) / SHARD_STEP - 1e-9))
+  // the epsilon keeps a clock a hair above a step (a fixed count runs right at its max)
+  // from solver tolerance off the shard count
+  const shards = Math.max(0, Math.ceil((group.clock - 1) / SHARD_STEP - 1e-6))
   const draw = machine && machine.powerMW > 0 ? groupPowerMW(group, machine) : 0
   return {
     ...group,

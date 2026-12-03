@@ -39,14 +39,20 @@ WebAssembly loading.
 - **Limits** (`limits`, per recipe): one port kept at exactly, at most or
   at least a rate. A recipe's ports all scale with its machines, so a limit
   is a bound on them.
+- **Building counts** (`counts`, per recipe: a whole number, at least 1):
+  the buildings the user has or will build. They run at most at the
+  recipe's max clock (its own or the plan's, within the building's range),
+  so a count caps the recipe's machines at count × that clock; with a limit
+  on the same recipe, the tighter bound wins.
 - **Output:** recipe runs (machines at 100 % clock, fractional), products,
   materials to supply, resources used, byproducts. Values under `1e-3` are
   solver tolerance and dropped. Each run also says how it is built
   (`buildOf` in `src/core/machines.ts`): as few buildings as the max clock
-  (the recipe's own or the plan's) and the building's own range allow, all
-  at one clock; a power shard per 50 % above 100 %; the somersloops in
-  them; power drawn, which grows with clock to the building's exponent and
-  with the boost to the amplifier's (2× output draws 4× power).
+  (the recipe's own or the plan's) and the building's own range allow, or
+  exactly its building count, all at one clock; a power shard per 50 %
+  above 100 %; the somersloops in them; power drawn, which grows with clock
+  to the building's exponent and with the boost to the amplifier's (2×
+  output draws 4× power).
 - **Totals** (`src/core/totals.ts`): buildings per type, their build cost,
   power drawn and made, shards, somersloops, and per recipe the unlock
   that allows it at the plan's tier (the lowest milestone if one does;
@@ -86,11 +92,11 @@ The solve:
 3. **Scales fixed:** least supply, then least resource use (each resource
    as a fraction of what the user has), then fewest machines.
 
-Limits bound their recipe's column in every step but one: the per-unit
-step of a group leaves out their lower bounds, as what they force is in
-the base supply already. Limits that leave no way to make a fixed target
-make step 1 infeasible, and the planner says "The limits on cards leave no
-way to make what is asked".
+Limits and building counts bound their recipe's column in every step but
+one: the per-unit step of a group leaves out the limits' lower bounds, as
+what they force is in the base supply already. Limits or counts that leave
+no way to make a fixed target make step 1 infeasible, and the planner says
+"The limits on cards leave no way to make what is asked".
 
 Each optimum that becomes a constraint is loosened by `1e-6` relative
 (`loosen`), or tolerance makes the next solve infeasible.
@@ -104,9 +110,10 @@ On the SF+ export a solve takes 15–80 ms, on the main thread.
   picks whichever needs fewer units: a Computer chain supplied Packaged Air
   instead of Air.
 - **One limit per recipe, a clock is a maximum.** A range on one port, or
-  limits on two, are not offered. Buildings are counted from the clock,
-  never set: a building count comes later in roadmap M4.
-- **An at-most limit and share targets.** A group's supply per unit is
-  measured at one unit of output, where a limit rarely binds; if it binds
-  at the group's full scale, the group stops there rather than take a
-  route with more supply.
+  limits on two, are not offered. A building count is a maximum too: it
+  caps the recipe, and the buildings it sets clock down to what the chain
+  needs of them.
+- **An at-most limit or a building count and share targets.** A group's
+  supply per unit is measured at one unit of output, where such a bound
+  rarely binds; if it binds at the group's full scale, the group stops there
+  rather than take a route with more supply.

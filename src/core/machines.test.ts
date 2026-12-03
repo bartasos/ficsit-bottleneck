@@ -90,6 +90,16 @@ describe('buildOf', () => {
     expect(buildOf(2.5, machine, 0.5, 0)).toMatchObject({ count: 5, clock: 0.5, shards: 0 })
   })
 
+  it('builds exactly a fixed count, clocked to share the work', () => {
+    expect(buildOf(2, machine, 1, 0, 4)).toMatchObject({ count: 4, clock: 0.5, shards: 0 })
+    expect(buildOf(3, machine, 2, 1, 2)).toMatchObject({
+      count: 2,
+      clock: 1.5,
+      shards: 2,
+      sloops: 2,
+    })
+  })
+
   it('counts somersloops and their power only where the building has slots', () => {
     expect(buildOf(2, machine, 1, 2)).toMatchObject({ count: 2, sloops: 4, powerMW: 120 })
     expect(buildOf(2, machine, 1, 9)).toMatchObject({ sloops: 4, powerMW: 120 })

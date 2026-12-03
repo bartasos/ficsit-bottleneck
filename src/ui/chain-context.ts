@@ -13,6 +13,8 @@ export type ChainActions = {
   /** A recipe's own max clock; null: the plan's. */
   clock: (recipeId: string, clock: number | null) => void
   limit: (recipeId: string, limit: Limit | null) => void
+  /** How many buildings a recipe has; null: as many as needed. */
+  count: (recipeId: string, count: number | null) => void
   /** Shows a recipe's settings in the side panel; null closes them. */
   inspect: (recipeId: string | null) => void
   /** Opens or closes the module's window. */

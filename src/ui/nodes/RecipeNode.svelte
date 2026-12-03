@@ -23,7 +23,13 @@
   const build = $derived(node.build)
   const amplifier = $derived(machine?.amplifier)
   const locked = $derived(chain.input.locked?.includes(node.recipe.id) ?? false)
-  const ownClock = $derived(chain.input.clocks?.[node.recipe.id] !== undefined)
+  // what of "count × clock" the card sets itself
+  const own = $derived(
+    [
+      chain.input.counts?.[node.recipe.id] !== undefined && 'building count',
+      chain.input.clocks?.[node.recipe.id] !== undefined && 'clock',
+    ].filter(Boolean),
+  )
   const limit = $derived(chain.input.limits?.[node.recipe.id])
   const limited = $derived(limit && index?.items.get(limit.itemId))
   const SIGN = { max: '≤', exactly: '=', min: '≥' } as const
@@ -60,8 +66,8 @@
     <PowerChip mw={node.powerMW} />
     <span
       class="chip"
-      class:set={ownClock}
-      title={ownClock ? 'This card has its own clock' : undefined}
+      class:set={own.length > 0}
+      title={own.length ? `This card has its own ${own.join(' and ')}` : undefined}
     >
       <Icon path={machine?.icon ?? null} size={16} />
       {build.count} × {percent(build.clock)}

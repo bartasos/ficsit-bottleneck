@@ -98,6 +98,7 @@ describe('plan file', () => {
       clocks: { Plate: 0.5 },
       sloops: { Plate: 2 },
       limits: { Plate: { itemId: 'Plate', kind: 'max' as const, ratePerMin: 780 } },
+      counts: { Plate: 4 },
     },
     modules: [{ id: 'm', name: 'Plates', nodeIds: ['r:Plate'] }],
     stamp: { Plate: { name: 'Plate', hash: 'x1' } },
@@ -139,6 +140,7 @@ describe('shared plan', () => {
       [
         'clock',
         'clocks',
+        'counts',
         'limits',
         'locked',
         'sloops',
@@ -204,6 +206,7 @@ describe('changedKeys', () => {
       sloops: {},
       clocks: { Wire: 2 },
       limits: { Rod: { itemId: 'Rod', kind: 'min' as const, ratePerMin: 5 } },
+      counts: { Screw: 3 },
       modules: [{ id: 'm', name: 'Iron', nodeIds: ['recipe:Press'] }],
     }
     expect([...changedKeys(was, now)].sort()).toEqual(
@@ -215,6 +218,7 @@ describe('changedKeys', () => {
         'node:recipe:Press',
         'node:recipe:Wire',
         'node:recipe:Rod',
+        'node:recipe:Screw',
         'node:module:m',
       ].sort(),
     )

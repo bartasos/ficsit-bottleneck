@@ -280,6 +280,35 @@ describe('planChain', () => {
     ).toThrow('The limits on cards leave no way')
   })
 
+  it('keeps a recipe within its building count, clocked down as needed', () => {
+    const motors = (ratePerMin: number, input: Partial<PlanInput>) =>
+      run({ resources: flows([['Iron Ore', 30]]), targets: [fixed('Motor', ratePerMin)], ...input })
+    const runs = (plan: ReturnType<typeof run>) =>
+      Object.fromEntries(plan.runs.map((r) => [r.recipe.id, r]))
+    // 2 Assemblers make 10 Motor, the alternate the other 5, from more copper
+    const plan = motors(15, { research: true, counts: { Assemble: 2 } })
+    const capped = runs(plan)
+    expect(capped.Assemble?.build).toMatchObject({ count: 2, clock: 1 })
+    expect(capped['Copper Motor']?.machines).toBe(1)
+    expect(rates(plan.supply)).toEqual({ 'Copper Ore': 40 })
+    // the tighter of a count and a limit
+    const limited = motors(15, {
+      research: true,
+      counts: { Assemble: 2 },
+      limits: { Assemble: { itemId: 'Motor', kind: 'max', ratePerMin: 7.5 } },
+    })
+    expect(runs(limited).Assemble?.machines).toBe(1.5)
+    // more buildings than needed run slower
+    expect(runs(motors(10, { counts: { Assemble: 3 } })).Assemble?.build).toMatchObject({
+      count: 3,
+      clock: 2 / 3,
+    })
+    expect(() => run({ targets: [fixed('Plate', 30)], counts: { Press: 1 } })).toThrow(
+      'The limits on cards leave no way',
+    )
+    expect(() => run({ counts: { Press: 1.5 } })).toThrow('Invalid building count 1.5')
+  })
+
   it('overclocks up to the max clock, with power shards', () => {
     const plan = run({ targets: [fixed('Plate', 50)], clock: 2.5 })
     const press = plan.runs.find((r) => r.recipe.id === 'Press')

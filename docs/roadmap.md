@@ -82,13 +82,12 @@ balanced chain whose numbers check out in game.
 Done, as [planner.md](planner.md) and [ui.md](ui.md#recipe-settings)
 describe:
 
-- Lock a recipe, set a card's clock and somersloops, limit a port (exactly
-  / at most / at least); the solver works around them.
+- Lock a recipe, set a card's clock, somersloops and building count, limit
+  a port (exactly / at most / at least); the solver works around them.
 - Undo / redo, your own edits only in a shared plan.
 
 Still to come:
 
-- Set a building count.
 - Add, remove and connect nodes by hand; splitters, mergers, sinks.
 - Copy / paste.
 

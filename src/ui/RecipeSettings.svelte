@@ -86,6 +86,24 @@
     />
     %
   </label>
+  <label
+    class="row"
+    title="Buildings you have or will build: the solver keeps within them, clocked down as needed; empty: as many as needed"
+  >
+    Buildings
+    <input
+      class="number"
+      type="number"
+      min="1"
+      step="1"
+      placeholder={String(run.build.count)}
+      value={input.counts?.[id] ?? ''}
+      onchange={(e) => {
+        const n = Math.round(e.currentTarget.valueAsNumber)
+        actions.count(id, Number.isFinite(n) ? Math.max(1, n) : null)
+      }}
+    />
+  </label>
   {#if amplifier}
     <label class="row">
       Somersloops

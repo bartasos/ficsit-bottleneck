@@ -136,6 +136,8 @@
     clock: (id, c) =>
       (input.clocks = c === null ? without(input.clocks, id) : { ...input.clocks, [id]: c }),
     limit: (id, l) => (input.limits = l ? { ...input.limits, [id]: l } : without(input.limits, id)),
+    count: (id, n) =>
+      (input.counts = n === null ? without(input.counts, id) : { ...input.counts, [id]: n }),
     inspect: (id) => (inspected = id),
     toggle: (id) => {
       if (win(id)) return close(id)

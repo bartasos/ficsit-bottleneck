@@ -33,6 +33,7 @@ export const blankPlan = (id: string, name: string): PlanDoc => ({
     clocks: {},
     sloops: {},
     limits: {},
+    counts: {},
   },
   modules: null,
   stamp: {},
@@ -107,6 +108,7 @@ const Input = v.object({
     ),
     {},
   ),
+  counts: v.optional(v.record(v.string(), v.pipe(Num, v.integer(), v.minValue(1))), {}),
 })
 const Modules = v.nullish(
   v.array(v.object({ id: v.string(), name: v.string(), nodeIds: v.array(v.string()) })),
@@ -172,6 +174,7 @@ export const sharedOf = ({ name, input, modules }: PlanDoc): Shared => ({
   clocks: input.clocks ?? {},
   sloops: input.sloops ?? {},
   limits: input.limits ?? {},
+  counts: input.counts ?? {},
   modules,
 })
 
@@ -225,6 +228,7 @@ export function changedKeys(was: Shared, now: Shared): Set<string> {
     ...differ(now.clocks, was.clocks),
     ...differ(now.sloops, was.sloops),
     ...differ(now.limits, was.limits),
+    ...differ(now.counts, was.counts),
     ...toggled(now.locked, was.locked),
     ...toggled(was.locked, now.locked),
   ]

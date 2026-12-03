@@ -52,7 +52,8 @@ byproducts are small one-port cards; supply has an accent border.
   the card edge. Long names end in an ellipsis, never overflow. (Planned: a
   port in deficit is highlighted.)
 - **Footer:** net power (drawn minus generated; a surplus shows as `+` in
-  green), machine count × clock (accent when the card has its own clock),
+  green), machine count × clock (accent when the card has its own clock
+  or building count),
   and the power shards that clock takes. A building with somersloop slots
   gets an "Amplify" toggle that fills them all or empties them ("1.5× · 4
   sloops" when some are in); clicking it does not select the card. A
@@ -87,6 +88,9 @@ when the solve fails, so the change that broke it can be taken back.
 - **Lock recipe:** only this recipe makes its main output.
 - **Clock up to:** these buildings' own max clock in %, within the
   building's range; empty means the plan's overclock.
+- **Buildings:** how many the recipe has or will have, a whole number from
+  1; the chain keeps within them and they clock down to what it needs.
+  Empty means as many as needed; the placeholder shows that count.
 - **Somersloops:** none up to every slot, with the output boost each
   gives.
 - **Limit:** one port, then at most / exactly / at least a rate; it starts

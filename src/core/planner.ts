@@ -1,5 +1,5 @@
 import type { Highs } from 'highs'
-import { boost, buildOf, type Build } from './machines'
+import { boost, buildOf, clockOf, type Build } from './machines'
 import { availableAtTier, type DataPack, type Flow, type Recipe } from './pack'
 
 /** A product to make: a fixed rate (a breakpoint), or a share of what the resources allow. */
@@ -30,6 +30,8 @@ export type PlanInput = {
   sloops?: Record<string, number>
   /** A bound on one port of a recipe, by recipe id. */
   limits?: Record<string, Limit>
+  /** Buildings of a recipe as built, by recipe id: whole, at least 1; they run at most at its max clock. */
+  counts?: Record<string, number>
 }
 
 /** One recipe in the chain: `machines` at 100 % clock, fractional, and how they are built. */
@@ -80,6 +82,11 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan 
   for (const limit of Object.values(limits)) {
     if (!(limit.ratePerMin >= 0)) throw new Error(`Invalid limit ${limit.ratePerMin}`)
   }
+  const counts = input.counts ?? {}
+  for (const count of Object.values(counts)) {
+    if (!(Number.isInteger(count) && count >= 1)) throw new Error(`Invalid building count ${count}`)
+  }
+  const clockFor = (r: Recipe) => input.clocks?.[r.id] ?? maxClock
 
   const machines = new Map(pack.machines.map((m) => [m.id, m]))
   const machineOf = (r: Recipe) => machines.get(r.machineIds[0] ?? '')
@@ -155,10 +162,10 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan 
   const rhsFixed = items.map((id) => fixedRate.get(id) ?? 0)
   const rhsZero = items.map(() => 0)
 
-  // infeasible only when limits on recipes clash with what must be made
+  // infeasible only when limits or counts on recipes clash with what must be made
   const failed = (step: string, status: number) =>
     new Error(
-      status === INFEASIBLE && Object.keys(limits).length
+      status === INFEASIBLE && Object.keys({ ...limits, ...counts }).length
         ? 'The limits on cards leave no way to make what is asked: loosen or remove one'
         : `Planner: ${step} failed (HiGHS status ${status})`,
     )
@@ -241,15 +248,20 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan 
   const upperBase = new Array<number>(n).fill(INF)
   useCols.forEach((c, j) => (upperBase[c] = resources[j]?.ratePerMin ?? 0))
   groupCols.forEach((c) => (upperBase[c] = 0))
-  // a limit on a port bounds its recipe's machines
+  // a limit on a port bounds its recipe's machines, and so does a building count
   runCols.forEach((c, i) => {
     const r = recipes[i]
-    const limit = r && limits[r.id]
+    if (!r) return
+    const limit = limits[r.id]
     const port = limit && [...r.outputs, ...r.inputs].find((f) => f.itemId === limit.itemId)
-    if (!limit || !port?.ratePerMin) return
-    const bound = limit.ratePerMin / port.ratePerMin
-    if (limit.kind !== 'max') lowerBase[c] = bound
-    if (limit.kind !== 'min') upperBase[c] = bound
+    if (limit && port?.ratePerMin) {
+      const bound = limit.ratePerMin / port.ratePerMin
+      if (limit.kind !== 'max') lowerBase[c] = bound
+      if (limit.kind !== 'min') upperBase[c] = bound
+    }
+    const count = counts[r.id]
+    if (count)
+      upperBase[c] = Math.min(upperBase[c] ?? INF, count * clockOf(machineOf(r), clockFor(r)))
   })
   // Supply levels: first avoid supplying anything but raw materials (items locked at
   // this tier, or made only by buildings the export has no rates for, like Steam from
@@ -336,8 +348,9 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan 
         build: buildOf(
           r.machines,
           machineOf(r.recipe),
-          input.clocks?.[r.recipe.id] ?? maxClock,
+          clockFor(r.recipe),
           input.sloops?.[r.recipe.id] ?? 0,
+          counts[r.recipe.id],
         ),
       })),
     products: merge([
