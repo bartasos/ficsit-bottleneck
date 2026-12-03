@@ -1,12 +1,15 @@
 import type { Highs } from 'highs'
-import { buildOf, type Build } from './machines'
-import { availableAtTier, type DataPack, type Flow, type Machine, type Recipe } from './pack'
+import { boost, buildOf, type Build } from './machines'
+import { availableAtTier, type DataPack, type Flow, type Recipe } from './pack'
 
 /** A product to make: a fixed rate (a breakpoint), or a share of what the resources allow. */
 export type Target =
   | { itemId: string; kind: 'fixed'; ratePerMin: number }
   /** Shares are relative within one priority; priority 1 is served first. */
   | { itemId: string; kind: 'share'; share: number; priority: number }
+
+/** A bound on one port of a recipe: all of a recipe's ports scale together, so it bounds the recipe. */
+export type Limit = { itemId: string; kind: 'exactly' | 'max' | 'min'; ratePerMin: number }
 
 export type PlanInput = {
   /** What you have; anything else the chain needs becomes material to supply. */
@@ -19,8 +22,14 @@ export type PlanInput = {
   rates?: Record<string, number>
   /** Highest clock buildings run at, 1 = 100 %; above 1 takes power shards. */
   clock?: number
-  /** Recipe ids whose buildings have every somersloop slot filled. */
-  amplified?: string[]
+  /** Recipe ids that alone make their main output: other recipes whose first output it is are left out. */
+  locked?: string[]
+  /** Highest clock of one recipe's buildings, by recipe id, in place of `clock`; may be below 1. */
+  clocks?: Record<string, number>
+  /** Somersloops in each building of a recipe, by recipe id; more than its slots fill them all. */
+  sloops?: Record<string, number>
+  /** A bound on one port of a recipe, by recipe id. */
+  limits?: Record<string, Limit>
 }
 
 /** One recipe in the chain: `machines` at 100 % clock, fractional, and how they are built. */
@@ -37,6 +46,7 @@ export type Plan = {
 }
 
 const OPTIMAL = 7
+const INFEASIBLE = 8
 const UNBOUNDED = [9, 10] // unbounded, or infeasible-or-unbounded (T = 0 is always feasible)
 /** Below this (per min, or machines) a value is solver tolerance, not a flow. */
 const SHOWN = 1e-3
@@ -63,16 +73,31 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan 
   }
   const maxClock = input.clock ?? 1
   if (!(maxClock >= 1)) throw new Error(`Invalid max clock ${maxClock}`)
+  for (const clock of Object.values(input.clocks ?? {})) {
+    if (!(clock > 0)) throw new Error(`Invalid clock ${clock}`)
+  }
+  const limits = input.limits ?? {}
+  for (const limit of Object.values(limits)) {
+    if (!(limit.ratePerMin >= 0)) throw new Error(`Invalid limit ${limit.ratePerMin}`)
+  }
 
   const machines = new Map(pack.machines.map((m) => [m.id, m]))
   const machineOf = (r: Recipe) => machines.get(r.machineIds[0] ?? '')
-  const amplified = new Set(input.amplified)
-  const recipes = pack.recipes
-    .filter((r) => r.machineIds.length > 0 && availableAtTier(r, input.tier, input.research))
-    .map((r) => {
-      const rated = withRate(r, input.rates?.[r.id])
-      return amplified.has(r.id) ? amplify(rated, machineOf(r)) : rated
-    })
+  const allowed = pack.recipes.filter(
+    (r) => r.machineIds.length > 0 && availableAtTier(r, input.tier, input.research),
+  )
+  // a locked recipe alone makes its main output (with any other locked one for it)
+  const locked = new Set(input.locked)
+  const pinned = new Map<string, Set<string>>()
+  for (const r of allowed) {
+    const main = r.outputs[0]?.itemId
+    if (main && locked.has(r.id)) pinned.set(main, (pinned.get(main) ?? new Set()).add(r.id))
+  }
+  const recipes = allowed
+    .filter((r) => pinned.get(r.outputs[0]?.itemId ?? '')?.has(r.id) ?? true)
+    .map((r) =>
+      amplify(withRate(r, input.rates?.[r.id]), boost(machineOf(r), input.sloops?.[r.id] ?? 0)),
+    )
   const raw = new Set(pack.raw)
   const makeable = reachable(recipes, raw)
 
@@ -129,6 +154,14 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan 
   const fixedRate = new Map(fixed.map((f) => [f.itemId, f.ratePerMin]))
   const rhsFixed = items.map((id) => fixedRate.get(id) ?? 0)
   const rhsZero = items.map(() => 0)
+
+  // infeasible only when limits on recipes clash with what must be made
+  const failed = (step: string, status: number) =>
+    new Error(
+      status === INFEASIBLE && Object.keys(limits).length
+        ? 'The limits on cards leave no way to make what is asked: loosen or remove one'
+        : `Planner: ${step} failed (HiGHS status ${status})`,
+    )
 
   type Cap = { coefs: Map<number, number>; upper: number }
   const solve = (
@@ -196,8 +229,7 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan 
     let x: Float64Array = new Float64Array()
     for (const cost of objectives) {
       const r = solve(lower, upper, cost, false, rhs, kept)
-      if (r.status !== OPTIMAL)
-        throw new Error(`Planner: ${step} failed (HiGHS status ${r.status})`)
+      if (r.status !== OPTIMAL) throw failed(step, r.status)
       values.push(r.value)
       kept.push({ coefs: sparse(cost), upper: loosen(r.value) })
       x = r.x
@@ -209,6 +241,16 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan 
   const upperBase = new Array<number>(n).fill(INF)
   useCols.forEach((c, j) => (upperBase[c] = resources[j]?.ratePerMin ?? 0))
   groupCols.forEach((c) => (upperBase[c] = 0))
+  // a limit on a port bounds its recipe's machines
+  runCols.forEach((c, i) => {
+    const r = recipes[i]
+    const limit = r && limits[r.id]
+    const port = limit && [...r.outputs, ...r.inputs].find((f) => f.itemId === limit.itemId)
+    if (!limit || !port?.ratePerMin) return
+    const bound = limit.ratePerMin / port.ratePerMin
+    if (limit.kind !== 'max') lowerBase[c] = bound
+    if (limit.kind !== 'min') upperBase[c] = bound
+  })
   // Supply levels: first avoid supplying anything but raw materials (items locked at
   // this tier, or made only by buildings the export has no rates for, like Steam from
   // boilers), then supply as little raw as possible.
@@ -236,7 +278,8 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan 
   groups.forEach((group, k) => {
     const c = groupCols[k] ?? -1
     const upper = upperBase.map((u, i) => (useCols.includes(i) ? INF : u))
-    const lower = lowerBase.slice()
+    // without the limits' lower bounds: what they force is in the base supply already
+    const lower = zeros()
     lower[c] = upper[c] = 1
     const perUnit = lexMin(lower, upper, rhsZero, [], levels, 'supply ratio').values
     // loosened per unit, so the per-unit route's tolerance grows with the output
@@ -255,9 +298,7 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan 
         `Nothing limits ${names.join(', ')}: add a resource they use, or give them a fixed rate`,
       )
     }
-    if (most.status !== OPTIMAL) {
-      throw new Error(`Planner: share targets failed (HiGHS status ${most.status})`)
-    }
+    if (most.status !== OPTIMAL) throw failed('share targets', most.status)
     scale.push(most.value)
   })
 
@@ -292,7 +333,12 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan 
       .filter((r) => r.machines > SHOWN)
       .map((r) => ({
         ...r,
-        build: buildOf(r.machines, machineOf(r.recipe), maxClock, amplified.has(r.recipe.id)),
+        build: buildOf(
+          r.machines,
+          machineOf(r.recipe),
+          input.clocks?.[r.recipe.id] ?? maxClock,
+          input.sloops?.[r.recipe.id] ?? 0,
+        ),
       })),
     products: merge([
       ...fixed,
@@ -353,9 +399,8 @@ function withRate(recipe: Recipe, rate: number | undefined): Recipe {
 }
 
 /** Somersloops multiply what a building puts out; what it takes in stays the same. */
-function amplify(recipe: Recipe, machine: Machine | undefined): Recipe {
-  const multiplier = machine?.amplifier?.multiplier
-  if (!multiplier) return recipe
+function amplify(recipe: Recipe, multiplier: number): Recipe {
+  if (multiplier === 1) return recipe
   const outputs = recipe.outputs.map((f) => ({ ...f, ratePerMin: f.ratePerMin * multiplier }))
   return { ...recipe, outputs }
 }

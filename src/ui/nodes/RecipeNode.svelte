@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ChainNode } from '../../core/graph'
+  import { boost } from '../../core/machines'
   import { app } from '../../state.svelte'
   import { getChain } from '../chain-context'
   import { percent, rate } from '../format'
@@ -21,6 +22,11 @@
   )
   const build = $derived(node.build)
   const amplifier = $derived(machine?.amplifier)
+  const locked = $derived(chain.input.locked?.includes(node.recipe.id) ?? false)
+  const ownClock = $derived(chain.input.clocks?.[node.recipe.id] !== undefined)
+  const limit = $derived(chain.input.limits?.[node.recipe.id])
+  const limited = $derived(limit && index?.items.get(limit.itemId))
+  const SIGN = { max: '≤', exactly: '=', min: '≥' } as const
   const range = $derived(node.recipe.rateRange)
   const unit = $derived(index?.items.get(main?.itemId ?? '')?.form === 'solid' ? '/min' : 'm³/min')
 
@@ -35,7 +41,14 @@
     <span class="head-icon"><Icon path={icon} size={32} /></span>
     <div class="title">
       <strong>{node.recipe.name}</strong>
-      <span>{machine?.name ?? '?'}</span>
+      <span>
+        {machine?.name ?? '?'}{#if locked}<span
+            class="set"
+            title="Locked: only this recipe makes its main output"
+          >
+            &nbsp;· Locked
+          </span>{/if}
+      </span>
     </div>
     {#if main}
       <span class="pill">
@@ -45,7 +58,11 @@
   {/snippet}
   {#snippet footer()}
     <PowerChip mw={node.powerMW} />
-    <span class="chip">
+    <span
+      class="chip"
+      class:set={ownClock}
+      title={ownClock ? 'This card has its own clock' : undefined}
+    >
       <Icon path={machine?.icon ?? null} size={16} />
       {build.count} × {percent(build.clock)}
     </span>
@@ -59,15 +76,31 @@
       <button
         class="chip nodrag"
         class:on={build.sloops > 0}
-        title="Fill every somersloop slot: {amplifier.multiplier}× output from the same input, {amplifier.multiplier **
-          amplifier.powerExponent}× power"
+        title={build.sloops
+          ? 'Empty the somersloop slots'
+          : `Fill every somersloop slot: ${amplifier.multiplier}× output from the same input, ${amplifier.multiplier ** amplifier.powerExponent}× power. Fewer in the card's settings`}
         onclick={(e) => {
           e.stopPropagation()
-          chain.actions.amplify(node.recipe.id)
+          chain.actions.sloops(node.recipe.id, build.sloops ? 0 : amplifier.slots)
         }}
       >
-        {build.sloops ? `${amplifier.multiplier}× · ${build.sloops} sloops` : 'Amplify'}
+        {build.sloops
+          ? `${boost(machine, build.sloops / build.count)}× · ${build.sloops} sloops`
+          : 'Amplify'}
       </button>
+    {/if}
+    {#if limit}
+      <span
+        class="chip set"
+        title="Limited: {limited?.name ?? limit.itemId} {limit.kind === 'max'
+          ? 'at most'
+          : limit.kind === 'min'
+            ? 'at least'
+            : 'exactly'} {rate(limit.ratePerMin, limited?.form)}"
+      >
+        {SIGN[limit.kind]}
+        {rate(limit.ratePerMin, limited?.form)}
+      </span>
     {/if}
     {#if range && main}
       <label
@@ -109,8 +142,12 @@
     color: var(--muted);
     font: inherit;
   }
-  button.chip.on {
+  button.chip.on,
+  .chip.set {
     border-color: var(--accent);
+    color: var(--accent);
+  }
+  .title .set {
     color: var(--accent);
   }
   .changed {

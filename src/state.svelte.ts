@@ -4,6 +4,7 @@ import { indexPack, PACK_SCHEMA_VERSION, type DataPack, type PackIndex } from '.
 import {
   blankPlan,
   changedKeys,
+  editOf,
   madeWith,
   planFile,
   readPlan,
@@ -11,9 +12,12 @@ import {
   readShared,
   same,
   sharedOf,
+  undoOf,
+  type Edit,
   type PlanDoc,
   type Shared,
 } from './core/plans'
+import type { PlanInput } from './core/planner'
 import {
   deletePack,
   deletePlan,
@@ -98,6 +102,13 @@ class AppState {
   saveFailed = $state(false)
   me = $state(storedMe())
   flash = $state.raw<Flash | null>(null)
+  canUndo = $state(false)
+  canRedo = $state(false)
+  /** This browser's edits of the open plan since it opened, to undo and redo. */
+  private undos: Edit[] = []
+  private redos: Edit[] = []
+  /** The shared fields as last saved or received: what differs at the next save is an edit made here. */
+  private last: Shared | null = null
 
   async init() {
     await this.guard(async () => {
@@ -126,6 +137,10 @@ class AppState {
     this.room?.leave()
     this.room = null
     this.plan = doc
+    this.last = sharedOf(doc)
+    this.undos = []
+    this.redos = []
+    this.history()
     localStorage.setItem(PLAN_KEY, id)
     if (doc.room) this.connect(doc.room)
   }
@@ -135,9 +150,54 @@ class AppState {
     // the planner calls this from an effect: the save counters read here must not become its
     // dependencies, or every finished save would start the next one
     return untrack(() => {
-      this.room?.push(sharedOf(plan))
+      const now = sharedOf(plan)
+      const edit = this.last && editOf(this.last, now)
+      this.last = now
+      if (edit) {
+        this.undos = [...this.undos.slice(-99), edit]
+        this.redos = []
+        this.history()
+      }
+      this.room?.push(now)
       return this.store(plan)
     })
+  }
+
+  undo() {
+    this.step(this.undos, this.redos, 'before')
+  }
+
+  redo() {
+    this.step(this.redos, this.undos, 'after')
+  }
+
+  /** Takes back (or redoes) this browser's last edit, except what someone else changed since. */
+  private step(from: Edit[], to: Edit[], back: keyof Edit) {
+    const plan = this.plan
+    const edit = from.pop()
+    if (!plan || !edit) return
+    to.push(edit)
+    this.assign(plan, undoOf(sharedOf($state.snapshot(plan)), edit, back))
+    this.last = sharedOf($state.snapshot(plan))
+    this.history()
+    void this.save($state.snapshot(plan))
+  }
+
+  private history() {
+    this.canUndo = this.undos.length > 0
+    this.canRedo = this.redos.length > 0
+  }
+
+  /** Sets shared fields on the open plan, each only if it differs. */
+  private assign(plan: PlanDoc, { name, modules, madeWith: _, ...input }: Partial<Shared>) {
+    if (name !== undefined && plan.name !== name) {
+      plan.name = name
+      this.plans = this.plans.map((p) => (p.id === plan.id ? { ...p, name } : p))
+    }
+    if (modules !== undefined && !same(plan.modules, modules)) plan.modules = modules
+    for (const key of Object.keys(input) as (keyof PlanInput)[]) {
+      if (!same(plan.input[key], input[key])) Object.assign(plan.input, { [key]: input[key] })
+    }
   }
 
   /** Writes a plan to IndexedDB; a failure shows in the top bar and as an error. */
@@ -219,20 +279,14 @@ class AppState {
       this.error = `A change from someone else in this plan was not valid, so it was left out.\n${why}`
       return
     }
-    const { name, modules, madeWith, ...input } = shared
-    if (this.room) this.room.madeWith = madeWith ?? null
+    if (this.room) this.room.madeWith = shared.madeWith ?? null
     if (by) {
       const keys = changedKeys(sharedOf($state.snapshot(plan)), shared)
       if (keys.size) this.flash = { at: Date.now(), color: by.color, keys }
     }
-    if (plan.name !== name) {
-      plan.name = name
-      this.plans = this.plans.map((p) => (p.id === plan.id ? { ...p, name } : p))
-    }
-    if (!same(plan.modules, modules)) plan.modules = modules
-    for (const key of Object.keys(input) as (keyof typeof input)[]) {
-      if (!same(plan.input[key], input[key])) Object.assign(plan.input, { [key]: input[key] })
-    }
+    this.assign(plan, shared)
+    // someone else's change: not an edit to undo here
+    this.last = sharedOf($state.snapshot(plan))
     void this.store($state.snapshot(plan))
   }
 

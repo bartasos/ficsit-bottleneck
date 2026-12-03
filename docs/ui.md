@@ -14,21 +14,22 @@ which the user is happy with — but **dark**.
 
 ## Layout
 
-| Area                          | Content                                                                    |
-| ----------------------------- | -------------------------------------------------------------------------- |
-| Top bar                       | Plan name, plans, plan menu, save status, people, share; game data, import |
-| Floating toolbar (top centre) | Undo, redo, copy, paste, delete, find, arrange                             |
-| Canvas                        | Node graph, dotted background                                              |
-| Right side panel              | Summary (inputs, outputs, to supply, power, unlocks), inspector, messages  |
-| Bottom left                   | Zoom controls, fit view, grid snap                                         |
-| Bottom right                  | Minimap                                                                    |
+| Area                          | Content                                                                                |
+| ----------------------------- | -------------------------------------------------------------------------------------- |
+| Top bar                       | Plan name, plans, plan menu, undo, redo, save status, people, share; game data, import |
+| Floating toolbar (top centre) | Copy, paste, delete, find, arrange (planned)                                           |
+| Canvas                        | Node graph, dotted background                                                          |
+| Right side panel              | Summary (inputs, outputs, to supply, power, unlocks), inspector, messages              |
+| Bottom left                   | Zoom controls, fit view, grid snap                                                     |
+| Bottom right                  | Minimap                                                                                |
 
 Until the canvas lands (roadmap M3), the top bar switches between two
 pages:
 
 - **Planner:** inputs on the left (tier, research, overclock, resources,
-  products); the chain in the middle as a graph or a table of recipes; the
-  summary on the right: products, to supply, resources used, byproducts;
+  products); the chain in the middle as a graph or a table of recipes; on
+  the right, the clicked recipe's settings ([Recipe settings](#recipe-settings))
+  above the summary: products, to supply, resources used, byproducts;
   buildings per type with power drawn, made and to spare (or short), power
   shards and somersloops; build cost; unlocks. Both
   side panels collapse and resize with the splitter beside them; sizes are
@@ -43,16 +44,19 @@ Modelled on a Production Modeler card the user picked (2026-12-03), built
 in `src/ui/nodes/`. Resources, materials to supply, products and
 byproducts are small one-port cards; supply has an accent border.
 
-- **Header:** recipe icon in a box, recipe name, building name, outlined
-  pill with the main output's rate.
+- **Header:** recipe icon in a box, recipe name, building name (with
+  "· Locked" in accent for a locked recipe), outlined pill with the main
+  output's rate.
 - **Body:** "Inputs" and "Outputs" labels with counts; one tile per port
   with name above rate, its icon next to the connector, the connector on
   the card edge. Long names end in an ellipsis, never overflow. (Planned: a
   port in deficit is highlighted.)
 - **Footer:** net power (drawn minus generated; a surplus shows as `+` in
-  green), machine count × clock, and the power shards that clock takes. A
-  building with somersloop slots gets an "Amplify" toggle that fills them
-  all ("2× · 4 sloops" when on); clicking it does not select the card. An
+  green), machine count × clock (accent when the card has its own clock),
+  and the power shards that clock takes. A building with somersloop slots
+  gets an "Amplify" toggle that fills them all or empties them ("1.5× · 4
+  sloops" when some are in); clicking it does not select the card. A
+  limited port shows as "≤ 780/min" (`=`, `≥`) in accent. An
   Air Collector adds its rate per building, an input bounded by
   the export's range; changing it re-solves. Ideal-rate recipes (plots,
   turbines) get an "Ideal rate" chip whose tooltip says why; a recipe that
@@ -66,6 +70,21 @@ byproducts are small one-port cards; supply has an accent border.
 - The chain is laid out left to right with dagre; a new set of recipes is
   fitted to the view, new rates and regrouping keep it. Dragged nodes snap
   back when the plan or its modules change.
+
+## Recipe settings
+
+Clicking a recipe card opens its settings at the top of the right panel;
+× or a click on the empty canvas closes them. Every change re-solves the
+chain ([planner.md](planner.md)), and the settings stay open meanwhile,
+also when the solve fails, so the change that broke it can be taken back.
+
+- **Lock recipe:** only this recipe makes its main output.
+- **Clock up to:** these buildings' own max clock in %, within the
+  building's range; empty means the plan's overclock.
+- **Somersloops:** none up to every slot, with the output boost each
+  gives.
+- **Limit:** one port, then at most / exactly / at least a rate; it starts
+  from what the port carries now.
 
 ## Modules
 
@@ -111,6 +130,11 @@ Every change is saved at once; there is no save button
   menu: new plan, duplicate, export to file, import from file, delete. The menu closes on a click outside it or Escape. A plan
   file (`<name>.bottleneck.json`) dropped on the window is imported as a
   new plan; a `.kdata` dropped there is still game data.
+- **Undo / redo:** ↶ ↷ next to the menu, or Ctrl+Z and Ctrl+Shift+Z
+  (Ctrl+Y) outside a text field: every edit of the plan since it was
+  opened, up to 100. In a shared plan only your own edits, and none whose
+  field someone has changed since
+  ([collaboration.md](collaboration.md#what-is-shared)).
 - **Save status**, next to the menu: "Saving…", then "✓ Saved" (it
   flashes green on every save; the tooltip says where and when). A shared
   plan shows "Syncing…" until the room confirms it stored the edit, and

@@ -77,12 +77,20 @@ balanced chain whose numbers check out in game.
 
 **Done when:** the M2 result is readable at a glance.
 
-### M4 — Edit and re-solve
+### M4 — Edit and re-solve ▶
 
-- Lock a recipe choice, set machine counts or clock, limit a port (exactly
-  / at most / at least); the solver works around the locks.
+Done, as [planner.md](planner.md) and [ui.md](ui.md#recipe-settings)
+describe:
+
+- Lock a recipe, set a card's clock and somersloops, limit a port (exactly
+  / at most / at least); the solver works around them.
+- Undo / redo, your own edits only in a shared plan.
+
+Still to come:
+
+- Set a building count.
 - Add, remove and connect nodes by hand; splitters, mergers, sinks.
-- Undo / redo, copy / paste, multi-select.
+- Copy / paste.
 
 **Done when:** a generated chain can be adjusted and stays balanced.
 
@@ -141,11 +149,12 @@ Built as [planner.md](planner.md) describes:
 
 - Power shards: one overclock for the whole plan (up to 250 %), shards
   counted per card and in total.
-- Somersloops: "Amplify" per recipe fills every slot of its buildings;
-  the planner uses the extra output, power grows with it.
+- Somersloops: "Amplify" per recipe fills every slot of its buildings
+  (fewer since M4); the planner uses the extra output, power grows with
+  it.
 - Summary panel: buildings per type, build cost, power drawn and made,
   shards, somersloops, unlocks needed.
-- Clock per node and partly filled slots come with M4.
+- A clock per card and partly filled slots came with M4.
 
 **Done when:** plan totals match the game. Like M2, the numbers rest on
 the export: building costs, clock and amplifier power formulas as the

@@ -29,7 +29,10 @@ export const blankPlan = (id: string, name: string): PlanDoc => ({
     research: false,
     rates: {},
     clock: 1,
-    amplified: [],
+    locked: [],
+    clocks: {},
+    sloops: {},
+    limits: {},
   },
   modules: null,
   stamp: {},
@@ -90,7 +93,20 @@ const Input = v.object({
   research: v.boolean(),
   rates: v.optional(v.record(v.string(), Num), {}),
   clock: v.optional(v.pipe(Num, v.minValue(1)), 1),
-  amplified: v.optional(v.array(v.string()), []),
+  locked: v.optional(v.array(v.string()), []),
+  clocks: v.optional(v.record(v.string(), v.pipe(Num, v.minValue(0.01), v.maxValue(2.5))), {}),
+  sloops: v.optional(v.record(v.string(), v.pipe(Num, v.integer(), v.minValue(0))), {}),
+  limits: v.optional(
+    v.record(
+      v.string(),
+      v.object({
+        itemId: v.string(),
+        kind: v.picklist(['exactly', 'max', 'min']),
+        ratePerMin: v.pipe(Num, v.minValue(0)),
+      }),
+    ),
+    {},
+  ),
 })
 const Modules = v.nullish(
   v.array(v.object({ id: v.string(), name: v.string(), nodeIds: v.array(v.string()) })),
@@ -152,7 +168,10 @@ export const sharedOf = ({ name, input, modules }: PlanDoc): Shared => ({
   ...input,
   rates: input.rates ?? {},
   clock: input.clock ?? 1,
-  amplified: input.amplified ?? [],
+  locked: input.locked ?? [],
+  clocks: input.clocks ?? {},
+  sloops: input.sloops ?? {},
+  limits: input.limits ?? {},
   modules,
 })
 
@@ -199,10 +218,15 @@ export function changedKeys(was: Shared, now: Shared): Set<string> {
     }
   }
   const toggled = (a: string[], b: string[]) => a.filter((id) => !b.includes(id))
+  const differ = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+    [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((id) => !same(a[id], b[id]))
   const recipes = [
-    ...Object.keys(now.rates).filter((id) => now.rates[id] !== was.rates[id]),
-    ...toggled(now.amplified, was.amplified),
-    ...toggled(was.amplified, now.amplified),
+    ...differ(now.rates, was.rates),
+    ...differ(now.clocks, was.clocks),
+    ...differ(now.sloops, was.sloops),
+    ...differ(now.limits, was.limits),
+    ...toggled(now.locked, was.locked),
+    ...toggled(was.locked, now.locked),
   ]
   for (const id of recipes) keys.add(`node:recipe:${id}`)
   const before = new Map((was.modules ?? []).map((m) => [m.id, m]))
@@ -210,4 +234,28 @@ export function changedKeys(was: Shared, now: Shared): Set<string> {
     if (!same(m, before.get(m.id))) keys.add(`node:module:${m.id}`)
   }
   return keys
+}
+
+/** One edit of the shared fields: the keys it changed, as they were and as they became. */
+export type Edit = { before: Partial<Shared>; after: Partial<Shared> }
+
+/** The edit from `was` to `now`; null when nothing changed. */
+export function editOf(was: Shared, now: Shared): Edit | null {
+  const keys = (Object.keys(now) as (keyof Shared)[]).filter((k) => !same(was[k], now[k]))
+  if (!keys.length) return null
+  const pick = (from: Shared) => Object.fromEntries(keys.map((k) => [k, from[k]]))
+  return { before: pick(was), after: pick(now) }
+}
+
+/**
+ * What undoing an edit sets (`back` = 'before'; redoing: 'after'): only the keys still
+ * as the edit left them, so a change someone made since is never undone.
+ */
+export function undoOf(now: Shared, edit: Edit, back: keyof Edit): Partial<Shared> {
+  const forth = edit[back === 'before' ? 'after' : 'before']
+  return Object.fromEntries(
+    Object.entries(edit[back]).filter(([k]) =>
+      same(now[k as keyof Shared], forth[k as keyof Shared]),
+    ),
+  )
 }

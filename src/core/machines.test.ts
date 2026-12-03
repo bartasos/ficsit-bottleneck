@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildOf, groupPowerMW, planMachines, type MachineGroup } from './machines'
+import { boost, buildOf, groupPowerMW, planMachines, type MachineGroup } from './machines'
 import type { Machine } from './pack'
 
 const output = (groups: MachineGroup[], perMachine: number) =>
@@ -64,7 +64,7 @@ describe('buildOf', () => {
   }
 
   it('builds whole machines at 100 % without shards', () => {
-    expect(buildOf(2.5, machine, 1, false)).toEqual({
+    expect(buildOf(2.5, machine, 1, 0)).toEqual({
       count: 3,
       clock: 2.5 / 3,
       shards: 0,
@@ -74,23 +74,33 @@ describe('buildOf', () => {
   })
 
   it('takes a power shard per 50 % above 100 %', () => {
-    expect(buildOf(2.5, machine, 2.5, false)).toMatchObject({ count: 1, clock: 2.5, shards: 3 })
-    expect(buildOf(3, machine, 2, false)).toMatchObject({ count: 2, clock: 1.5, shards: 2 })
-    expect(buildOf(2, machine, 2, false)).toMatchObject({ count: 1, clock: 2, shards: 2 })
+    expect(buildOf(2.5, machine, 2.5, 0)).toMatchObject({ count: 1, clock: 2.5, shards: 3 })
+    expect(buildOf(3, machine, 2, 0)).toMatchObject({ count: 2, clock: 1.5, shards: 2 })
+    expect(buildOf(2, machine, 2, 0)).toMatchObject({ count: 1, clock: 2, shards: 2 })
   })
 
   it('stays within the building’s own range', () => {
-    expect(buildOf(2, { ...machine, clockMax: 1 }, 2.5, false)).toMatchObject({
+    expect(buildOf(2, { ...machine, clockMax: 1 }, 2.5, 0)).toMatchObject({
       count: 2,
       shards: 0,
     })
   })
 
+  it('underclocks to a clock below 100 %, with more buildings', () => {
+    expect(buildOf(2.5, machine, 0.5, 0)).toMatchObject({ count: 5, clock: 0.5, shards: 0 })
+  })
+
   it('counts somersloops and their power only where the building has slots', () => {
-    expect(buildOf(2, machine, 1, true)).toMatchObject({ count: 2, sloops: 4, powerMW: 120 })
-    expect(buildOf(2, { ...machine, amplifier: null }, 1, true)).toMatchObject({
+    expect(buildOf(2, machine, 1, 2)).toMatchObject({ count: 2, sloops: 4, powerMW: 120 })
+    expect(buildOf(2, machine, 1, 9)).toMatchObject({ sloops: 4, powerMW: 120 })
+    expect(buildOf(2, { ...machine, amplifier: null }, 1, 2)).toMatchObject({
       sloops: 0,
       powerMW: 30,
     })
+  })
+
+  it('fills slots partly: each one adds an equal share of the boost', () => {
+    expect(boost(machine, 1)).toBe(1.5)
+    expect(buildOf(2, machine, 1, 1)).toMatchObject({ sloops: 2, powerMW: 30 * 1.5 ** 2 })
   })
 })

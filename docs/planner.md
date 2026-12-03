@@ -24,18 +24,29 @@ WebAssembly loading.
 - **Power** is the item `power` (MW): turbine recipes output it, so a
   target or resource of Power plans generators and their fuel like any
   chain.
-- **Somersloops** (`amplified`, recipe ids): every slot of the recipe's
-  buildings filled. Its outputs are multiplied by the building's amplifier
-  (2× for most), its inputs stay, so the solve sees a cheaper recipe.
+- **Somersloops** (`sloops`, per recipe: how many in each building; more
+  than its slots fill them all). Its outputs are multiplied by the boost,
+  its inputs stay, so the solve sees a cheaper recipe. Each slot adds an
+  equal share of the building's full amplifier (2× for most): 1 of 2 slots
+  gives 1.5×, as in vanilla; not checked for SF+ buildings.
 - **Max clock** (`clock`, 1–2.5): buildings run up to it, so fewer are
-  built; it changes no rate.
+  built; it changes no rate. A recipe's own clock (`clocks`) takes its
+  place for that recipe, below 100 % too: more buildings, less power.
+- **Locked recipes** (`locked`): a locked recipe alone makes its main
+  output; the other recipes whose first output is that item are left out
+  (those making it as a byproduct stay). A lock on a recipe that the tier
+  doesn't allow does nothing.
+- **Limits** (`limits`, per recipe): one port kept at exactly, at most or
+  at least a rate. A recipe's ports all scale with its machines, so a limit
+  is a bound on them.
 - **Output:** recipe runs (machines at 100 % clock, fractional), products,
   materials to supply, resources used, byproducts. Values under `1e-3` are
   solver tolerance and dropped. Each run also says how it is built
   (`buildOf` in `src/core/machines.ts`): as few buildings as the max clock
-  and the building's own range allow, all at one clock; a power shard per
-  50 % above 100 %; somersloops when amplified; power drawn, which grows
-  with clock to the building's exponent and with the amplifier squared.
+  (the recipe's own or the plan's) and the building's own range allow, all
+  at one clock; a power shard per 50 % above 100 %; the somersloops in
+  them; power drawn, which grows with clock to the building's exponent and
+  with the boost to the amplifier's (2× output draws 4× power).
 - **Totals** (`src/core/totals.ts`): buildings per type, their build cost,
   power drawn and made, shards, somersloops, and per recipe the unlock
   that allows it at the plan's tier (the lowest milestone if one does;
@@ -75,6 +86,12 @@ The solve:
 3. **Scales fixed:** least supply, then least resource use (each resource
    as a fraction of what the user has), then fewest machines.
 
+Limits bound their recipe's column in every step but one: the per-unit
+step of a group leaves out their lower bounds, as what they force is in
+the base supply already. Limits that leave no way to make a fixed target
+make step 1 infeasible, and the planner says "The limits on cards leave no
+way to make what is asked".
+
 Each optimum that becomes a constraint is loosened by `1e-6` relative
 (`loosen`), or tolerance makes the next solve infeasible.
 
@@ -86,6 +103,10 @@ On the SF+ export a solve takes 15–80 ms, on the main thread.
   m³, so when two forms of one material can both be supplied, the planner
   picks whichever needs fewer units: a Computer chain supplied Packaged Air
   instead of Air.
-- **One clock per plan, all or no somersloops per recipe.** Setting a
-  clock or a machine count on one node comes with roadmap M4; partly
-  filled slots are not offered.
+- **One limit per recipe, a clock is a maximum.** A range on one port, or
+  limits on two, are not offered. Buildings are counted from the clock,
+  never set: a building count comes later in roadmap M4.
+- **An at-most limit and share targets.** A group's supply per unit is
+  measured at one unit of output, where a limit rarely binds; if it binds
+  at the group's full scale, the group stops there rather than take a
+  route with more supply.

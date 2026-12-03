@@ -44,27 +44,44 @@ export type Build = MachineGroup & { shards: number; sloops: number; powerMW: nu
 /** A power shard per 50 % of clock above 100 %: three reach the game's 250 %. */
 const SHARD_STEP = 0.5
 
+/** How many of a building's somersloop slots `sloops` fill: whole ones, at most all. */
+export const filled = (machine: Machine | undefined, sloops: number) =>
+  Math.min(Math.max(0, Math.floor(sloops)), machine?.amplifier?.slots ?? 0)
+
+/**
+ * A building's output multiplier with `sloops` somersloops in it. Each slot adds an
+ * equal share of the full boost, as in vanilla (1 of 2 slots: 1.5×); not checked for
+ * SF+ buildings.
+ */
+export function boost(machine: Machine | undefined, sloops: number): number {
+  const amp = machine?.amplifier
+  const n = filled(machine, sloops)
+  return amp && n ? 1 + ((amp.multiplier - 1) * n) / amp.slots : 1
+}
+
 /**
  * Lays out `machines` (fractional, at 100 % clock) as buildings: as few as `maxClock`
- * allows, within the building's own range. `amplified` fills every somersloop slot;
- * the extra output must already be in the recipe's rates.
+ * allows, within the building's own range. `sloops` go in each building; the extra
+ * output must already be in the recipe's rates.
  */
 export function buildOf(
   machines: number,
   machine: Machine | undefined,
   maxClock: number,
-  amplified: boolean,
+  sloops: number,
 ): Build {
-  const group = planMachines(machines, 1, Math.min(maxClock, machine?.clockMax ?? 1))[0]
+  const clock = Math.max(machine?.clockMin ?? 0.01, Math.min(maxClock, machine?.clockMax ?? 1))
+  const group = planMachines(machines, 1, clock)[0]
   if (!group) return { count: 0, clock: 0, shards: 0, sloops: 0, powerMW: 0 }
-  const amp = amplified ? machine?.amplifier : null
+  const n = filled(machine, sloops)
   // the epsilon keeps a clock a hair above 100 % from rounding error off the shard count
   const shards = Math.max(0, Math.ceil((group.clock - 1) / SHARD_STEP - 1e-9))
   const draw = machine && machine.powerMW > 0 ? groupPowerMW(group, machine) : 0
   return {
     ...group,
     shards: group.count * shards,
-    sloops: amp ? group.count * amp.slots : 0,
-    powerMW: amp ? draw * amp.multiplier ** amp.powerExponent : draw,
+    sloops: group.count * n,
+    // power grows with the boost to the amplifier's exponent: 2× output draws 4× (vanilla)
+    powerMW: draw * boost(machine, n) ** (machine?.amplifier?.powerExponent ?? 1),
   }
 }

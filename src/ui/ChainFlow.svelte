@@ -170,8 +170,14 @@
       // Svelte Flow calls this inside its own effect: reading state here would make it a dependency
       const ids = nodes.map((n) => n.id)
       selected = ids
-      untrack(() => app.room?.select(canvas, ids))
+      untrack(() => {
+        app.room?.select(canvas, ids)
+        // one recipe card picked: its settings open; picking anything else leaves them
+        const [one] = ids
+        if (ids.length === 1 && one?.startsWith('recipe:')) chain.actions.inspect(one.slice(7))
+      })
     }}
+    onpaneclick={() => chain.actions.inspect(null)}
     onnodedragstop={drop}
   >
     <Background variant={BackgroundVariant.Dots} gap={20} />

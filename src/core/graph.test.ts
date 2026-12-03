@@ -50,7 +50,7 @@ const flow = (itemId: string, ratePerMin: number) => ({ itemId, ratePerMin })
 const run = (recipe: Recipe, machines: number, machine?: Machine) => ({
   recipe,
   machines,
-  build: buildOf(machines, machine, 1, false),
+  build: buildOf(machines, machine, 1, 0),
 })
 const plan: Plan = {
   runs: [run(smelt, 4), run(press, 3.5)],

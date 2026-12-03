@@ -2,6 +2,7 @@
   import type { ChainGraph } from '../core/graph'
   import type { Module } from '../core/modules'
   import type { PackIndex } from '../core/pack'
+  import type { PlanInput } from '../core/planner'
   import { setChain, type ChainActions, type Win } from './chain-context'
   import ChainFlow from './ChainFlow.svelte'
   import ModuleWindow from './ModuleWindow.svelte'
@@ -18,8 +19,9 @@
     custom: boolean
     changed: ReadonlySet<string>
     actions: ChainActions
+    input: PlanInput
   }
-  let { graph, index, modules, windows, inner, custom, changed, actions }: Props = $props()
+  let { graph, index, modules, windows, inner, custom, changed, actions, input }: Props = $props()
 
   const open = $derived(new Set(windows.map((w) => w.id)))
   setChain({
@@ -31,6 +33,9 @@
     },
     get changed() {
       return changed
+    },
+    get input() {
+      return input
     },
   })
   const byId = $derived(new Map(modules.map((m) => [m.id, m])))

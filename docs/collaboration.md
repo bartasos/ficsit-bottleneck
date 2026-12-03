@@ -26,13 +26,16 @@ accounts.
 Only the plan's inputs travel. Each browser solves the chain itself, with
 its own game data.
 
-| Shared: one key each in a Yjs map                                                                        | Kept per browser                                                |
-| -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `name`, `resources`, `targets`, `tier`, `research`, `rates`, `clock`, `amplified`, `modules`, `madeWith` | Open windows, zoom, game data stamp, room key, packs, your name |
+| Shared: one key each in a Yjs map                                                                                                   | Kept per browser                                                |
+| ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `name`, `resources`, `targets`, `tier`, `research`, `rates`, `clock`, `locked`, `clocks`, `sloops`, `limits`, `modules`, `madeWith` | Open windows, zoom, game data stamp, room key, packs, your name |
 
 - Each key holds a plain JSON value. Edits to different keys merge; for two
   edits to the same key at the same moment the last write wins (two people
   adding a product in the same instant: one list wins).
+- **Undo** takes back only this browser's edits, key by key: a key
+  someone else has changed since keeps their value (`undoOf` in
+  `src/core/plans.ts`). Their changes never enter this browser's undo.
 - What comes from the others is checked with Valibot (`readShared` in
   `src/core/plans.ts`) before it touches the plan; an invalid change is
   left out, with an error.

@@ -5,6 +5,7 @@ import {
   blankPlan,
   changedKeys,
   changes,
+  editOf,
   madeWith,
   planFile,
   readPlanFile,
@@ -12,6 +13,7 @@ import {
   same,
   sharedOf,
   stampOf,
+  undoOf,
 } from './plans'
 
 const recipe = (id: string, ratePerMin: number): Recipe => ({
@@ -92,7 +94,10 @@ describe('plan file', () => {
       research: true,
       rates: { Air: 30 },
       clock: 1.5,
-      amplified: ['Plate'],
+      locked: ['Plate'],
+      clocks: { Plate: 0.5 },
+      sloops: { Plate: 2 },
+      limits: { Plate: { itemId: 'Plate', kind: 'max' as const, ratePerMin: 780 } },
     },
     modules: [{ id: 'm', name: 'Plates', nodeIds: ['r:Plate'] }],
     stamp: { Plate: { name: 'Plate', hash: 'x1' } },
@@ -132,8 +137,11 @@ describe('shared plan', () => {
     const shared = sharedOf(plan)
     expect(Object.keys(shared).sort()).toEqual(
       [
-        'amplified',
         'clock',
+        'clocks',
+        'limits',
+        'locked',
+        'sloops',
         'modules',
         'name',
         'rates',
@@ -177,7 +185,8 @@ describe('changedKeys', () => {
       research: false,
       rates: { Air: 30 },
       clock: 1,
-      amplified: ['Press'],
+      locked: ['Press'],
+      sloops: { Press: 1 },
     },
     modules: [{ id: 'm', name: 'Plates', nodeIds: ['recipe:Press'] }],
   })
@@ -191,7 +200,10 @@ describe('changedKeys', () => {
         { itemId: 'Plate', kind: 'fixed' as const, ratePerMin: 20 },
       ],
       rates: { Air: 40 },
-      amplified: ['Smelt'],
+      locked: ['Smelt'],
+      sloops: {},
+      clocks: { Wire: 2 },
+      limits: { Rod: { itemId: 'Rod', kind: 'min' as const, ratePerMin: 5 } },
       modules: [{ id: 'm', name: 'Iron', nodeIds: ['recipe:Press'] }],
     }
     expect([...changedKeys(was, now)].sort()).toEqual(
@@ -201,6 +213,8 @@ describe('changedKeys', () => {
         'node:recipe:Air',
         'node:recipe:Smelt',
         'node:recipe:Press',
+        'node:recipe:Wire',
+        'node:recipe:Rod',
         'node:module:m',
       ].sort(),
     )
@@ -210,5 +224,27 @@ describe('changedKeys', () => {
     const now = { ...was, resources: [], clock: 2 }
     expect([...changedKeys(was, now)].sort()).toEqual(['progress', 'resources'])
     expect(changedKeys(was, was).size).toBe(0)
+  })
+})
+
+describe('undo', () => {
+  const was = sharedOf(blankPlan('a', 'Motors'))
+
+  it('undoes and redoes an edit, key by key', () => {
+    const now = { ...was, name: 'Engines', tier: 6 }
+    const edit = editOf(was, now)
+    expect(edit).toEqual({
+      before: { name: 'Motors', tier: 4 },
+      after: { name: 'Engines', tier: 6 },
+    })
+    expect(edit && undoOf(now, edit, 'before')).toEqual({ name: 'Motors', tier: 4 })
+    expect(edit && undoOf(was, edit, 'after')).toEqual({ name: 'Engines', tier: 6 })
+    expect(editOf(was, was)).toBeNull()
+  })
+
+  it('leaves what someone else changed since', () => {
+    const edit = editOf(was, { ...was, name: 'Engines', tier: 6 })
+    const later = { ...was, name: 'Engines', tier: 7 }
+    expect(edit && undoOf(later, edit, 'before')).toEqual({ name: 'Motors' })
   })
 })

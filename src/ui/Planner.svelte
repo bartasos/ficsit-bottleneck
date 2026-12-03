@@ -14,6 +14,7 @@
   import { percent, power, rate, unlockLabel } from './format'
   import Icon from './Icon.svelte'
   import ItemPicker from './ItemPicker.svelte'
+  import RecipeSettings from './RecipeSettings.svelte'
   import Splitter from './Splitter.svelte'
 
   type Props = { data: LoadedPack; plan: PlanDoc }
@@ -114,12 +115,28 @@
   const win = (id: string) => view.windows.find((w) => w.id === id)
   const top = () => Math.max(0, ...view.windows.map((w) => w.z))
   const close = (id: string) => (view.windows = view.windows.filter((w) => w.id !== id))
+  const without = <T,>(map: Record<string, T> | undefined, id: string) =>
+    Object.fromEntries(Object.entries(map ?? {}).filter(([k]) => k !== id))
+  // the recipe whose settings are open; they stay open while the chain is solved again
+  let inspected = $state<string | null>(null)
+  // while the solve fails, the last solved run: the setting that broke it can be changed back
+  let kept: RecipeRun | undefined
+  const focus = $derived.by(() => {
+    if (!result?.error) kept = result?.plan?.runs.find((r) => r.recipe.id === inspected)
+    return kept?.recipe.id === inspected ? kept : undefined
+  })
   const actions: ChainActions = {
     rate: (id, rate) => (input.rates = { ...input.rates, [id]: rate }),
-    amplify: (id) => {
-      const on = input.amplified ?? []
-      input.amplified = on.includes(id) ? on.filter((x) => x !== id) : [...on, id]
+    sloops: (id, n) =>
+      (input.sloops = n ? { ...input.sloops, [id]: n } : without(input.sloops, id)),
+    lock: (id, on) => {
+      const rest = (input.locked ?? []).filter((x) => x !== id)
+      input.locked = on ? [...rest, id] : rest
     },
+    clock: (id, c) =>
+      (input.clocks = c === null ? without(input.clocks, id) : { ...input.clocks, [id]: c }),
+    limit: (id, l) => (input.limits = l ? { ...input.limits, [id]: l } : without(input.limits, id)),
+    inspect: (id) => (inspected = id),
     toggle: (id) => {
       if (win(id)) return close(id)
       const n = view.windows.length % 8 // a new window cascades from the top left
@@ -339,6 +356,7 @@
             custom={!!plan.modules}
             changed={flagged}
             {actions}
+            {input}
           />
         {/key}
       {:else}
@@ -374,6 +392,9 @@
     max={560}
   />
   <aside inert={panels.rightHidden}>
+    {#if focus}
+      <RecipeSettings run={focus} {input} {data} {actions} onclose={() => (inspected = null)} />
+    {/if}
     {#if stale.changed.length || stale.gone.length}
       <section class="notice">
         <h3>Game data changed</h3>

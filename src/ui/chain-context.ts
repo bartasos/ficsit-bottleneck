@@ -1,4 +1,5 @@
 import { createContext } from 'svelte'
+import type { Limit, PlanInput } from '../core/planner'
 
 export type Box = { x: number; y: number; width: number; height: number }
 /** An open module window: where it floats over the canvas (px), and its stacking order. */
@@ -6,8 +7,14 @@ export type Win = Box & { id: string; z: number }
 
 export type ChainActions = {
   rate: (recipeId: string, rate: number) => void
-  /** Fills or empties the somersloop slots of a recipe's buildings. */
-  amplify: (recipeId: string) => void
+  /** Somersloops in each of a recipe's buildings. */
+  sloops: (recipeId: string, sloops: number) => void
+  lock: (recipeId: string, on: boolean) => void
+  /** A recipe's own max clock; null: the plan's. */
+  clock: (recipeId: string, clock: number | null) => void
+  limit: (recipeId: string, limit: Limit | null) => void
+  /** Shows a recipe's settings in the side panel; null closes them. */
+  inspect: (recipeId: string | null) => void
   /** Opens or closes the module's window. */
   toggle: (moduleId: string) => void
   rename: (moduleId: string, name: string) => void
@@ -24,6 +31,8 @@ export type ChainActions = {
 
 export type ChainView = {
   readonly actions: ChainActions
+  /** The plan's input, for what the cards show of their settings. */
+  readonly input: PlanInput
   readonly open: ReadonlySet<string>
   /** Recipe ids that new game data changed since the plan was last open. */
   readonly changed: ReadonlySet<string>

@@ -235,14 +235,49 @@ describe('planChain', () => {
       mod: 'Test',
     }
     const input = { resources: [], targets: [fixed('Plate', 40)], tier: 0, research: false }
-    const plan = planChain(
-      highs,
-      { ...pack, machines: [machine] },
-      { ...input, amplified: ['Press'] },
-    )
+    const withSloops = (sloops: number) =>
+      planChain(highs, { ...pack, machines: [machine] }, { ...input, sloops: { Press: sloops } })
+    const plan = withSloops(2)
     expect(rates(plan.supply)).toEqual({ 'Iron Ore': 30 }) // not 60
     const press = plan.runs.find((r) => r.recipe.id === 'Press')
     expect(press?.build).toEqual({ count: 1, clock: 1, shards: 0, sloops: 2, powerMW: 16 })
+    // one of two slots: 1.5× output
+    expect(rates(withSloops(1).supply)).toEqual({ 'Iron Ore': 40 })
+  })
+
+  it('makes a locked recipe’s main output with it alone', () => {
+    const plates = { targets: [fixed('Plate', 10)], tier: 5 }
+    expect(rates(run(plates).supply)).toEqual({ 'Iron Ore': 10 }) // Direct Press
+    const plan = run({ ...plates, locked: ['Press'] })
+    expect(plan.runs.map((r) => r.recipe.id)).toEqual(['Smelt', 'Press'])
+    expect(rates(plan.supply)).toEqual({ 'Iron Ore': 15 })
+  })
+
+  it('keeps a recipe within the limit on one of its ports', () => {
+    const plates = { targets: [fixed('Plate', 20)], tier: 5 }
+    const limit = (kind: 'min' | 'max' | 'exactly', itemId: string, ratePerMin: number) =>
+      run({ ...plates, limits: { Press: { itemId, kind, ratePerMin } } })
+    // at least 10 Plate from Press, the rest from Direct Press: 15 + 10 ore
+    expect(rates(limit('min', 'Plate', 10).supply)).toEqual({ 'Iron Ore': 25 })
+    // exactly 15 Ingot in: half a Press, 10 Plate
+    const press = limit('exactly', 'Ingot', 15).runs.find((r) => r.recipe.id === 'Press')
+    expect(press?.machines).toBe(0.5)
+    // a share target stops where the limit does
+    const shared = run({
+      resources: flows([['Iron Ore', 60]]),
+      targets: [share('Plate')],
+      limits: { Press: { itemId: 'Plate', kind: 'max', ratePerMin: 20 } },
+    })
+    expect(rates(shared.products)).toEqual({ Plate: 20 })
+  })
+
+  it('says so when limits leave no way to make a fixed target', () => {
+    expect(() =>
+      run({
+        targets: [fixed('Plate', 20)],
+        limits: { Press: { itemId: 'Plate', kind: 'max', ratePerMin: 10 } },
+      }),
+    ).toThrow('The limits on cards leave no way')
   })
 
   it('overclocks up to the max clock, with power shards', () => {
@@ -251,6 +286,12 @@ describe('planChain', () => {
     // no machine data: a building without a known range stays at 100 %
     expect(press?.build).toMatchObject({ count: 3, shards: 0 })
     expect(() => run({ clock: 0.5 })).toThrow('Invalid max clock 0.5')
+    // a card's own clock, below 100 %
+    const slow = run({ targets: [fixed('Plate', 50)], clocks: { Press: 0.5 } })
+    expect(slow.runs.find((r) => r.recipe.id === 'Press')?.build).toMatchObject({
+      count: 5,
+      clock: 0.5,
+    })
   })
 
   it('refuses share targets nothing limits', () => {

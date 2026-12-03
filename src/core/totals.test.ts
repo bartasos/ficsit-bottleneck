@@ -50,7 +50,7 @@ const plan = {
   runs: runs.map(([r, machines, m]) => ({
     recipe: r,
     machines,
-    build: buildOf(machines, m, 1, false),
+    build: buildOf(machines, m, 1, 0),
   })),
   products: [],
   supply: [],

@@ -32,6 +32,19 @@
     if (name && name !== app.plan?.name) app.renamePlan(name)
     else input.value = app.plan?.name ?? ''
   }
+  // Ctrl+Z in a text field undoes its typing, not the plan
+  function undoKeys(e: KeyboardEvent) {
+    const typing = (e.target as Element | null)?.closest(
+      'input, textarea, select, [contenteditable]',
+    )
+    if (view !== 'planner' || !(e.ctrlKey || e.metaKey) || e.altKey || typing) return
+    const key = e.key.toLowerCase()
+    if (key === 'z' && !e.shiftKey) app.undo()
+    else if (key === 'y' || key === 'z') app.redo()
+    else return
+    e.preventDefault()
+  }
+
   function stopSharing() {
     if (confirm('Stop sharing? You keep your copy; the others keep theirs and stay in.')) {
       app.stopSharing()
@@ -58,6 +71,7 @@
   }}
   onkeydown={(e) => {
     if (e.key === 'Escape') menu = false
+    undoKeys(e)
   }}
   ondragover={(e) => e.preventDefault()}
   ondrop={(e) => {
@@ -131,6 +145,24 @@
             <button class="danger" onclick={pick(removePlan)}>Delete</button>
           </div>
         </details>
+        <button
+          class="icon"
+          aria-label="Undo"
+          title="Undo (Ctrl+Z)"
+          disabled={!app.canUndo}
+          onclick={() => app.undo()}
+        >
+          ↶
+        </button>
+        <button
+          class="icon"
+          aria-label="Redo"
+          title="Redo (Ctrl+Shift+Z)"
+          disabled={!app.canRedo}
+          onclick={() => app.redo()}
+        >
+          ↷
+        </button>
         <PlanStatus />
       </div>
     {/if}
@@ -253,6 +285,9 @@
   }
   .name:focus {
     border-color: var(--accent);
+  }
+  .icon {
+    padding-inline: 8px;
   }
   .menu {
     position: relative;
