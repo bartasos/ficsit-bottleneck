@@ -1,3 +1,4 @@
+import { untrack } from 'svelte'
 import { importKdata } from './core/import/kdata'
 import { indexPack, PACK_SCHEMA_VERSION, type DataPack, type PackIndex } from './core/pack'
 import {
@@ -106,8 +107,12 @@ class AppState {
 
   /** Saves the open plan here, and sends what changed to the others when it is shared. */
   save(plan: PlanDoc) {
-    this.room?.push(sharedOf(plan))
-    return this.store(plan)
+    // the planner calls this from an effect: the save counters read here must not become its
+    // dependencies, or every finished save would start the next one
+    return untrack(() => {
+      this.room?.push(sharedOf(plan))
+      return this.store(plan)
+    })
   }
 
   /** Writes a plan to IndexedDB; a failure shows in the top bar and as an error. */

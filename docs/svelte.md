@@ -10,6 +10,10 @@ Svelte 5 only — no legacy syntax.
   always a `$derived` in disguise.
 - Shared reactive state lives in a `.svelte.ts` module (runes work there),
   not in a store library.
+- A method of shared state that an `$effect` calls runs its body in
+  `untrack` when it reads state it also writes (a counter, a status):
+  otherwise that state becomes the effect's dependency and the effect
+  loops until Svelte stops it with `effect_update_depth_exceeded`.
 - Large arrays replaced as a whole (Svelte Flow `nodes` / `edges`, imported
   data packs) use `$state.raw`: no deep proxy, update by assigning a new
   array.
