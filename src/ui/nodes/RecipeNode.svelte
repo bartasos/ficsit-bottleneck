@@ -7,7 +7,13 @@
   import { percent, power, rate } from '../format'
   import Icon from '../Icon.svelte'
 
-  type Props = { data: { node: Extract<ChainNode, { kind: 'recipe' }> } }
+  type Props = {
+    data: {
+      node: Extract<ChainNode, { kind: 'recipe' }>
+      /** Sets what one building makes of the first output (Air Collector). */
+      onrate: (recipeId: string, rate: number) => void
+    }
+  }
   let { data }: Props = $props()
 
   const node = $derived(data.node)
@@ -16,6 +22,13 @@
   const main = $derived(node.outputs[0])
   const icon = $derived(node.recipe.icon ?? index?.items.get(main?.itemId ?? '')?.icon ?? null)
   const group = $derived(planMachines(node.machines, 1)[0])
+  const range = $derived(node.recipe.rateRange)
+  const unit = $derived(index?.items.get(main?.itemId ?? '')?.form === 'solid' ? '/min' : 'm³/min')
+
+  function setRate(value: number) {
+    if (range && Number.isFinite(value))
+      data.onrate(node.recipe.id, Math.min(range.max, Math.max(range.min, value)))
+  }
 </script>
 
 {#snippet port(f: Flow, side: 'in' | 'out')}
@@ -58,13 +71,33 @@
     </div>
   </div>
   <footer>
-    {#if machine && group}
+    {#if machine && group && machine.powerMW > 0}
       <span class="chip power">ϟ {power(groupPowerMW(group, machine))}</span>
     {/if}
     <span class="chip">
       <Icon path={machine?.icon ?? null} size={16} />
       {group?.count ?? 0} × {percent(group?.clock ?? 0)}
     </span>
+    {#if range && main}
+      <label
+        class="chip"
+        title="What one building makes where it stands: {range.min}–{range.max} {unit}"
+      >
+        <input
+          class="nodrag nowheel"
+          type="number"
+          min={range.min}
+          max={range.max}
+          step="any"
+          value={node.recipe.outputs[0]?.ratePerMin}
+          onchange={(e) => setRate(e.currentTarget.valueAsNumber)}
+        />
+        {unit} each
+      </label>
+    {/if}
+    {#if node.recipe.note}
+      <span class="chip ideal" title={node.recipe.note}>Ideal rate</span>
+    {/if}
   </footer>
 </div>
 
@@ -220,5 +253,14 @@
   .chip.power {
     border-color: color-mix(in srgb, var(--accent) 50%, transparent);
     color: var(--accent);
+  }
+  .chip input {
+    width: 56px;
+    padding: 0 4px;
+  }
+  .chip.ideal {
+    margin-left: auto;
+    color: var(--muted);
+    cursor: help;
   }
 </style>

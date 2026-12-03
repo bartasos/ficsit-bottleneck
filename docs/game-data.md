@@ -65,8 +65,9 @@ Rules learned from the data:
     `Schem_GameStart` are tier 0)
 
   A recipe can have several unlocks (Gas Filter: MAM and milestone 8). 12
-  usable recipes have none (Air, Steam, seed extraction, …): available from
-  the start.
+  usable recipes have none (Air, the turbines, seed extraction): they take
+  their building's `progressionIds` from `machines.json` (Air Collector T3,
+  Steam Turbine Mk.1 T3, Seed Extractor MAM).
 
 - Ids are game asset paths, stable across re-exports.
 
@@ -82,7 +83,26 @@ takes under 0.1 s in Node and gives:
 - **Machines:** those kept recipes run on — 28.
 - **Icons:** 421 PNGs, 24 MB. An icon missing from the zip becomes `null`.
 - **Special:** recipes with an `assemblyId` (39) are flagged; they run on
-  SF+ special buildings (roadmap M6).
+  SF+ special buildings. Their `special.json` assembly (same id) adds:
+  - **Plots** (30): the assembly's `unsupportedReason` as the recipe's
+    `note` — ideal rates; platform, Harvester and capacity not modelled.
+  - **Air Collector** (3: Air, Toxic Air at a node and at a pillar):
+    `airCollectorProfile` `minimumAmount` / `maximumAmount` per
+    `productionTime` seconds, ×1000 for gases, becomes `rateRange`: Air
+    30–180 m³/min (recipe 50), Toxic Air 45–90 (60) and 30–90 (30). How
+    height, scan hits and crowding move it is not exported.
+  - **Turbines** (6: Mk.1, Mk.2, Super HV × Steam or Energized Slug Slime):
+    `turbineRpm` (15,000 / 30,000 / 100,000) read on the `generator` role's
+    `rpmGeneratorProfile.curve` in `machines.json`, the best generator
+    wins → a **Power** output in MW: 200, 400, 10,000. Partial picture: it
+    assumes one generator per turbine; the export marks the platform
+    contract unverified. Curve keys are joined by straight lines (the game
+    uses cubic tangents); every exported RPM sits on a key or past the
+    last, where the last value holds.
+  - **Boilers and heaters** have assemblies but no recipes: rates live only
+    in the boiler's description, heater fuel use nowhere.
+- **Power:** an item with id `power`, form `power`, added when a recipe
+  outputs it.
 - **Raw:** kept items listed in any `special.json` `resourceSources[].resourceIds`
   — 19 in SF+: Dirt, Peat, Loam, Coal, Crude Oil, Nitrogen Gas, the ores
   (Montanion, Callanite, Aurovite, Siterite, Larrussite), Uranium, Raw
@@ -99,9 +119,9 @@ again replaces it.
 
 ## Known gaps
 
-- **SF+ special buildings** (roadmap M6) need their own logic on top of
-  `special.json`: heights, temperatures, modules, curves. Until modelled,
-  their products count as materials to supply.
+- **SF+ special buildings without rates:** boilers, heaters, slug
+  hatcheries, Modular Miner rates (roadmap _Waiting on export data_). Their
+  products count as materials to supply.
 - **Building footprints and port positions** (roadmap M9) are not in the
   export.
 - SF+ is in alpha and changes often — expect frequent re-imports, which is

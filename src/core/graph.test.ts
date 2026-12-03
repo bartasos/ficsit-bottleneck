@@ -14,6 +14,8 @@ const recipe = (id: string, input: string, output: string, out: number): Recipe 
   machineIds: ['Machine'],
   unlocks: [],
   special: false,
+  note: null,
+  rateRange: null,
   mod: 'Test',
 })
 const belt = (mk: number, ratePerMin: number, tier: number): Transport => ({
@@ -26,7 +28,7 @@ const belt = (mk: number, ratePerMin: number, tier: number): Transport => ({
 const smelt = recipe('Smelt', 'Ore', 'Ingot', 30)
 const press = recipe('Press', 'Ingot', 'Plate', 20)
 const pack: DataPack = {
-  schemaVersion: 3,
+  schemaVersion: 4,
   source: { format: 'kdata', formatVersion: 2, dataVersion: 'test' },
   mods: ['Test'],
   items: ['Ore', 'Ingot', 'Plate'].map((id) => ({
@@ -89,6 +91,34 @@ describe('chainGraph', () => {
     const later = chainGraph(plan, pack, 2)
     expect(later.edges[0]?.lines).toEqual({ kind: 'belt', mk: 2, count: 1 })
     expect(chainGraph(plan, { ...pack, transports: [] }, 0).edges[0]?.lines).toBeNull()
+  })
+
+  it('carries power without belts or pipes', () => {
+    const turbine = recipe('Turbine', 'Ore', 'power', 200)
+    const power = {
+      id: 'power',
+      name: 'Power',
+      form: 'power' as const,
+      icon: null,
+      stackSize: 0,
+      sinkPoints: 0,
+      mod: 'Test',
+    }
+    const graph = chainGraph(
+      {
+        runs: [{ recipe: turbine, machines: 2 }],
+        products: [flow('power', 400)],
+        supply: [],
+        used: [flow('Ore', 60)],
+        byproducts: [],
+      },
+      { ...pack, items: [...pack.items, power] },
+      0,
+    )
+    expect(graph.edges.map((e) => [e.itemId, e.lines])).toEqual([
+      ['Ore', { kind: 'belt', mk: 1, count: 1 }],
+      ['power', null],
+    ])
   })
 })
 

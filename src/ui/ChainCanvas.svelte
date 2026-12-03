@@ -15,8 +15,12 @@
   import IoNode from './nodes/IoNode.svelte'
   import RecipeNode from './nodes/RecipeNode.svelte'
 
-  type Props = { graph: ChainGraph; index: PackIndex }
-  let { graph, index }: Props = $props()
+  type Props = {
+    graph: ChainGraph
+    index: PackIndex
+    onrate: (recipeId: string, rate: number) => void
+  }
+  let { graph, index, onrate }: Props = $props()
 
   const nodeTypes = { recipe: RecipeNode, io: IoNode }
 
@@ -37,7 +41,7 @@
       id: n.id,
       type: n.kind === 'recipe' ? 'recipe' : 'io',
       position: at.get(n.id) ?? { x: 0, y: 0 },
-      data: { node: n },
+      data: { node: n, onrate },
       ...size(n),
     }))
   })

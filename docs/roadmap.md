@@ -55,8 +55,7 @@ The goal above, as linear programs solved by HiGHS ([planner.md](planner.md)).
 - Objective: targets first (fixed amounts as hard constraints, then
   priority or shares), then fewest missing materials, then fewest
   resources.
-- SF+ special buildings (crops, air collector, slug hatchery, …): their
-  products count as materials to supply until M6 models them.
+- SF+ special buildings came later, with M6.
 - Simple page: input form, results as tables.
 
 Numbers rest on the imported data, so M2 counts as proven: no chain is
@@ -94,19 +93,23 @@ balanced chain whose numbers check out in game.
 **Done when:** a plan survives closing the browser, and friends can open
 the site.
 
-### M6 — SF+ special buildings
+### M6 — SF+ special buildings ✅
 
-Every SF+ chain uses them, so this starts as soon as M2 stands. One node
-type each, with its own settings, in the order chains need them:
+Everything the export gives rates for is planned like any recipe
+([planner.md](planner.md)):
 
-- Farming plots and crops (modules, watering, fertiliser)
-- Modular Miner (head, attachments, boosters)
-- Boilers, heaters, turbines (Refined Power)
-- Air Collector (height or scanning, crowding)
-- Slug Hatchery / Terrarium (temperature, humidity)
-- Modular Reactor, Solar Tower, Icarus, FaxIT, Dimensional Depot
+- Farming plots: normal, watered and fertilised recipes, at the export's
+  ideal rates; seeds come from the Seed Extractor. In SF+ all of farming is
+  MAM research, so crops are planted only with research on.
+- Air Collector: what one collector makes where it stands is a setting on
+  its card, within the export's range.
+- Turbines: Power is a product in MW; a turbine runs at full RPM and needs
+  the Steam (or Energized Slug Slime) for it.
 
-**Done when:** a chain using each building gives the game's numbers.
+The rest has no rates in the export, so it moved to _Waiting on export
+data_ below.
+
+**Done when:** a chain using each building gives the export's numbers.
 
 ### M7 — Totals that matter
 
@@ -129,6 +132,18 @@ Building footprints and port positions are in no export yet: research how
 to get them, then place buildings on a grid. Scope set after the research.
 
 ## Later / ideas
+
+- **Waiting on export data** (KModelerExporter marks these unsupported or
+  leaves them out):
+  - Boilers and heaters: heater fuel use and heat per fuel are not
+    exported, so Steam made by them stays a material to supply.
+  - Farming platform, Harvester and plot modules: plots run at ideal rates.
+  - Slug Hatchery / Terrarium: no recipes or profiles exported.
+  - Modular Miner heads, boosters and modules: profiles exported, the rate
+    formula is not; part of planning extractors per resource node, which
+    the planner doesn't do yet (resources are rates you have).
+  - Modular Reactor, Solar Tower, Icarus: not in the export. FaxIT and the
+    Dimensional Depot move items, they don't make them.
 
 - Save-file import: unlocked recipes read from the save instead of a tier.
 - Share a plan as a read-only link.

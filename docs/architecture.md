@@ -42,10 +42,13 @@ game export file ──► importer ──► data pack ──► plan ──►
 `src/core/pack.ts` defines the **data pack**: items, recipes and machines,
 plus the mod list and a source stamp.
 
-- **Item:** solid, liquid or gas; icon, stack size, sink points.
+- **Item:** solid, liquid or gas; icon, stack size, sink points. One
+  synthetic item, `power` (form `power`, MW), is what generators output.
 - **Recipe:** inputs and outputs as rates at 100 % clock, the machines that
-  run it, its unlocks (kind and tier; none = available from the start),
-  and a `special` flag for recipes on SF+ special buildings.
+  run it, its unlocks (kind and tier; none = available from the start), a
+  `special` flag for recipes on SF+ special buildings, a `note` when the
+  rates are an ideal case, and a `rateRange` when placement decides the
+  rate (Air Collector).
 - **Machine:** clock range, average power at 100 %, power exponent,
   somersloop slots.
 - **Raw:** ids of the items extractors take from the map.
@@ -68,7 +71,7 @@ whether a recipe is unlocked at a tier.
 | Fluid rate      | m³ / min              | `.kdata` stores fluids ×1000; the importer converts |
 | Recipe duration | seconds               |                                                     |
 | Clock speed     | fraction, `1` = 100 % | Range 0.01–2.5 in the vanilla game                  |
-| Power           | MW                    |                                                     |
+| Power           | MW                    | Also as a flow: the `power` item's rate is MW       |
 
 A name carries its unit where it is not obvious: `durationSec`,
 `ratePerMin`.

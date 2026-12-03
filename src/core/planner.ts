@@ -14,6 +14,8 @@ export type PlanInput = {
   tier: number
   /** Allow MAM research and alternate recipes. */
   research: boolean
+  /** What one building makes of a recipe's first output, by recipe id, where placement decides it (Air Collector). */
+  rates?: Record<string, number>
 }
 
 /** One recipe in the chain; `machines` at 100 % clock, fractional. */
@@ -51,10 +53,13 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan 
     const value = t.kind === 'fixed' ? t.ratePerMin : t.share
     if (!(value > 0)) throw new Error(`Invalid target value ${value}`)
   }
+  for (const rate of Object.values(input.rates ?? {})) {
+    if (!(rate > 0)) throw new Error(`Invalid building rate ${rate}`)
+  }
 
-  const recipes = pack.recipes.filter(
-    (r) => !r.special && r.machineIds.length > 0 && availableAtTier(r, input.tier, input.research),
-  )
+  const recipes = pack.recipes
+    .filter((r) => r.machineIds.length > 0 && availableAtTier(r, input.tier, input.research))
+    .map((r) => withRate(r, input.rates?.[r.id]))
   const raw = new Set(pack.raw)
   const makeable = reachable(recipes, raw)
 
@@ -191,8 +196,9 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan 
   const upperBase = new Array<number>(n).fill(INF)
   useCols.forEach((c, j) => (upperBase[c] = resources[j]?.ratePerMin ?? 0))
   groupCols.forEach((c) => (upperBase[c] = 0))
-  // Supply levels: first avoid supplying anything but raw materials (products of
-  // special buildings, items locked at this tier), then supply as little raw as possible.
+  // Supply levels: first avoid supplying anything but raw materials (items locked at
+  // this tier, or made only by buildings the export has no rates for, like Steam from
+  // boilers), then supply as little raw as possible.
   const levels = [false, true].map((isRaw) => {
     const cost = zeros()
     supplyCols.forEach(([id, c]) => (cost[c] = raw.has(id) === isRaw ? 1 : 0))
@@ -318,6 +324,15 @@ function reachable(recipes: Recipe[], raw: Set<string>): Set<string> {
     })
   }
   return made
+}
+
+/** The recipe with its first output at `rate` per building, the other flows in proportion. */
+function withRate(recipe: Recipe, rate: number | undefined): Recipe {
+  const base = recipe.outputs[0]?.ratePerMin
+  if (rate === undefined || !base || rate === base) return recipe
+  const scale = (flows: Flow[]) =>
+    flows.map((f) => ({ itemId: f.itemId, ratePerMin: (f.ratePerMin * rate) / base }))
+  return { ...recipe, inputs: scale(recipe.inputs), outputs: scale(recipe.outputs) }
 }
 
 function merge(flows: Flow[]): Flow[] {

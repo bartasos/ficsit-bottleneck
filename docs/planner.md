@@ -14,9 +14,16 @@ WebAssembly loading.
   with a priority. Shares split what the resources allow, relative within
   one priority; priority 1 is served first, priority 2 gets only what is
   left.
-- **Tier** and **research:** recipes come from `availableAtTier`; special
-  recipes (SF+ special buildings, roadmap M6) and recipes without a machine
-  are left out.
+- **Tier** and **research:** recipes come from `availableAtTier`; recipes
+  without a machine are left out. SF+ special buildings (farming plots, Air
+  Collector, turbines) take part like any recipe.
+- **Rates per building** (`rates`, by recipe id): what one building makes
+  of a recipe's first output where its placement decides it (Air
+  Collector). The recipe's other flows scale with it; the run carries the
+  scaled recipe.
+- **Power** is the item `power` (MW): turbine recipes output it, so a
+  target or resource of Power plans generators and their fuel like any
+  chain.
 - **Output:** recipe runs (machines at 100 % clock, fractional), products,
   materials to supply, resources used, byproducts. Values under `1e-3` are
   solver tolerance and dropped.
@@ -36,8 +43,9 @@ as a way to make something: one that needs its own output (Coolant in, less
 Coolant out) or one that undoes another (Unpackage Steam). Without this
 rule, intermediates like Computers would be supplied outright.
 
-**Supply levels**, minimized in this order: first non-raw supply (products
-of special buildings, items locked at this tier), then raw supply.
+**Supply levels**, minimized in this order: first non-raw supply (items
+locked at this tier, or made only by buildings without exported rates, like
+Steam from boilers), then raw supply.
 
 The solve:
 

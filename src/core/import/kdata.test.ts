@@ -1,12 +1,13 @@
 import { strToU8, zipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
-import { availableAtTier, indexPack } from '../pack'
+import { availableAtTier, indexPack, POWER } from '../pack'
 import { importKdata, parseNumber } from './kdata'
 
 const ORE = '/Game/Parts/Desc_OreIron'
 const INGOT = '/Game/Parts/Desc_IronIngot'
 const WATER = '/Game/Parts/Desc_Water'
 const SMELTER = '/Game/Buildable/Build_Smelter'
+const TURBINE = '/RefinedPower/Build_TurbineMk1'
 const T0 = '/Game/Schematics/Milestones/Schem_Tier0'
 const T2 = '/Game/Schematics/Milestones/T2/Schem_Tier2'
 const MAM = '/Game/Schematics/MAM/Research_Water'
@@ -52,6 +53,17 @@ const transport = (kind: string, tier: number, capacityPerMinute: string, unlock
   progressionIds: [unlock],
 })
 
+const machine = (id: string, extra: object = {}) => ({
+  id,
+  name: id.split('_')[1],
+  icon: null,
+  clock: { min: '1', max: '1' },
+  power: { consumption: { average: '0' }, exponent: '8/5' },
+  productionBoost: null,
+  sourceMod: 'FactoryGame',
+  ...extra,
+})
+
 const PNG = new Uint8Array([137, 80, 78, 71])
 
 function kdata(overrides: Record<string, unknown> = {}) {
@@ -82,6 +94,15 @@ function kdata(overrides: Record<string, unknown> = {}) {
           progressionIds: [],
           assemblyId: 'Farm',
         }),
+        recipe('Recipe_Air', [port(WATER, 'output', '50000')], {
+          progressionIds: [],
+          assemblyId: 'Air',
+        }),
+        recipe('Recipe_Turbine', [port(WATER, 'input', '40000'), port(ORE, 'output', '10')], {
+          progressionIds: [],
+          assemblyId: 'Steam',
+          producerIds: [TURBINE],
+        }),
         recipe('Recipe_Mono', [
           port(ORE, 'input', '12'),
           port(INGOT, 'output', '15'),
@@ -102,6 +123,18 @@ function kdata(overrides: Record<string, unknown> = {}) {
           productionBoost: { slots: 1 },
           sourceMod: 'FactoryGame',
         },
+        machine(TURBINE, { progressionIds: [T2] }),
+        machine('/RefinedPower/Build_GenA', {
+          rpmGeneratorProfile: {
+            curve: [
+              { rpm: '10000', power: '0' },
+              { rpm: '20000', power: '400' },
+            ],
+          },
+        }),
+        machine('/RefinedPower/Build_GenB', {
+          rpmGeneratorProfile: { curve: [{ rpm: '15000', power: '150' }] },
+        }),
         {
           id: '/Game/Buildable/Build_Unused',
           name: 'Unused',
@@ -123,6 +156,32 @@ function kdata(overrides: Record<string, unknown> = {}) {
       ],
     },
     'catalog/special.json': {
+      assemblies: [
+        { id: 'Farm', roles: [], unsupportedReason: 'Ideal plot rates only.' },
+        {
+          id: 'Air',
+          roles: [],
+          unsupportedReason: null,
+          airCollectorProfile: {
+            partId: WATER,
+            minimumAmount: 3000,
+            maximumAmount: 18000,
+            productionTime: '6',
+          },
+        },
+        {
+          id: 'Steam',
+          roles: [
+            { id: 'turbine', machineIds: [TURBINE] },
+            {
+              id: 'generator',
+              machineIds: ['/RefinedPower/Build_GenA', '/RefinedPower/Build_GenB'],
+            },
+          ],
+          turbineRpm: '15000',
+          unsupportedReason: 'Platform not verified.',
+        },
+      ],
       resourceSources: [
         { resourceIds: [ORE] },
         { resourceIds: [WATER, '/Game/Parts/Desc_Unused'] },
@@ -162,7 +221,7 @@ describe('importKdata', () => {
   const byId = new Map(pack.recipes.map((r) => [r.id, r]))
 
   it('keeps items that recipes use or make', () => {
-    expect(pack.items.map((i) => i.id)).toEqual([ORE, INGOT, WATER])
+    expect(pack.items.map((i) => i.id)).toEqual([ORE, INGOT, WATER, POWER])
   })
 
   it('marks what extractors take from the map as raw', () => {
@@ -200,8 +259,31 @@ describe('importKdata', () => {
     expect(byId.get('Recipe_IronIngot')?.special).toBe(false)
   })
 
+  it('reads special buildings: plot notes, Air Collector range, turbine power', () => {
+    expect(byId.get('Recipe_Crop')?.note).toBe('Ideal plot rates only.')
+    expect(byId.get('Recipe_Air')?.rateRange).toEqual({ min: 30, max: 180 })
+    expect(byId.get('Recipe_Air')?.note).toBeNull()
+    const turbine = byId.get('Recipe_Turbine')
+    // the better generator at 15000 RPM: GenA's line gives 200 MW, GenB 150 MW
+    expect(turbine?.outputs).toEqual([
+      { itemId: POWER, ratePerMin: 200 },
+      { itemId: ORE, ratePerMin: 10 },
+    ])
+    expect(turbine?.note).toContain('full RPM')
+    expect(pack.items.find((i) => i.id === POWER)?.form).toBe('power')
+    expect(byId.get('Recipe_IronIngot')?.note).toBeNull()
+  })
+
+  it('gives recipes without unlocks their building’s unlocks', () => {
+    expect(byId.get('Recipe_Turbine')?.unlocks).toEqual([
+      { kind: 'milestone', tier: 2, name: 'Part Assembly' },
+    ])
+    expect(byId.get('Recipe_Crop')?.unlocks).toEqual([])
+  })
+
   it('keeps only machines that recipes use', () => {
-    expect(pack.machines).toEqual([
+    expect(pack.machines.map((m) => m.id)).toEqual([SMELTER, TURBINE])
+    expect(pack.machines.slice(0, 1)).toEqual([
       {
         id: SMELTER,
         name: 'Smelter',
@@ -285,7 +367,7 @@ describe('pack helpers', () => {
       'Recipe_Alt',
       'Recipe_Mono',
     ])
-    expect(index.usedIn.get(WATER)?.map((r) => r.id)).toEqual(['Recipe_Wet'])
+    expect(index.usedIn.get(WATER)?.map((r) => r.id)).toEqual(['Recipe_Wet', 'Recipe_Turbine'])
   })
 
   it('filters by tier and research', () => {

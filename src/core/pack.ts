@@ -1,8 +1,12 @@
 /** Internal game data model. Every importer produces a DataPack; nothing else reads an exporter's format. */
 
-export const PACK_SCHEMA_VERSION = 3
+export const PACK_SCHEMA_VERSION = 4
 
-export type Form = 'solid' | 'liquid' | 'gas'
+/** `power` is electricity: generators make it as a flow in MW. */
+export type Form = 'solid' | 'liquid' | 'gas' | 'power'
+
+/** Id of the electricity item, so a generator's output is planned like any item. */
+export const POWER = 'power'
 
 export type Item = {
   id: string
@@ -18,7 +22,7 @@ export type Item = {
 export type UnlockKind = 'milestone' | 'research' | 'alternate' | 'shop' | 'event'
 export type Unlock = { kind: UnlockKind; tier: number; name: string }
 
-/** An item flow at 100 % clock. Fluids in m³. */
+/** An item flow at 100 % clock. Fluids in m³, power in MW. */
 export type Flow = { itemId: string; ratePerMin: number }
 
 export type Recipe = {
@@ -33,8 +37,12 @@ export type Recipe = {
   machineIds: string[]
   /** Empty = available from the start. */
   unlocks: Unlock[]
-  /** Runs on an SF+ special building (crop, air collector, slug hatchery, …) that needs its own model. */
+  /** Runs on an SF+ special building: a farming plot, Air Collector or turbine. */
   special: boolean
+  /** Why the rates are the ideal case, or null when they are the game's. */
+  note: string | null
+  /** What one building can make of the first output, per minute, depending on where it stands (Air Collector); the recipe's rate is the default. */
+  rateRange: { min: number; max: number } | null
   mod: string
 }
 

@@ -47,10 +47,15 @@ byproducts are small one-port cards; supply has an accent border.
   with name above rate, its icon next to the connector, the connector on
   the card edge. Long names end in an ellipsis, never overflow. (Planned: a
   port in deficit is highlighted.)
-- **Footer:** power and machine count × clock. (Planned: somersloops /
-  shards, built and lock flags.)
+- **Footer:** power drawn (buildings that draw any) and machine count ×
+  clock. An Air Collector adds its rate per building, an input bounded by
+  the export's range; changing it re-solves. Ideal-rate recipes (plots,
+  turbines) get an "Ideal rate" chip whose tooltip says why. (Planned:
+  somersloops / shards, built and lock flags.)
 - Edges carry a rate label and the slowest unlocked belt or pipe that
   carries it (`2× Mk.3` when one line isn't enough).
+- Power flows (turbines to the Power product) read in MW and get no belt
+  or pipe.
 - The chain is laid out left to right with dagre; a new set of nodes is
   fitted to the view, new rates keep it. Dragged nodes snap back when the
   plan changes.

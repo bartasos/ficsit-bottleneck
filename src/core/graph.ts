@@ -18,7 +18,7 @@ export type ChainEdge = {
   target: string
   itemId: string
   ratePerMin: number
-  /** Null when no belt or pipe is unlocked at the tier. */
+  /** Null for power, or when no belt or pipe is unlocked at the tier. */
   lines: Lines | null
 }
 
@@ -71,7 +71,9 @@ export function chainGraph(plan: Plan, pack: DataPack, tier: number): ChainGraph
     .filter((t) => availableAtTier(t, tier))
     .sort((a, b) => a.ratePerMin - b.ratePerMin)
   const lines = (itemId: string, rate: number): Lines | null => {
-    const kind = forms.get(itemId) === 'solid' ? 'belt' : 'pipe'
+    const form = forms.get(itemId)
+    if (form === 'power') return null // a power line, not a belt or pipe
+    const kind = form === 'solid' ? 'belt' : 'pipe'
     const tiers = usable.filter((t) => t.kind === kind)
     const fit = tiers.find((t) => rate <= t.ratePerMin * (1 + 1e-9)) ?? tiers.at(-1)
     return fit ? { kind, mk: fit.mk, count: Math.ceil(rate / fit.ratePerMin - 1e-9) } : null

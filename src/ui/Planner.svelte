@@ -24,7 +24,7 @@
   }
 
   // ponytail: one plan kept in localStorage until plans persist properly (roadmap M5)
-  const blank: PlanInput = { resources: [], targets: [], tier: 4, research: false }
+  const blank: PlanInput = { resources: [], targets: [], tier: 4, research: false, rates: {} }
   let input = $state<PlanInput>(stored('bottleneck.planner', blank))
   $effect(() => localStorage.setItem('bottleneck.planner', JSON.stringify(input)))
 
@@ -224,7 +224,13 @@
         <button class:active={view === 'table'} onclick={() => (view = 'table')}>Table</button>
       </div>
       {#if view === 'graph'}
-        {#key structure}<ChainCanvas {graph} index={data.index} />{/key}
+        {#key structure}
+          <ChainCanvas
+            {graph}
+            index={data.index}
+            onrate={(id, rate) => (input.rates = { ...input.rates, [id]: rate })}
+          />
+        {/key}
       {:else}
         <div class="table">
           <table>

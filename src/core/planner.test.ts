@@ -32,12 +32,14 @@ const recipe = (
   machineIds: ['Machine'],
   unlocks: [],
   special: false,
+  note: null,
+  rateRange: null,
   mod: 'Test',
   ...extra,
 })
 
 const pack: DataPack = {
-  schemaVersion: 3,
+  schemaVersion: 4,
   source: { format: 'kdata', formatVersion: 2, dataVersion: 'test' },
   mods: ['Test'],
   items: [
@@ -54,6 +56,7 @@ const pack: DataPack = {
     'Canister',
     'Packaged Oil',
     'Plastic',
+    'Steam',
   ].map(item),
   raw: ['Iron Ore', 'Copper Ore', 'Oil'],
   machines: [],
@@ -109,7 +112,12 @@ const pack: DataPack = {
     recipe('Direct Press', [['Iron Ore', 10]], [['Plate', 10]], {
       unlocks: [{ kind: 'milestone', tier: 5, name: 'T5' }],
     }),
-    recipe('Wire Farm', [], [['Wire', 100]], { special: true }),
+    recipe('Wire Farm', [], [['Wire', 100]], {
+      special: true,
+      rateRange: { min: 50, max: 200 },
+      unlocks: [{ kind: 'milestone', tier: 9, name: 'T9' }],
+    }),
+    recipe('Turbine', [['Steam', 40]], [['power', 200]], { special: true }),
   ],
 }
 
@@ -197,8 +205,20 @@ describe('planChain', () => {
     expect(rates(run({ targets: [fixed('Heat', 5)] }).supply)).toEqual({ Coolant: 2 })
   })
 
-  it('leaves special-building recipes out', () => {
-    expect(rates(run({ targets: [fixed('Wire', 30)] }).supply)).toEqual({ 'Copper Ore': 15 })
+  it('uses special-building recipes at the rate set per building', () => {
+    const farm = (plan: ReturnType<typeof run>) =>
+      plan.runs.find((r) => r.recipe.id === 'Wire Farm')
+    expect(farm(run({ targets: [fixed('Wire', 300)], tier: 9 }))?.machines).toBe(3)
+    const plan = run({ targets: [fixed('Wire', 300)], tier: 9, rates: { 'Wire Farm': 150 } })
+    expect(farm(plan)?.machines).toBe(2)
+    expect(farm(plan)?.recipe.outputs).toEqual([{ itemId: 'Wire', ratePerMin: 150 }])
+    expect(plan.supply).toEqual([])
+  })
+
+  it('plans power like an item, supplying the fuel', () => {
+    const plan = run({ targets: [fixed('power', 500)] })
+    expect(plan.runs.map((r) => [r.recipe.id, r.machines])).toEqual([['Turbine', 2.5]])
+    expect(rates(plan.supply)).toEqual({ Steam: 100 })
   })
 
   it('refuses share targets nothing limits', () => {
@@ -208,5 +228,6 @@ describe('planChain', () => {
   it('rejects invalid input', () => {
     expect(() => run({ targets: [fixed('Plate', 0)] })).toThrow('Invalid target value 0')
     expect(() => run({ resources: flows([['Iron Ore', -1]]) })).toThrow('Invalid resource rate')
+    expect(() => run({ rates: { 'Wire Farm': 0 } })).toThrow('Invalid building rate 0')
   })
 })

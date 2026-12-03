@@ -35,9 +35,12 @@
 <article>
   <header>
     <button class="title" onclick={() => onRecipe(recipe.id)}>{recipe.name}</button>
-    {#if recipe.special}<span class="badge" title="Needs an SF+ special building model">
-        Special
-      </span>{/if}
+    {#if recipe.note}<span class="badge" title={recipe.note}>Ideal rate</span>{/if}
+    {#if recipe.rateRange}
+      <span class="badge" title="Depends on where the building stands">
+        {recipe.rateRange.min}–{recipe.rateRange.max} each
+      </span>
+    {/if}
     {#each recipe.unlocks as unlock}
       <span class="badge" title={unlock.name}>{unlockLabel(unlock)}</span>
     {/each}

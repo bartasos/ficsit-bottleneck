@@ -3,7 +3,7 @@ import type { Form, Unlock } from '../core/pack'
 const number = new Intl.NumberFormat('en', { maximumFractionDigits: 2 })
 
 export const rate = (perMin: number, form: Form | undefined) =>
-  `${number.format(perMin)}${form === 'solid' ? '' : ' m³'}/min`
+  form === 'power' ? power(perMin) : `${number.format(perMin)}${form === 'solid' ? '' : ' m³'}/min`
 
 export const seconds = (sec: number) => `${number.format(sec)} s`
 

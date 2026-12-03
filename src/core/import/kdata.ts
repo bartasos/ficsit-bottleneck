@@ -2,6 +2,7 @@ import { unzipSync } from 'fflate'
 import * as v from 'valibot'
 import {
   PACK_SCHEMA_VERSION,
+  POWER,
   type DataPack,
   type Flow,
   type Form,
@@ -70,7 +71,21 @@ const RawMachine = v.object({
   clock: v.object({ min: Num, max: Num }),
   power: v.object({ consumption: v.object({ average: Num }), exponent: Num }),
   productionBoost: v.nullish(v.object({ slots: v.number() })),
+  progressionIds: v.optional(v.array(Id), []),
+  /** Refined Power generators: power by the RPM of the attached turbine. */
+  rpmGeneratorProfile: v.nullish(v.object({ curve: v.array(v.object({ rpm: Num, power: Num })) })),
   sourceMod: v.string(),
+})
+
+/** How SF+ runs a special recipe: the buildings involved and what limits them. */
+const Assembly = v.object({
+  id: Id,
+  roles: v.array(v.object({ id: v.string(), machineIds: v.array(Id) })),
+  turbineRpm: v.nullish(Num),
+  unsupportedReason: v.nullish(v.string()),
+  airCollectorProfile: v.nullish(
+    v.object({ partId: Id, minimumAmount: Num, maximumAmount: Num, productionTime: Num }),
+  ),
 })
 
 const Progression = v.object({ id: Id, name: v.string(), tier: v.number() })
@@ -81,6 +96,7 @@ const Catalog = {
   machines: v.object({ machines: v.array(RawMachine) }),
   progression: v.object({ progression: v.array(Progression) }),
   special: v.object({
+    assemblies: v.optional(v.array(Assembly), []),
     resourceSources: v.array(v.object({ resourceIds: v.array(Id) })),
     transports: v.optional(
       v.array(
@@ -110,6 +126,20 @@ function unlockKind(progressionId: string): UnlockKind {
 }
 
 const iconEntry = (icon: string) => `assets/static/wiki${icon}.png`
+
+const TURBINE_NOTE =
+  'Power at the turbine’s full RPM on the best generator it fits, one generator per turbine; the export does not verify the platform.'
+
+// ponytail: straight lines between curve keys, not the game's cubic tangents; every turbine
+// RPM in the SF+ export sits on a key or past the last one (verified 2026-12)
+function curvePower(curve: { rpm: number; power: number }[], rpm: number): number {
+  const keys = [...curve].sort((a, b) => a.rpm - b.rpm)
+  const i = keys.findIndex((k) => k.rpm >= rpm)
+  const [a, b] = [keys[i - 1], keys[i]]
+  if (!b) return keys.at(-1)?.power ?? 0
+  if (!a || b.rpm === rpm) return b.power
+  return a.power + ((b.power - a.power) * (rpm - a.rpm)) / (b.rpm - a.rpm)
+}
 
 /** Reads a `ProductionModeler.kdata` export (KModelerExporter) into a DataPack. Throws on an unusable file. */
 export function importKdata(zip: Uint8Array): KdataImport {
@@ -148,6 +178,7 @@ export function importKdata(zip: Uint8Array): KdataImport {
   const special = read('catalog/special.json', Catalog.special)
   // what miners, pumps and extractors take from the map
   const extracted = new Set(special.resourceSources.flatMap((s) => s.resourceIds))
+  const assemblies = new Map(special.assemblies.map((a) => [a.id, a]))
 
   const warnings: string[] = []
   const unlocks = (ids: string[], what: string): Unlock[] =>
@@ -192,6 +223,34 @@ export function importKdata(zip: Uint8Array): KdataImport {
     }
     const producers = r.producerIds.filter((id) => rawMachines.has(id))
     producers.forEach((id) => machineIds.add(id))
+    // Air, turbines, seed extraction: no unlock of their own, they come with the building
+    const unlockIds = r.progressionIds.length
+      ? r.progressionIds
+      : [...new Set(producers.flatMap((id) => rawMachines.get(id)?.progressionIds ?? []))]
+    const assembly = r.assemblyId == null ? undefined : assemblies.get(r.assemblyId)
+    const outputs = flows('output')
+    let note = assembly?.unsupportedReason ?? null
+    if (assembly?.turbineRpm != null) {
+      const rpm = assembly.turbineRpm
+      const generators = assembly.roles.filter((g) => g.id === 'generator')
+      const mw = Math.max(
+        0,
+        ...generators.flatMap((g) =>
+          g.machineIds.map((id) =>
+            curvePower(rawMachines.get(id)?.rpmGeneratorProfile?.curve ?? [], rpm),
+          ),
+        ),
+      )
+      if (mw > 0) outputs.unshift({ itemId: POWER, ratePerMin: mw }) // the main output
+      note = TURBINE_NOTE
+    }
+    const air = assembly?.airCollectorProfile
+    // amounts per cycle of productionTime seconds, fluids x1000
+    const perMin = (amount: number) =>
+      air
+        ? ((items.get(air.partId)?.form === 'solid' ? amount : amount / 1000) * 60) /
+          air.productionTime
+        : 0
     recipes.push({
       id: r.id,
       name: r.name,
@@ -199,11 +258,25 @@ export function importKdata(zip: Uint8Array): KdataImport {
       alternate: r.alternate,
       durationSec: r.duration,
       inputs: flows('input'),
-      outputs: flows('output'),
+      outputs,
       machineIds: producers,
-      unlocks: unlocks(r.progressionIds, `Recipe "${r.name}"`),
+      unlocks: unlocks(unlockIds, `Recipe "${r.name}"`),
       special: r.assemblyId != null,
+      note,
+      rateRange: air ? { min: perMin(air.minimumAmount), max: perMin(air.maximumAmount) } : null,
       mod: r.sourceMod,
+    })
+  }
+  const powered = recipes.find((r) => r.outputs.some((f) => f.itemId === POWER))
+  if (powered) {
+    items.set(POWER, {
+      id: POWER,
+      name: 'Power',
+      form: 'power',
+      icon: null,
+      stackSize: 0,
+      sinkPoints: 0,
+      mod: powered.mod,
     })
   }
 
