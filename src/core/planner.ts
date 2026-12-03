@@ -106,7 +106,12 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan 
       amplify(withRate(r, input.rates?.[r.id]), boost(machineOf(r), input.sloops?.[r.id] ?? 0)),
     )
   const raw = new Set(pack.raw)
-  const makeable = reachable(recipes, raw)
+  const loops = loopsOf(recipes)
+  const makeable = reachable(
+    recipes.filter((r) => !loops.has(r)),
+    raw,
+  )
+  const weight = supplyWeight(loops)
 
   // Rows: one balance per item. Columns: sparse entries (row -> coefficient).
   const rows = new Map<string, number>()
@@ -265,10 +270,10 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan 
   })
   // Supply levels: first avoid supplying anything but raw materials (items locked at
   // this tier, or made only by buildings the export has no rates for, like Steam from
-  // boilers), then supply as little raw as possible.
+  // boilers), then supply as little raw as possible. Each unit weighs what it holds.
   const levels = [false, true].map((isRaw) => {
     const cost = zeros()
-    supplyCols.forEach(([id, c]) => (cost[c] = raw.has(id) === isRaw ? 1 : 0))
+    supplyCols.forEach(([id, c]) => (cost[c] = raw.has(id) === isRaw ? weight(id) : 0))
     return cost
   })
 
@@ -367,13 +372,11 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput): Plan 
 }
 
 /**
- * Items the recipes can make from raw materials and from items nothing makes.
- * Loop recipes don't count as a first source of anything: one that needs its own
- * output (Coolant in, less Coolant out), or one that undoes another (Unpackage
- * Steam needs Packaged Steam, which needs Steam). So at a tier without boilers,
- * Steam is a material to supply, and Steel made with it is still makeable.
+ * Loop recipes, which don't count as a first source of anything: one that needs
+ * its own output (Coolant in, less Coolant out), or one that undoes another
+ * (Unpackage Steam needs Packaged Steam, which needs Steam).
  */
-function reachable(recipes: Recipe[], raw: Set<string>): Set<string> {
+function loopsOf(recipes: Recipe[]): Set<Recipe> {
   const makers = new Map<string, Recipe[]>()
   for (const r of recipes) {
     for (const f of r.outputs) makers.set(f.itemId, [...(makers.get(f.itemId) ?? []), r])
@@ -386,7 +389,15 @@ function reachable(recipes: Recipe[], raw: Set<string>): Set<string> {
         (makers.get(i.itemId) ?? []).some((s) => s.inputs.some((f) => outs.has(f.itemId))),
     )
   }
-  const sources = recipes.filter((r) => !loop(r))
+  return new Set(recipes.filter(loop))
+}
+
+/**
+ * Items the source recipes (no loops) can make from raw materials and from items
+ * nothing makes. So at a tier without boilers, Steam is a material to supply, and
+ * Steel made with it is still makeable.
+ */
+function reachable(sources: Recipe[], raw: Set<string>): Set<string> {
   const outputs = new Set(sources.flatMap((r) => r.outputs.map((f) => f.itemId)))
   const made = new Set<string>()
   const have = (id: string) => raw.has(id) || !outputs.has(id) || made.has(id)
@@ -400,6 +411,27 @@ function reachable(recipes: Recipe[], raw: Set<string>): Set<string> {
     })
   }
   return made
+}
+
+/**
+ * What one unit of an item weighs as supply: 1, except an item a loop recipe takes
+ * apart on its own (Unpackage Steam: Packaged Steam → 2 Steam + Empty Fluid Tank),
+ * which weighs what it gives (3), so a packed form never costs less than its contents.
+ */
+function supplyWeight(loops: Set<Recipe>): (id: string) => number {
+  const parts = new Map<string, Flow[]>()
+  for (const r of loops) {
+    const [input, ...more] = r.inputs
+    if (!input || more.length || r.outputs.some((f) => f.itemId === input.itemId)) continue
+    const per = (f: Flow) => ({ itemId: f.itemId, ratePerMin: f.ratePerMin / input.ratePerMin })
+    parts.set(input.itemId, r.outputs.map(per))
+  }
+  const weight = (id: string, path: string[]): number => {
+    const of = parts.get(id)
+    if (!of || path.includes(id)) return 1
+    return of.reduce((sum, f) => sum + f.ratePerMin * weight(f.itemId, [...path, id]), 0)
+  }
+  return (id) => weight(id, [])
 }
 
 /** The recipe with its first output at `rate` per building, the other flows in proportion. */

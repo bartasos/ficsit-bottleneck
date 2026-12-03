@@ -57,6 +57,7 @@ const pack: DataPack = {
     'Packaged Oil',
     'Plastic',
     'Steam',
+    'Packaged Steam',
   ].map(item),
   raw: ['Iron Ore', 'Copper Ore', 'Oil'],
   machines: [],
@@ -76,6 +77,22 @@ const pack: DataPack = {
       [
         ['Oil', 60],
         ['Canister', 60],
+      ],
+    ),
+    recipe(
+      'Package Steam',
+      [
+        ['Steam', 40],
+        ['Canister', 20],
+      ],
+      [['Packaged Steam', 20]],
+    ),
+    recipe(
+      'Unpackage Steam',
+      [['Packaged Steam', 20]],
+      [
+        ['Steam', 40],
+        ['Canister', 20],
       ],
     ),
     recipe('Refine', [['Oil', 30]], [['Plastic', 20]]),
@@ -199,6 +216,13 @@ describe('planChain', () => {
 
   it('supplies raw materials that a recipe also outputs, not what they make', () => {
     expect(rates(run({ targets: [fixed('Plastic', 20)] }).supply)).toEqual({ Oil: 30 })
+  })
+
+  it('supplies a material, not its packed form, when both can be supplied', () => {
+    // a Packaged Steam holds 2 Steam: fewer units, but not less material
+    const plan = run({ targets: [fixed('Steam', 40)] })
+    expect(rates(plan.supply)).toEqual({ Steam: 40 })
+    expect(plan.runs).toEqual([])
   })
 
   it('supplies an item only a catalyst loop makes', () => {

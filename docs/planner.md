@@ -77,6 +77,16 @@ rule, intermediates like Computers would be supplied outright.
 locked at this tier, or made only by buildings without exported rates, like
 Steam from boilers), then raw supply.
 
+**A unit of supply weighs what it holds.** Each unit counts 1, except an
+item that an allowed loop recipe takes apart on its own: it counts as what
+that recipe gives per unit. Unpackage Steam turns 1 Packaged Steam into
+2 m³ Steam and 1 Empty Fluid Tank, so Packaged Steam weighs 3. Counted in
+plain units, the packed form won whenever both forms could be supplied
+(Steam from boilers, Ionized Fuel before its tier): it needs fewer units.
+Weighed, supplying a packed item never beats supplying its contents, so a
+Packaged Steam target at a tier without boilers is planned as supplied
+Steam, packed in tanks the chain makes from raw.
+
 The solve:
 
 1. **Fixed targets alone:** least supply, level by level → the base supply.
@@ -105,10 +115,10 @@ On the SF+ export a solve takes 15–80 ms, on the main thread.
 
 ## Known limits
 
-- **Units of supply are not weighed.** Supply is summed in plain items and
-  m³, so when two forms of one material can both be supplied, the planner
-  picks whichever needs fewer units: a Computer chain supplied Packaged Air
-  instead of Air.
+- **Different materials are summed in plain units.** Within a level, 1 m³
+  of Water weighs as much as one Siterite Ore, so of two routes the planner
+  takes the one needing fewer units, not the one easier to supply. Only
+  packed forms are weighed, by what they hold.
 - **One limit per recipe, a clock is a maximum.** A range on one port, or
   limits on two, are not offered. A building count is a maximum too: it
   caps the recipe, and the buildings it sets clock down to what the chain
