@@ -37,17 +37,20 @@ Strictness lives in `tsconfig.json`: `strict`, `noUncheckedIndexedAccess`
 
 ## Deploy
 
-The app is served by **Cloudflare Workers** as static files: `wrangler.jsonc`
-points Cloudflare at `dist/`, with no Worker code yet. Workers Builds is
-connected to the GitHub repo and deploys `main` on every push:
+The app is served by **Cloudflare Workers** as static files at
+<https://ficsit-bottleneck.bartasos.workers.dev>: `wrangler.jsonc` points
+Cloudflare at `dist/`, with no Worker code yet. Workers Builds is connected
+to the GitHub repo and deploys `main` on every push:
 
 - Build command: `pnpm build` (Node 24 and the pinned pnpm come from the
   build image and `packageManager`).
 - Deploy command: `npx wrangler deploy`.
 
-The Worker's name in the Cloudflare dashboard must match `name` in
-`wrangler.jsonc`. No Cloudflare token or secret lives in the repo: the
-dashboard holds the connection.
+The Worker's name in the Cloudflare dashboard (`ficsit-bottleneck`) must
+match `name` in `wrangler.jsonc`; the URL is `<name>.<account subdomain>.workers.dev`,
+and the account subdomain is changed on the Workers & Pages page. No
+Cloudflare token or secret lives in the repo: the dashboard holds the
+connection.
 
 ## Tests
 
