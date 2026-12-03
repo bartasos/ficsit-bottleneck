@@ -100,20 +100,29 @@ when you want the detail.
 Every change is saved at once; there is no save button
 ([architecture.md](architecture.md#versioning)).
 
-- **Top bar:** a picker of every plan, and a `⋯` menu: new plan, rename,
-  duplicate, export to file, import from file, delete. A plan file
-  (`<name>.bottleneck.json`) dropped on the window is imported as a new
-  plan; a `.kdata` dropped there is still game data.
+- **Top bar:** a picker of every plan (shared ones marked "· shared"),
+  and a `⋯` menu: new plan, rename, duplicate, export to file, import from
+  file, delete. The menu closes on a click outside it or Escape. A plan
+  file (`<name>.bottleneck.json`) dropped on the window is imported as a
+  new plan; a `.kdata` dropped there is still game data.
+- **Save status**, next to the menu: "Saving…", then "✓ Saved" (it
+  flashes green on every save; the tooltip says where and when). A shared
+  plan shows "Syncing…" until the room confirms it stored the edit, and
+  "Not synced" (accent) for edits made while offline. "Not saved" (danger)
+  if the browser refused to save.
 - **Game data changed:** a plan opened with game data that changed
   recipes of its chain says so at the top of the right panel, naming the
   changed and the gone ones; changed recipe cards, and module cards holding
   one, carry a "Changed" chip until "Got it".
 - **Missing items:** products or resources that are not in the current
   game data are left out of the plan, and the right panel counts them.
-- **Sharing** ([collaboration.md](collaboration.md)): "Share…" in the
-  menu shows the plan's link to copy. While the plan is shared the top bar
-  shows "Live · n here" in green, "Connecting…" or "Offline, retrying",
-  and the menu has "Copy share link…" and "Stop sharing".
+- **Sharing** ([collaboration.md](collaboration.md)): "Share" in the top
+  bar shares the plan and copies its link in one click. While the plan is
+  shared the button is "Copy link", next to "● n here" in green,
+  "Connecting…" or "Offline"; "Stop sharing" is in the menu. Without
+  clipboard access the link comes up to copy by hand.
+- **Joined without game data:** opening a share link before importing
+  game data says whose plan you are in and how to import yours.
 - **Other game data:** a shared plan made from game data that differs from
   yours says so at the top of the right panel, with the mods only one side
   has.
@@ -124,6 +133,6 @@ Every change is saved at once; there is no save button
 
 Defined once as custom properties in `src/app.css`: `--bg`, `--panel`,
 `--raised`, `--border`, `--text`, `--muted`, `--accent` (with
-`--accent-text` on top of it), `--danger`, `--good` (power to spare), plus
-`--radius`. Components use
-the variables, never literal colours.
+`--accent-text` on top of it), `--danger`, `--good` (power to spare,
+live, saved), plus `--radius`. Components use the variables, never literal
+colours.

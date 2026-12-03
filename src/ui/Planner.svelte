@@ -72,7 +72,7 @@
     if (fresh && !stale.changed.length && !stale.gone.length) plan.stamp = fresh
   })
   $effect(() => {
-    app.save($state.snapshot(plan)).catch((e: unknown) => (app.error = `Saving failed: ${e}`))
+    void app.save($state.snapshot(plan))
   })
 
   // a shared plan made from other game data can give someone else a different chain

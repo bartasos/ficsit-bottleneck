@@ -45,6 +45,7 @@ export class PlanRoom extends DurableObject<Env> {
     }
     // ponytail: the whole state on every edit; fine for KB-sized plans, batch with an alarm if writes add up
     await this.ctx.storage.put('doc', Y.encodeStateAsUpdate(this.doc))
+    ws.send(JSON.stringify({ saved: true })) // one per update, in order: the sender counts them
     for (const peer of this.ctx.getWebSockets()) if (peer !== ws) peer.send(update)
   }
 

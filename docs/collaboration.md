@@ -6,8 +6,9 @@ accounts.
 
 ## Sharing
 
-- **Share…** in the plan menu gives the plan a **room**, named by a random
-  UUID. The share link is the app's address with `#join=<room>`. Anyone who
+- **Share** in the top bar gives the plan a **room**, named by a random
+  UUID, and copies the share link: the app's address with `#join=<room>`.
+  While shared, the same button is **Copy link**. Anyone who
   has the link can edit the plan: there is no other access control, so the
   link is the secret.
 - Opening a link makes a local copy of the plan (or opens the copy this
@@ -48,10 +49,16 @@ plan offers); every other path is a static file from `dist/`.
 1. On connect the room sends its whole Yjs state, and the client sends its
    own whole state back: what changed while it was away. Yjs ignores what
    it already has.
-2. Every update a client sends is applied to the room's doc, stored, and
-   passed on to everyone else in the room.
+2. Every update a client sends is applied to the room's doc, stored,
+   confirmed to the sender with `{"saved": true}` as text, and passed on to
+   everyone else in the room.
 3. On every join and leave the room sends `{"peers": n}` as text; the top
-   bar shows "Live · n here".
+   bar shows "● n here".
+
+The client counts its updates against the confirmations: the top bar says
+"Syncing…" while any is unconfirmed, and "Not synced" when edits were made
+offline or a connection dropped before confirming them; the next connection
+sends the whole state, which settles both.
 
 A client sends nothing until the room's state has arrived, so a
 newcomer's blank copy never overwrites the plan; only a room that turns

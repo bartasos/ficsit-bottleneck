@@ -18,6 +18,10 @@ export class Room {
   peers = $state(1)
   /** The game data the plan was shared from, once someone else's fields arrived. */
   madeWith = $state.raw<MadeWith | null>(null)
+  /** Edits sent and not yet confirmed stored by the room. */
+  pending = $state(0)
+  /** Edits made while disconnected: they go with the next connection. */
+  waiting = $state(false)
 
   readonly id: string
   private local: () => Shared
@@ -39,8 +43,10 @@ export class Room {
     this.local = local
     this.onChange = onChange
     this.doc.on('update', (update: Uint8Array, origin: unknown) => {
-      if (origin !== REMOTE && this.socket?.readyState === WebSocket.OPEN)
-        this.socket.send(bytes(update))
+      if (origin === REMOTE) return
+      if (this.socket?.readyState !== WebSocket.OPEN) return void (this.waiting = true)
+      this.socket.send(bytes(update))
+      this.pending++
     })
     this.fields.observe((event) => {
       if (event.transaction.origin === REMOTE) this.onChange(this.fields.toJSON())
@@ -72,11 +78,16 @@ export class Room {
     this.socket = socket
     this.status = 'connecting'
     // the whole state, so edits made while away reach the room; Yjs ignores what it has
-    socket.onopen = () => socket.send(bytes(Y.encodeStateAsUpdate(this.doc)))
+    socket.onopen = () => {
+      socket.send(bytes(Y.encodeStateAsUpdate(this.doc)))
+      this.pending = 1
+      this.waiting = false
+    }
     socket.onmessage = (e: MessageEvent<ArrayBuffer | string>) => {
       if (typeof e.data === 'string') {
-        const { peers } = JSON.parse(e.data) as { peers?: unknown }
+        const { peers, saved } = JSON.parse(e.data) as { peers?: unknown; saved?: unknown }
         if (typeof peers === 'number') this.peers = peers
+        if (saved === true) this.pending = Math.max(0, this.pending - 1)
         return
       }
       Y.applyUpdate(this.doc, new Uint8Array(e.data), REMOTE)
@@ -89,6 +100,9 @@ export class Room {
     }
     socket.onclose = () => {
       if (this.left) return
+      // unconfirmed edits may not have arrived: the next connection sends the whole state
+      if (this.pending) this.waiting = true
+      this.pending = 0
       this.status = 'offline'
       setTimeout(() => this.connect(), Math.min(30_000, 1000 * 2 ** this.retries++))
     }

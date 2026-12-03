@@ -2,6 +2,7 @@
   import { app } from './state.svelte'
   import DataBrowser from './ui/DataBrowser.svelte'
   import Planner from './ui/Planner.svelte'
+  import PlanStatus from './ui/PlanStatus.svelte'
 
   app.init()
 
@@ -19,6 +20,7 @@
   }
 
   let menu = $state(false)
+  let menuEl = $state<HTMLElement>()
   // every menu entry closes the menu
   const pick = (action: () => void) => () => {
     menu = false
@@ -28,24 +30,11 @@
     const name = prompt('Plan name', app.plan?.name)?.trim()
     if (name) app.renamePlan(name)
   }
-  async function share() {
-    const link = await app.sharePlan()
-    if (link) prompt('Anyone with this link can edit this plan with you. Copy it:', link)
-  }
   function stopSharing() {
     if (confirm('Stop sharing? You keep your copy; the others keep theirs and stay in.')) {
       app.stopSharing()
     }
   }
-  const status = $derived(
-    !app.room
-      ? null
-      : app.room.status === 'live'
-        ? `Live · ${app.room.peers} here`
-        : app.room.status === 'connecting'
-          ? 'Connecting…'
-          : 'Offline, retrying',
-  )
 
   function removePlan() {
     if (confirm(`Delete the plan "${app.plan?.name}"? Export it first to keep a copy.`)) {
@@ -62,6 +51,12 @@
 
 <svelte:window
   onhashchange={() => app.joinLink()}
+  onpointerdown={(e) => {
+    if (menu && !menuEl?.contains(e.target as Node)) menu = false
+  }}
+  onkeydown={(e) => {
+    if (e.key === 'Escape') menu = false
+  }}
   ondragover={(e) => e.preventDefault()}
   ondrop={(e) => {
     e.preventDefault()
@@ -83,19 +78,18 @@
           value={app.plan.id}
           onchange={(e) => app.openPlan(e.currentTarget.value)}
         >
-          {#each app.plans as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+          {#each app.plans as p (p.id)}
+            <option value={p.id}>{p.name}{p.room ? ' · shared' : ''}</option>
+          {/each}
         </select>
-        <details class="menu" bind:open={menu}>
+        <details class="menu" bind:open={menu} bind:this={menuEl}>
           <summary class="button" aria-label="Plan actions">⋯</summary>
           <div class="items">
             <button onclick={pick(() => app.newPlan())}>New plan</button>
             <button onclick={pick(rename)}>Rename…</button>
             <button onclick={pick(() => app.copyPlan())}>Duplicate</button>
             {#if app.plan.room}
-              <button onclick={pick(share)}>Copy share link…</button>
               <button onclick={pick(stopSharing)}>Stop sharing</button>
-            {:else}
-              <button onclick={pick(share)}>Share…</button>
             {/if}
             <button onclick={pick(() => app.exportPlan())}>Export to file</button>
             <label class="button">
@@ -114,11 +108,7 @@
             <button class="danger" onclick={pick(removePlan)}>Delete</button>
           </div>
         </details>
-        {#if status}
-          <span class="status" class:on={app.room?.status === 'live'} title="Edited together, live">
-            {status}
-          </span>
-        {/if}
+        <PlanStatus />
       </div>
     {/if}
     <span class="spacer"></span>
@@ -169,7 +159,15 @@
       {#key `${app.current.id} ${app.plan.id}`}<Planner data={app.current} plan={app.plan} />{/key}
     {:else if !app.busy}
       <div class="empty">
-        <h1>No game data yet</h1>
+        {#if app.plan?.room}
+          <h1>You're in “{app.plan.name}”</h1>
+          <p>
+            Someone shared this plan with you. Each of you sees the chain with your own game data,
+            so import yours to see it.
+          </p>
+        {:else}
+          <h1>No game data yet</h1>
+        {/if}
         <p>
           In Satisfactory with KModelerExporter installed, type <code>/modeler-generate</code> in chat.
         </p>
@@ -212,10 +210,14 @@
     min-width: 0;
     max-width: 360px;
   }
+  header :is(button, .button) {
+    white-space: nowrap;
+  }
+  /* the plan and its status stay whole; the game data picker gives way first */
   .plan {
     display: flex;
+    flex-shrink: 0;
     gap: 4px;
-    min-width: 0;
     margin-left: 12px;
   }
   .menu {
@@ -249,19 +251,6 @@
   }
   .danger {
     color: var(--danger);
-  }
-  .status {
-    align-self: center;
-    padding: 3px 10px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    font-size: 12px;
-    color: var(--muted);
-    white-space: nowrap;
-  }
-  .status.on {
-    border-color: var(--good);
-    color: var(--good);
   }
   nav .active {
     border-color: var(--accent);

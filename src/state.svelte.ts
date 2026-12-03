@@ -68,6 +68,10 @@ class AppState {
   plan = $state<PlanDoc | null>(null)
   /** The open plan's live connection, while it is shared. */
   room = $state.raw<Room | null>(null)
+  /** Plan writes to IndexedDB under way, for the top bar's save status. */
+  saving = $state(0)
+  savedAt = $state<number | null>(null)
+  saveFailed = $state(false)
 
   async init() {
     await this.guard(async () => {
@@ -103,7 +107,22 @@ class AppState {
   /** Saves the open plan here, and sends what changed to the others when it is shared. */
   save(plan: PlanDoc) {
     this.room?.push(sharedOf(plan))
-    return savePlan(plan)
+    return this.store(plan)
+  }
+
+  /** Writes a plan to IndexedDB; a failure shows in the top bar and as an error. */
+  private async store(plan: PlanDoc) {
+    this.saving++
+    try {
+      await savePlan(plan)
+      this.savedAt = Date.now()
+      this.saveFailed = false
+    } catch (e) {
+      this.saveFailed = true
+      this.error = `Saving failed: ${e instanceof Error ? e.message : e}`
+    } finally {
+      this.saving--
+    }
   }
 
   /** Shares the open plan, if it isn't yet, and gives its link. */
@@ -126,7 +145,7 @@ class AppState {
     this.room?.leave()
     this.room = null
     plan.room = undefined
-    await savePlan($state.snapshot(plan))
+    await this.store($state.snapshot(plan))
     this.plans = await listPlans()
   }
 
@@ -173,7 +192,7 @@ class AppState {
     for (const key of Object.keys(input) as (keyof typeof input)[]) {
       if (!same(plan.input[key], input[key])) Object.assign(plan.input, { [key]: input[key] })
     }
-    savePlan($state.snapshot(plan)).catch((e: unknown) => (this.error = `Saving failed: ${e}`))
+    void this.store($state.snapshot(plan))
   }
 
   newPlan() {
