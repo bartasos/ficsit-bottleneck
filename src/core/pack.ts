@@ -27,6 +27,7 @@ export type Recipe = {
   icon: string | null
   alternate: boolean
   durationSec: number
+  /** One flow per item; an item can be both input and output. */
   inputs: Flow[]
   outputs: Flow[]
   machineIds: string[]

@@ -74,6 +74,11 @@ function kdata(overrides: Record<string, unknown> = {}) {
           progressionIds: [],
           assemblyId: 'Farm',
         }),
+        recipe('Recipe_Mono', [
+          port(ORE, 'input', '12'),
+          port(INGOT, 'output', '15'),
+          port(INGOT, 'output', '15'),
+        ]),
         recipe('Recipe_Building', [port(INGOT, 'input', '1')], { excludedFromModeler: true }),
         recipe('Recipe_Ghost', [port('/Game/Parts/Desc_Nope', 'input', '1')]),
       ],
@@ -149,6 +154,10 @@ describe('importKdata', () => {
     expect(wet?.durationSec).toBeCloseTo(193 / 146)
   })
 
+  it('merges ports of the same item into one flow', () => {
+    expect(byId.get('Recipe_Mono')?.outputs).toEqual([{ itemId: INGOT, ratePerMin: 30 }])
+  })
+
   it('drops excluded recipes and warns about unknown items', () => {
     expect(byId.has('Recipe_Building')).toBe(false)
     expect(byId.has('Recipe_Ghost')).toBe(false)
@@ -222,6 +231,7 @@ describe('pack helpers', () => {
       'Recipe_IronIngot',
       'Recipe_Wet',
       'Recipe_Alt',
+      'Recipe_Mono',
     ])
     expect(index.usedIn.get(WATER)?.map((r) => r.id)).toEqual(['Recipe_Wet'])
   })

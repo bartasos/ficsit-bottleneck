@@ -42,6 +42,9 @@ Rules learned from the data:
   `"193/146"`. Parse both forms.
 - **Recipe ports** carry `amount` per cycle **and** `perMinute` already
   computed, plus `chance` (all `deterministic` so far).
+- **The same item can fill several ports** of one recipe: the SF+
+  "Monochrome Crushed …" recipes list two outputs of 15 Crushed X each.
+  The importer merges them into one flow with the summed rate.
 - **Fluids are stored ×1000:** 20 m³ appears as `20000`. The importer
   divides by 1000 (core works in m³ — [architecture.md](architecture.md#units)).
 - **`excludedFromModeler: true`** marks building costs and other

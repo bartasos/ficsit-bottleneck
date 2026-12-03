@@ -153,14 +153,17 @@ export function importKdata(zip: Uint8Array): KdataImport {
       warnings.push(`Recipe "${r.name}" skipped: unknown item ${unknown.partId}`)
       continue
     }
-    const flows = (direction: 'input' | 'output'): Flow[] =>
-      r.ports
-        .filter((p) => p.direction === direction)
-        .map((p) => ({
-          itemId: p.partId,
-          // fluids are exported x1000 (20 m³ = 20000)
-          ratePerMin: items.get(p.partId)?.form === 'solid' ? p.perMinute : p.perMinute / 1000,
-        }))
+    const flows = (direction: 'input' | 'output'): Flow[] => {
+      const rates = new Map<string, number>()
+      for (const p of r.ports) {
+        if (p.direction !== direction) continue
+        // fluids are exported x1000 (20 m³ = 20000)
+        const rate = items.get(p.partId)?.form === 'solid' ? p.perMinute : p.perMinute / 1000
+        // the same item can fill two ports (SF+ Monochrome Crushed …): one flow, summed
+        rates.set(p.partId, (rates.get(p.partId) ?? 0) + rate)
+      }
+      return [...rates].map(([itemId, ratePerMin]) => ({ itemId, ratePerMin }))
+    }
     const producers = r.producerIds.filter((id) => rawMachines.has(id))
     producers.forEach((id) => machineIds.add(id))
     recipes.push({
