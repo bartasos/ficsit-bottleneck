@@ -5,10 +5,9 @@
   import { assign, autoModules, inGraph, type Module } from '../core/modules'
   import type { Flow } from '../core/pack'
   import { planChain, type RecipeRun, type Target } from '../core/planner'
-  import { changes, stampOf, type PlanDoc } from '../core/plans'
+  import { changes, madeWith, stampOf, type PlanDoc } from '../core/plans'
   import { loadSolver } from '../solver'
   import { app, windowsKey, type LoadedPack } from '../state.svelte'
-  import { savePlan } from '../storage'
   import type { ChainActions, Win } from './chain-context'
   import ChainCanvas from './ChainCanvas.svelte'
   import { percent, rate } from './format'
@@ -73,7 +72,19 @@
     if (fresh && !stale.changed.length && !stale.gone.length) plan.stamp = fresh
   })
   $effect(() => {
-    savePlan($state.snapshot(plan)).catch((e: unknown) => (app.error = `Saving failed: ${e}`))
+    app.save($state.snapshot(plan)).catch((e: unknown) => (app.error = `Saving failed: ${e}`))
+  })
+
+  // a shared plan made from other game data can give someone else a different chain
+  const differs = $derived.by(() => {
+    const theirs = app.room?.madeWith
+    if (!theirs) return null
+    const mine = madeWith(data.pack)
+    if (mine.hash === theirs.hash) return null
+    return {
+      theirs: theirs.mods.filter((m) => !mine.mods.includes(m)),
+      mine: mine.mods.filter((m) => !theirs.mods.includes(m)),
+    }
   })
 
   // svelte-ignore state_referenced_locally
@@ -363,6 +374,20 @@
         {/if}
         {#if stale.gone.length}<p>Gone: {stale.gone.join(', ')}</p>{/if}
         <button onclick={() => (stale = { changed: [], gone: [] })}>Got it</button>
+      </section>
+    {/if}
+    {#if differs}
+      <section class="notice">
+        <h3>Other game data</h3>
+        <p>
+          This plan was shared from game data that differs from yours, so your chain may not match
+          theirs.
+        </p>
+        {#if differs.theirs.length}<p>Only theirs: {differs.theirs.join(', ')}</p>{/if}
+        {#if differs.mine.length}<p>Only yours: {differs.mine.join(', ')}</p>{/if}
+        {#if !differs.theirs.length && !differs.mine.length}
+          <p>Same mods: a version or a setting differs.</p>
+        {/if}
       </section>
     {/if}
     {#if missing}

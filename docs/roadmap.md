@@ -97,7 +97,7 @@ balanced chain whose numbers check out in game.
 **Done when:** a plan survives closing the browser, and friends can open
 the site.
 
-### M10 — Real-time collaboration
+### M10 — Real-time collaboration ▶
 
 Next after M5, decided 2026-12-03.
 
@@ -109,6 +109,8 @@ Next after M5, decided 2026-12-03.
 - Everyone imports their own game data; a plan made with different game
   data (mods, versions) shows a warning.
 - Open windows, selection and zoom stay per person.
+- Built as [collaboration.md](collaboration.md) describes; checked with two
+  browsers against the local relay, not yet on the live site.
 
 **Done when:** two people editing one plan from two browsers see each
 other's changes within a second, and get the same chain.

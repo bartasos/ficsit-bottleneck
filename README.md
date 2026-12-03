@@ -4,8 +4,8 @@ Factory and production planner for Satisfactory, with support for modded
 games — first of all Satisfactory Plus. Recipes come from an export of your own
 game, so the planner always matches your game version and mod list.
 
-Early development: the stack is set up, features are not built yet. See
-[docs/roadmap.md](docs/roadmap.md).
+Live at <https://ficsit-bottleneck.bartasos.workers.dev>; still in
+development, see [docs/roadmap.md](docs/roadmap.md).
 
 ## Quick start
 

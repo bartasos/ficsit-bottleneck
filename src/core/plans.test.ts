@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { DataPack, Recipe } from './pack'
 import type { Plan } from './planner'
-import { blankPlan, changes, planFile, readPlanFile, stampOf } from './plans'
+import {
+  blankPlan,
+  changes,
+  madeWith,
+  planFile,
+  readPlanFile,
+  readShared,
+  same,
+  sharedOf,
+  stampOf,
+} from './plans'
 
 const recipe = (id: string, ratePerMin: number): Recipe => ({
   id,
@@ -96,5 +106,43 @@ describe('plan file', () => {
     const file = JSON.parse(planFile(plan))
     file.plan.input.targets[0].extra = '<script>'
     expect(readPlanFile(JSON.stringify(file), 'b').input.targets[0]).toEqual(plan.input.targets[0])
+  })
+})
+
+describe('shared plan', () => {
+  const plan = {
+    ...blankPlan('a', 'Motors'),
+    input: {
+      resources: [{ itemId: 'Ore', ratePerMin: 480 }],
+      targets: [{ itemId: 'Motor', kind: 'fixed' as const, ratePerMin: 5 }],
+      tier: 5,
+      research: false,
+    },
+    room: '00000000-0000-4000-8000-000000000000',
+  }
+
+  it('shares inputs, name and groups, but not the stamp or the room key', () => {
+    const shared = sharedOf(plan)
+    expect(Object.keys(shared).sort()).toEqual(
+      ['modules', 'name', 'rates', 'research', 'resources', 'targets', 'tier'].sort(),
+    )
+    expect(readShared(JSON.parse(JSON.stringify(shared)))).toEqual(shared)
+  })
+
+  it('refuses what someone else sent when it is not a plan', () => {
+    expect(() => readShared({ ...sharedOf(plan), tier: 'six' })).toThrow('at tier')
+  })
+
+  it('compares JSON whatever the key order', () => {
+    expect(same({ a: 1, b: [{ x: 1, y: 2 }] }, { b: [{ y: 2, x: 1 }], a: 1 })).toBe(true)
+    expect(same({ a: 1 }, { a: 2 })).toBe(false)
+    expect(same([1, 2], [2, 1])).toBe(false)
+  })
+
+  it('tells game data apart by its recipes, not their order', () => {
+    const a = recipe('Ingot', 30)
+    const b = recipe('Plate', 20)
+    expect(madeWith(pack([a, b])).hash).toBe(madeWith(pack([b, a])).hash)
+    expect(madeWith(pack([a, recipe('Plate', 25)])).hash).not.toBe(madeWith(pack([a, b])).hash)
   })
 })

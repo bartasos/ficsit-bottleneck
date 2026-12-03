@@ -28,6 +28,25 @@
     const name = prompt('Plan name', app.plan?.name)?.trim()
     if (name) app.renamePlan(name)
   }
+  async function share() {
+    const link = await app.sharePlan()
+    if (link) prompt('Anyone with this link can edit this plan with you. Copy it:', link)
+  }
+  function stopSharing() {
+    if (confirm('Stop sharing? You keep your copy; the others keep theirs and stay in.')) {
+      app.stopSharing()
+    }
+  }
+  const status = $derived(
+    !app.room
+      ? null
+      : app.room.status === 'live'
+        ? `Live · ${app.room.peers} here`
+        : app.room.status === 'connecting'
+          ? 'Connecting…'
+          : 'Offline, retrying',
+  )
+
   function removePlan() {
     if (confirm(`Delete the plan "${app.plan?.name}"? Export it first to keep a copy.`)) {
       app.removePlan()
@@ -42,6 +61,7 @@
 </script>
 
 <svelte:window
+  onhashchange={() => app.joinLink()}
   ondragover={(e) => e.preventDefault()}
   ondrop={(e) => {
     e.preventDefault()
@@ -71,6 +91,12 @@
             <button onclick={pick(() => app.newPlan())}>New plan</button>
             <button onclick={pick(rename)}>Rename…</button>
             <button onclick={pick(() => app.copyPlan())}>Duplicate</button>
+            {#if app.plan.room}
+              <button onclick={pick(share)}>Copy share link…</button>
+              <button onclick={pick(stopSharing)}>Stop sharing</button>
+            {:else}
+              <button onclick={pick(share)}>Share…</button>
+            {/if}
             <button onclick={pick(() => app.exportPlan())}>Export to file</button>
             <label class="button">
               Import from file…
@@ -88,6 +114,11 @@
             <button class="danger" onclick={pick(removePlan)}>Delete</button>
           </div>
         </details>
+        {#if status}
+          <span class="status" class:on={app.room?.status === 'live'} title="Edited together, live">
+            {status}
+          </span>
+        {/if}
       </div>
     {/if}
     <span class="spacer"></span>
@@ -218,6 +249,19 @@
   }
   .danger {
     color: var(--danger);
+  }
+  .status {
+    align-self: center;
+    padding: 3px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .status.on {
+    border-color: var(--good);
+    color: var(--good);
   }
   nav .active {
     border-color: var(--accent);

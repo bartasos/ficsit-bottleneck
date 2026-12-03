@@ -110,6 +110,13 @@ Every change is saved at once; there is no save button
   one, carry a "Changed" chip until "Got it".
 - **Missing items:** products or resources that are not in the current
   game data are left out of the plan, and the right panel counts them.
+- **Sharing** ([collaboration.md](collaboration.md)): "Share…" in the
+  menu shows the plan's link to copy. While the plan is shared the top bar
+  shows "Live · n here" in green, "Connecting…" or "Offline, retrying",
+  and the menu has "Copy share link…" and "Stop sharing".
+- **Other game data:** a shared plan made from game data that differs from
+  yours says so at the top of the right panel, with the mods only one side
+  has.
 - The first plan of a browser that used the app before plans were saved
   is the one it had then.
 

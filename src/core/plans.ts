@@ -12,6 +12,8 @@ export type PlanDoc = {
   modules: Module[] | null
   /** The chain's recipes as last seen, so new game data that changes them is flagged. */
   stamp: Stamp
+  /** The share link's key while the plan is shared. Kept by this browser: never in a file. */
+  room?: string
 }
 
 /** Recipe id → its name and a hash of its rates and buildings. */
@@ -68,24 +70,26 @@ export const planFile = ({ name, input, modules, stamp }: PlanDoc) =>
   )
 
 const Num = v.pipe(v.number(), v.finite())
+const Input = v.object({
+  resources: v.array(v.object({ itemId: v.string(), ratePerMin: Num })),
+  targets: v.array(
+    v.variant('kind', [
+      v.object({ itemId: v.string(), kind: v.literal('fixed'), ratePerMin: Num }),
+      v.object({ itemId: v.string(), kind: v.literal('share'), share: Num, priority: Num }),
+    ]),
+  ),
+  tier: Num,
+  research: v.boolean(),
+  rates: v.optional(v.record(v.string(), Num), {}),
+})
+const Modules = v.nullish(
+  v.array(v.object({ id: v.string(), name: v.string(), nodeIds: v.array(v.string()) })),
+  null,
+)
 const SavedPlan = v.object({
   name: v.string(),
-  input: v.object({
-    resources: v.array(v.object({ itemId: v.string(), ratePerMin: Num })),
-    targets: v.array(
-      v.variant('kind', [
-        v.object({ itemId: v.string(), kind: v.literal('fixed'), ratePerMin: Num }),
-        v.object({ itemId: v.string(), kind: v.literal('share'), share: Num, priority: Num }),
-      ]),
-    ),
-    tier: Num,
-    research: v.boolean(),
-    rates: v.optional(v.record(v.string(), Num), {}),
-  }),
-  modules: v.nullish(
-    v.array(v.object({ id: v.string(), name: v.string(), nodeIds: v.array(v.string()) })),
-    null,
-  ),
+  input: Input,
+  modules: Modules,
   stamp: v.optional(v.record(v.string(), v.object({ name: v.string(), hash: v.string() })), {}),
 })
 const PlanFile = v.object({ format: v.literal(FORMAT), version: v.number(), plan: v.unknown() })
@@ -115,3 +119,52 @@ export function readPlan(value: unknown): Omit<PlanDoc, 'id'> {
   const [first, ...rest] = plan.issues
   throw new Error(`Not a valid plan:\n${v.summarize([first, ...rest.slice(0, 4)])}`)
 }
+
+/** Which game data a shared plan was made with, so someone whose game data differs is told. */
+export type MadeWith = { mods: string[]; hash: string }
+
+export const madeWith = (pack: DataPack): MadeWith => ({
+  mods: pack.mods,
+  hash: hash(
+    pack.recipes
+      .map((r) => `${r.id}:${hashOf(r)}`)
+      .sort()
+      .join('|'),
+  ),
+})
+
+/** What everyone in a shared plan edits: one field per key, so edits to different fields merge. */
+export type Shared = Required<PlanInput> &
+  Pick<PlanDoc, 'name' | 'modules'> & { madeWith?: MadeWith }
+
+export const sharedOf = ({ name, input, modules }: PlanDoc): Shared => ({
+  name,
+  ...input,
+  rates: input.rates ?? {},
+  modules,
+})
+
+const SharedFields = v.object({
+  name: v.string(),
+  ...Input.entries,
+  modules: Modules,
+  madeWith: v.optional(v.object({ mods: v.array(v.string()), hash: v.string() })),
+})
+
+/** Checks the shared fields as they came from the others; unknown fields are dropped. */
+export function readShared(value: unknown): Shared {
+  const shared = v.safeParse(SharedFields, value)
+  if (shared.success) return shared.output
+  const [first, ...rest] = shared.issues
+  throw new Error(`Not a valid shared plan:\n${v.summarize([first, ...rest.slice(0, 4)])}`)
+}
+
+/** Whether two JSON values are equal, whatever the order of their keys. */
+export const same = (a: unknown, b: unknown) => canonical(a) === canonical(b)
+
+const canonical = (value: unknown) =>
+  JSON.stringify(value, (_, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : v,
+  )

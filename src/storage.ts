@@ -10,7 +10,7 @@ export type StoredPack = {
 }
 
 export type PackSummary = Omit<StoredPack, 'pack' | 'icons'> & { mods: string[] }
-export type PlanSummary = Pick<PlanDoc, 'id' | 'name'>
+export type PlanSummary = Pick<PlanDoc, 'id' | 'name' | 'room'>
 
 type Store = 'packs' | 'plans'
 let db: Promise<IDBDatabase> | undefined
@@ -58,7 +58,9 @@ export const deletePack = (id: string) => run('packs', 'readwrite', (s) => s.del
 
 export async function listPlans(): Promise<PlanSummary[]> {
   const all = await run<PlanDoc[]>('plans', 'readonly', (s) => s.getAll())
-  return all.map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
+  return all
+    .map(({ id, name, room }) => ({ id, name, room }))
+    .sort((a, b) => a.name.localeCompare(b.name))
 }
 
 export const loadPlan = (id: string) =>

@@ -1,6 +1,17 @@
 import { importKdata } from './core/import/kdata'
 import { indexPack, PACK_SCHEMA_VERSION, type DataPack, type PackIndex } from './core/pack'
-import { blankPlan, planFile, readPlan, readPlanFile, type PlanDoc } from './core/plans'
+import {
+  blankPlan,
+  madeWith,
+  planFile,
+  readPlan,
+  readPlanFile,
+  readShared,
+  same,
+  sharedOf,
+  type PlanDoc,
+  type Shared,
+} from './core/plans'
 import {
   deletePack,
   deletePlan,
@@ -14,6 +25,7 @@ import {
   type PlanSummary,
   type StoredPack,
 } from './storage'
+import { Room } from './sync.svelte'
 
 export type LoadedPack = {
   id: string
@@ -28,6 +40,8 @@ const PLAN_KEY = 'bottleneck.plan'
 /** Where a plan's open windows are kept: they belong to this browser, not to the plan. */
 export const windowsKey = (planId: string) => `bottleneck.windows.${planId}`
 const newId = () => crypto.randomUUID()
+/** A share link: the app's address with the room's key after `#join=`. */
+const JOIN = /^#join=([0-9a-f-]{36})$/
 
 /** The one plan kept in localStorage before plans were saved (roadmap M5); drop once no such browser is left. */
 function legacyPlan(id: string): PlanDoc | null {
@@ -52,6 +66,8 @@ class AppState {
   plans = $state.raw<PlanSummary[]>([])
   /** The open plan; the planner edits it in place and saves it. */
   plan = $state<PlanDoc | null>(null)
+  /** The open plan's live connection, while it is shared. */
+  room = $state.raw<Room | null>(null)
 
   async init() {
     await this.guard(async () => {
@@ -59,6 +75,7 @@ class AppState {
       const id = localStorage.getItem(CURRENT_KEY) ?? this.packs[0]?.id
       if (id) await this.select(id)
       await this.openPlans()
+      await this.joinLink()
     })
   }
 
@@ -76,8 +93,87 @@ class AppState {
   async openPlan(id: string) {
     const doc = await loadPlan(id)
     if (!doc) return
+    this.room?.leave()
+    this.room = null
     this.plan = doc
     localStorage.setItem(PLAN_KEY, id)
+    if (doc.room) this.connect(doc.room)
+  }
+
+  /** Saves the open plan here, and sends what changed to the others when it is shared. */
+  save(plan: PlanDoc) {
+    this.room?.push(sharedOf(plan))
+    return savePlan(plan)
+  }
+
+  /** Shares the open plan, if it isn't yet, and gives its link. */
+  async sharePlan() {
+    const plan = this.plan
+    if (!plan) return
+    if (!plan.room) {
+      plan.room = newId()
+      await this.save($state.snapshot(plan))
+      this.plans = await listPlans()
+      this.connect(plan.room)
+    }
+    return `${location.origin}${location.pathname}#join=${plan.room}`
+  }
+
+  /** Leaves the room: the plan here goes on as this browser's own; the others keep theirs. */
+  async stopSharing() {
+    const plan = this.plan
+    if (!plan) return
+    this.room?.leave()
+    this.room = null
+    plan.room = undefined
+    await savePlan($state.snapshot(plan))
+    this.plans = await listPlans()
+  }
+
+  /** Opens the plan a share link points to, making a local copy the first time. */
+  joinLink() {
+    const room = JOIN.exec(location.hash)?.[1]
+    if (!room) return
+    history.replaceState(null, '', location.pathname + location.search)
+    const known = this.plans.find((p) => p.room === room)
+    if (known) return this.openPlan(known.id)
+    return this.add({ ...blankPlan(newId(), 'Shared plan'), room })
+  }
+
+  private connect(room: string) {
+    this.room = new Room(
+      room,
+      () => ({
+        ...sharedOf($state.snapshot(this.plan) ?? blankPlan('', '')),
+        madeWith: this.current ? madeWith(this.current.pack) : undefined,
+      }),
+      (fields) => this.applyShared(fields),
+    )
+  }
+
+  /** Takes in what someone else changed, after checking it: it comes from outside. */
+  private applyShared(fields: unknown) {
+    const plan = this.plan
+    if (!plan) return
+    let shared: Shared
+    try {
+      shared = readShared(fields)
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e)
+      this.error = `A change from someone else in this plan was not valid, so it was left out.\n${why}`
+      return
+    }
+    const { name, modules, madeWith, ...input } = shared
+    if (this.room) this.room.madeWith = madeWith ?? null
+    if (plan.name !== name) {
+      plan.name = name
+      this.plans = this.plans.map((p) => (p.id === plan.id ? { ...p, name } : p))
+    }
+    if (!same(plan.modules, modules)) plan.modules = modules
+    for (const key of Object.keys(input) as (keyof typeof input)[]) {
+      if (!same(plan.input[key], input[key])) Object.assign(plan.input, { [key]: input[key] })
+    }
+    savePlan($state.snapshot(plan)).catch((e: unknown) => (this.error = `Saving failed: ${e}`))
   }
 
   newPlan() {
@@ -87,7 +183,10 @@ class AppState {
   copyPlan() {
     const plan = this.plan && $state.snapshot(this.plan)
     if (plan)
-      return this.guard(() => this.add({ ...plan, id: newId(), name: `${plan.name} (copy)` }))
+      return this.guard(() =>
+        // a copy is this browser's own, even of a shared plan
+        this.add({ ...plan, id: newId(), name: `${plan.name} (copy)`, room: undefined }),
+      )
   }
 
   renamePlan(name: string) {
@@ -95,7 +194,7 @@ class AppState {
     if (!plan) return
     plan.name = name
     return this.guard(async () => {
-      await savePlan($state.snapshot(plan))
+      await this.save($state.snapshot(plan))
       this.plans = await listPlans()
     })
   }

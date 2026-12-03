@@ -1,6 +1,6 @@
 # Architecture
 
-## Two layers
+## Layers
 
 - **`src/core/`** — the planner itself, plain TypeScript: internal schema,
   importers, rate calculation, the planner's linear programs, the chain
@@ -11,8 +11,13 @@
   `window`. Every function is testable with Vitest in Node.
 - **UI** — `src/App.svelte` and components in `src/ui/` render core data
   and turn user actions into core calls; `src/state.svelte.ts` holds app
-  state, `src/storage.ts` the IndexedDB access. No game logic lives here:
-  if a component computes a rate, that computation belongs in core.
+  state, `src/storage.ts` the IndexedDB access, `src/sync.svelte.ts` the
+  live connection of a shared plan. No game logic lives here: if a
+  component computes a rate, that computation belongs in core.
+- **`worker/`** — the Cloudflare Worker: the relay for shared plans
+  ([collaboration.md](collaboration.md)). It moves and stores Yjs updates
+  and knows nothing of plans; the static files come from `dist/` without
+  it.
 
 The split keeps the expensive-to-get-right logic independent of the canvas
 library, and lets the solver run in a Web Worker without touching the UI.
@@ -98,5 +103,6 @@ Plans are kept in IndexedDB (store `plans`) and saved on every change.
   the plan. Another version is refused. The file is checked with Valibot
   like an export, and unknown fields are dropped.
 - Open module windows are not part of the plan: they stay in this
-  browser's `localStorage`, per plan, so collaboration (roadmap M10) never
-  syncs one person's view to another.
+  browser's `localStorage`, per plan, so sharing
+  ([collaboration.md](collaboration.md)) never syncs one person's view to
+  another. Neither the stamp nor the share link's key is in a plan file.

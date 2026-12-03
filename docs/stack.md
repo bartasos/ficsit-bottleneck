@@ -1,7 +1,9 @@
 # Stack
 
-Goal: modern, fast, lightweight. A static single-page app with no backend:
+Goal: modern, fast, lightweight. A single-page app served as static files:
 data comes from files the user imports, plans are stored in the browser.
+The only server code is the relay that passes shared plans' edits along
+([collaboration.md](collaboration.md)).
 
 ## In use
 
@@ -20,7 +22,9 @@ data comes from files the user imports, plans are stored in the browser.
 | **IndexedDB** (native, no wrapper)      | Persistence       | Holds data packs and icons, too big for `localStorage`, and plans; a few lines of promise wrapping in `src/storage.ts` cover it         |
 | **dagre** (`@dagrejs/dagre`)            | Graph layout      | Layered left-to-right layout for the chain; handles loops                                                                               |
 | **HiGHS** (`highs`, WebAssembly)        | LP solver         | The planner is a sequence of linear programs ([planner.md](planner.md)); fast and exact                                                 |
-| **Cloudflare Workers** (static assets)  | Hosting           | Free, deploys from GitHub on push ([build.md](build.md#deploy)); the collaboration relay can later run in the same Worker               |
+| **Cloudflare Workers** (static assets)  | Hosting           | Free, deploys from GitHub on push ([build.md](build.md#deploy)); a Durable Object in the same Worker relays shared plans                |
+| **Yjs**                                 | Shared plans      | A CRDT: edits from several people merge in every browser alike, so the relay only stores and passes on updates                          |
+| **Wrangler**                            | Worker tooling    | Runs the relay locally (`wrangler dev`) and deploys the Worker; pinned so local and Cloudflare builds use the same version              |
 
 Plain Vite + Svelte, **not SvelteKit**: one page, no routing, no server
 rendering. Styling is **plain CSS** — Svelte's component-scoped `<style>` plus
@@ -43,9 +47,6 @@ TypeScript 7 native compiler yet. Revisit when it does.
 
 Added when the feature that needs them is built, not before:
 
-- **Collaboration relay:** Yjs to merge edits and a Durable Object on the
-  app's Cloudflare Worker to relay them, for roadmap M10 — the first server
-  code.
 - **Web Worker for the solver:** HiGHS runs on the main thread; a solve
   takes 15–80 ms on the SF+ export. Move it to a worker when solves get
   slow enough to stutter typing.

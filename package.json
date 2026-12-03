@@ -9,13 +9,15 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:relay": "vite build && wrangler dev",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "svelte-check && prettier --check .",
+    "check": "svelte-check && tsc -p worker && prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261201.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@tsconfig/svelte": "^5.0.9",
     "prettier": "^3.10.1",
@@ -24,13 +26,15 @@
     "svelte-check": "^4.7.9",
     "typescript": "~6.0.3",
     "vite": "^8.4.1",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.170.0"
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.1.4",
     "@xyflow/svelte": "^2.0.3",
     "fflate": "^0.8.3",
     "highs": "^1.16.0",
-    "valibot": "^1.5.0"
+    "valibot": "^1.5.0",
+    "yjs": "^13.6.33"
   }
 }

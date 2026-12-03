@@ -6,7 +6,9 @@ user exports it from their own running game and imports the file, so the app
 always matches their game version, SF+ version and mod list.
 
 One repo, one app: a static, local-first web app (Svelte 5 + TypeScript +
-Vite). Repo: `github.com/bartasos/ficsit-bottleneck`.
+Vite), plus a small Cloudflare Worker that relays shared plans. Repo:
+`github.com/bartasos/ficsit-bottleneck`, live at
+<https://ficsit-bottleneck.bartasos.workers.dev>.
 
 ## Workflow for every task
 
@@ -45,21 +47,22 @@ documentation costs more than none.
 
 ## Docs
 
-| Doc                                          | Covers                                                                     |
-| -------------------------------------------- | -------------------------------------------------------------------------- |
-| [docs/writing-docs.md](docs/writing-docs.md) | How docs work here: one topic per file, naming, this table, Markdown style |
-| [docs/stack.md](docs/stack.md)               | Chosen tools and why, what is deliberately left out, planned additions     |
-| [docs/architecture.md](docs/architecture.md) | `src/core` vs UI, data flow, internal schema, units, versioning            |
-| [docs/game-data.md](docs/game-data.md)       | Export sources and importers, SF+ gaps, test data (never shipped)          |
-| [docs/roadmap.md](docs/roadmap.md)           | The planner goal, milestones M0–M10 with status and done-when checks       |
-| [docs/planner.md](docs/planner.md)           | The planner's linear programs: supply rules, solve steps, known limits     |
-| [docs/ui.md](docs/ui.md)                     | Look and feel: dark, Production Modeler-style layout, node cards, colours  |
-| [docs/build.md](docs/build.md)               | Toolchain setup, scripts, the gate before "done"                           |
-| [docs/typescript.md](docs/typescript.md)     | TypeScript conventions: strictness, naming, types, errors                  |
-| [docs/svelte.md](docs/svelte.md)             | Svelte 5 conventions: runes, components, styling, Svelte Flow              |
-| [docs/comments.md](docs/comments.md)         | Whether and when to comment                                                |
-| [docs/git-commits.md](docs/git-commits.md)   | Commit messages and branches                                               |
-| [docs/encoding.md](docs/encoding.md)         | UTF-8 without BOM, LF, whitespace                                          |
+| Doc                                            | Covers                                                                     |
+| ---------------------------------------------- | -------------------------------------------------------------------------- |
+| [docs/writing-docs.md](docs/writing-docs.md)   | How docs work here: one topic per file, naming, this table, Markdown style |
+| [docs/stack.md](docs/stack.md)                 | Chosen tools and why, what is deliberately left out, planned additions     |
+| [docs/architecture.md](docs/architecture.md)   | `src/core` vs UI, data flow, internal schema, units, versioning            |
+| [docs/game-data.md](docs/game-data.md)         | Export sources and importers, SF+ gaps, test data (never shipped)          |
+| [docs/roadmap.md](docs/roadmap.md)             | The planner goal, milestones M0–M10 with status and done-when checks       |
+| [docs/planner.md](docs/planner.md)             | The planner's linear programs: supply rules, solve steps, known limits     |
+| [docs/ui.md](docs/ui.md)                       | Look and feel: dark, Production Modeler-style layout, node cards, colours  |
+| [docs/collaboration.md](docs/collaboration.md) | Shared plans: share links, what syncs, the relay Worker, limits            |
+| [docs/build.md](docs/build.md)                 | Toolchain setup, scripts, the gate before "done"                           |
+| [docs/typescript.md](docs/typescript.md)       | TypeScript conventions: strictness, naming, types, errors                  |
+| [docs/svelte.md](docs/svelte.md)               | Svelte 5 conventions: runes, components, styling, Svelte Flow              |
+| [docs/comments.md](docs/comments.md)           | Whether and when to comment                                                |
+| [docs/git-commits.md](docs/git-commits.md)     | Commit messages and branches                                               |
+| [docs/encoding.md](docs/encoding.md)           | UTF-8 without BOM, LF, whitespace                                          |
 
 ## Non-negotiables
 
@@ -98,8 +101,11 @@ src/
   App.svelte       app shell
   state.svelte.ts  app state (runes)
   storage.ts       IndexedDB access
+  sync.svelte.ts   live connection of a shared plan (Yjs)
   solver.ts        loads the HiGHS solver
   main.ts          entry point
+worker/            Cloudflare Worker: the relay for shared plans
 index.html
 vite.config.ts
+wrangler.jsonc     Cloudflare: static files and the Worker
 ```
