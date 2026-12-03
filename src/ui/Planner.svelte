@@ -1,10 +1,12 @@
 <script lang="ts">
   import type { Highs } from 'highs'
+  import { chainGraph } from '../core/graph'
   import { planMachines } from '../core/machines'
   import type { Flow } from '../core/pack'
   import { planChain, type PlanInput, type RecipeRun, type Target } from '../core/planner'
   import { loadSolver } from '../solver'
   import type { LoadedPack } from '../state.svelte'
+  import ChainCanvas from './ChainCanvas.svelte'
   import { percent, rate } from './format'
   import Icon from './Icon.svelte'
   import ItemPicker from './ItemPicker.svelte'
@@ -48,6 +50,11 @@
       return { error: e instanceof Error ? e.message : String(e) }
     }
   })
+
+  const graph = $derived(result?.plan ? chainGraph(result.plan, data.pack, input.tier) : null)
+  // a new set of nodes gets a fresh canvas, fitted to view; new rates keep the viewport
+  const structure = $derived(graph?.nodes.map((n) => n.id).join('|'))
+  let view = $state<'graph' | 'table'>('graph')
 
   const building = (run: RecipeRun) =>
     data.index.machines.get(run.recipe.machineIds[0] ?? '')?.name ?? '?'
@@ -119,7 +126,7 @@
 {/snippet}
 
 <div class="planner">
-  <aside>
+  <aside class="inputs">
     <section>
       <h3>Progress</h3>
       <div class="row">
@@ -159,7 +166,7 @@
               ×
             </button>
           </div>
-          <div class="row settings">
+          <div class="row">
             <select
               aria-label="Amount"
               value={t.kind}
@@ -189,60 +196,80 @@
 
   <section class="results">
     {#if solverError}
-      <p class="error">{solverError}</p>
+      <p class="message error">{solverError}</p>
     {:else if !highs}
-      <p class="muted">Loading the solver…</p>
+      <p class="message muted">Loading the solver…</p>
     {:else if !result}
-      <p class="muted">Add a product to make.</p>
+      <p class="message muted">Add a product to make.</p>
     {:else if result.error}
-      <p class="error">{result.error}</p>
-    {:else if result.plan}
-      {@const plan = result.plan}
-      <div class="summary">
-        <div>{@render flowTable('Products', plan.products, true)}</div>
-        <div>{@render flowTable('To supply', plan.supply, true)}</div>
-        <div>{@render flowTable('Resources used', plan.used)}</div>
-        <div>{@render flowTable('Byproducts', plan.byproducts)}</div>
+      <p class="message error">{result.error}</p>
+    {:else if graph}
+      <div class="view">
+        <button class:active={view === 'graph'} onclick={() => (view = 'graph')}>Graph</button>
+        <button class:active={view === 'table'} onclick={() => (view = 'table')}>Table</button>
       </div>
-
-      <h3>Machines <span class="accent">{machineCount}</span></h3>
-      <table class="runs">
-        <thead>
-          <tr>
-            <th>Recipe</th><th>Building</th><th class="num">Machines</th><th>In</th><th>Out</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each runs as run (run.recipe.id)}
-            {@const m = planMachines(run.machines, 1)[0]}
-            <tr>
-              <td>{run.recipe.name}</td>
-              <td class="muted">{building(run)}</td>
-              <td class="num">{m?.count ?? 0} × {percent(m?.clock ?? 0)}</td>
-              <td>{@render flowList(run.recipe.inputs, run.machines)}</td>
-              <td>{@render flowList(run.recipe.outputs, run.machines)}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
+      {#if view === 'graph'}
+        {#key structure}<ChainCanvas {graph} index={data.index} />{/key}
+      {:else}
+        <div class="table">
+          <table>
+            <thead>
+              <tr>
+                <th>Recipe</th><th>Building</th><th class="num">Machines</th><th>In</th><th>Out</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each runs as run (run.recipe.id)}
+                {@const m = planMachines(run.machines, 1)[0]}
+                <tr>
+                  <td>{run.recipe.name}</td>
+                  <td class="muted">{building(run)}</td>
+                  <td class="num">{m?.count ?? 0} × {percent(m?.clock ?? 0)}</td>
+                  <td>{@render flowList(run.recipe.inputs, run.machines)}</td>
+                  <td>{@render flowList(run.recipe.outputs, run.machines)}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      {/if}
     {/if}
   </section>
+
+  <aside class="summary">
+    {#if result?.plan}
+      {@const plan = result.plan}
+      <section>
+        <h3>Machines <span class="accent">{machineCount}</span></h3>
+        {@render flowTable('Products', plan.products, true)}
+        {@render flowTable('To supply', plan.supply, true)}
+        {@render flowTable('Resources used', plan.used)}
+        {@render flowTable('Byproducts', plan.byproducts)}
+      </section>
+    {/if}
+  </aside>
 </div>
 
 <style>
   .planner {
     display: grid;
-    grid-template-columns: 400px 1fr;
+    grid-template-columns: 350px minmax(0, 1fr) 280px;
     height: 100%;
     min-height: 0;
   }
   aside {
     overflow-y: auto;
     background: var(--panel);
+  }
+  .inputs {
     border-right: 1px solid var(--border);
+  }
+  .summary {
+    border-left: 1px solid var(--border);
   }
   aside section {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
     padding: 12px 14px;
     border-bottom: 1px solid var(--border);
@@ -260,11 +287,8 @@
     gap: 4px;
     padding-bottom: 6px;
   }
-  .settings {
-    padding-left: 26px;
-  }
   .number {
-    width: 70px;
+    width: 48px;
   }
   .remove {
     padding: 2px 8px;
@@ -280,13 +304,29 @@
     color: var(--muted);
   }
   .results {
-    overflow-y: auto;
-    padding: 12px 20px 24px;
+    position: relative;
+    min-width: 0;
   }
-  .summary {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-    gap: 0 24px;
+  .message {
+    padding: 12px 20px;
+  }
+  .view {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 5;
+    display: flex;
+    gap: 4px;
+  }
+  .view .active {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .table {
+    height: 100%;
+    box-sizing: border-box;
+    overflow: auto;
+    padding: 48px 20px 24px;
   }
   h3 {
     margin: 14px 0 6px;

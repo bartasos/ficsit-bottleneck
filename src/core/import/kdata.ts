@@ -8,6 +8,8 @@ import {
   type Item,
   type Machine,
   type Recipe,
+  type Transport,
+  type Unlock,
   type UnlockKind,
 } from '../pack'
 
@@ -78,7 +80,20 @@ const Catalog = {
   recipes: v.object({ recipes: v.array(RawRecipe) }),
   machines: v.object({ machines: v.array(RawMachine) }),
   progression: v.object({ progression: v.array(Progression) }),
-  special: v.object({ resourceSources: v.array(v.object({ resourceIds: v.array(Id) })) }),
+  special: v.object({
+    resourceSources: v.array(v.object({ resourceIds: v.array(Id) })),
+    transports: v.optional(
+      v.array(
+        v.object({
+          kind: v.string(),
+          tier: v.number(),
+          capacityPerMinute: Num,
+          progressionIds: v.array(Id),
+        }),
+      ),
+      [],
+    ),
+  }),
 }
 
 const FORMS: readonly string[] = ['solid', 'liquid', 'gas'] satisfies Form[]
@@ -90,6 +105,7 @@ function unlockKind(progressionId: string): UnlockKind {
   if (progressionId.includes('/MAM/') || progressionId.includes('/Research/')) return 'research'
   if (progressionId.includes('/Alternative/') || progressionId.includes('/Alternate'))
     return 'alternate'
+  if (progressionId.includes('/ResourceSink/') || progressionId.includes('/Sink/')) return 'shop'
   return 'milestone'
 }
 
@@ -129,12 +145,17 @@ export function importKdata(zip: Uint8Array): KdataImport {
   const progression = new Map(
     read('catalog/progression.json', Catalog.progression).progression.map((p) => [p.id, p]),
   )
+  const special = read('catalog/special.json', Catalog.special)
   // what miners, pumps and extractors take from the map
-  const extracted = new Set(
-    read('catalog/special.json', Catalog.special).resourceSources.flatMap((s) => s.resourceIds),
-  )
+  const extracted = new Set(special.resourceSources.flatMap((s) => s.resourceIds))
 
   const warnings: string[] = []
+  const unlocks = (ids: string[], what: string): Unlock[] =>
+    ids.flatMap((id) => {
+      const p = progression.get(id)
+      if (!p) warnings.push(`${what}: unknown unlock ${id}`)
+      return p ? [{ kind: unlockKind(id), tier: p.tier, name: p.name }] : []
+    })
   const items = new Map<string, Item>()
   for (const p of parts.parts) {
     if (!FORMS.includes(p.form)) continue // buildings and other non-flowing descriptors
@@ -180,11 +201,7 @@ export function importKdata(zip: Uint8Array): KdataImport {
       inputs: flows('input'),
       outputs: flows('output'),
       machineIds: producers,
-      unlocks: r.progressionIds.flatMap((id) => {
-        const p = progression.get(id)
-        if (!p) warnings.push(`Recipe "${r.name}": unknown unlock ${id}`)
-        return p ? [{ kind: unlockKind(id), tier: p.tier, name: p.name }] : []
-      }),
+      unlocks: unlocks(r.progressionIds, `Recipe "${r.name}"`),
       special: r.assemblyId != null,
       mod: r.sourceMod,
     })
@@ -203,6 +220,20 @@ export function importKdata(zip: Uint8Array): KdataImport {
       somersloopSlots: m.productionBoost?.slots ?? 0,
       mod: m.sourceMod,
     }))
+
+  // lifts and cosmetic variants (Clean Pipeline) repeat a belt or pipe tier: one entry, unlocks merged
+  const transports = new Map<string, Transport>()
+  for (const t of special.transports) {
+    if (t.kind !== 'belt' && t.kind !== 'pipe') continue
+    const key = `${t.kind} ${t.tier}`
+    const found = transports.get(key)
+    const more = unlocks(t.progressionIds, `${t.kind} Mk.${t.tier}`)
+    if (found) found.unlocks.push(...more)
+    else {
+      const ratePerMin = t.kind === 'pipe' ? t.capacityPerMinute / 1000 : t.capacityPerMinute
+      transports.set(key, { kind: t.kind, mk: t.tier, ratePerMin, unlocks: more })
+    }
+  }
 
   // equipment, trophies and other parts no production recipe touches are left out
   const flowing = new Set(recipes.flatMap((r) => [...r.inputs, ...r.outputs].map((f) => f.itemId)))
@@ -231,6 +262,7 @@ export function importKdata(zip: Uint8Array): KdataImport {
       raw: keptItems.filter((i) => extracted.has(i.id)).map((i) => i.id),
       recipes,
       machines,
+      transports: [...transports.values()],
     },
     icons,
     warnings,

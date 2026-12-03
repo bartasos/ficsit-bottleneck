@@ -3,8 +3,9 @@
 ## Two layers
 
 - **`src/core/`** — the planner itself, plain TypeScript: internal schema,
-  importers, rate calculation, the planner's linear programs. The HiGHS
-  solver is loaded by the UI (`src/solver.ts`) and passed in. No Svelte imports, no DOM, no
+  importers, rate calculation, the planner's linear programs, the chain
+  graph and its layout (`graph.ts`). The HiGHS solver is loaded by the UI
+  (`src/solver.ts`) and passed in. No Svelte imports, no DOM, no
   `window`. Every function is testable with Vitest in Node.
 - **UI** — `src/App.svelte` and components in `src/ui/` render core data
   and turn user actions into core calls; `src/state.svelte.ts` holds app
@@ -48,6 +49,7 @@ plus the mod list and a source stamp.
 - **Machine:** clock range, average power at 100 %, power exponent,
   somersloop slots.
 - **Raw:** ids of the items extractors take from the map.
+- **Transport:** belt and pipe tiers: Mk., capacity, unlocks.
 
 `indexPack` builds the lookups (made by, used in); `availableAtTier` says
 whether a recipe is unlocked at a tier.

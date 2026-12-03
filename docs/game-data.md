@@ -59,6 +59,8 @@ Rules learned from the data:
   - `/Events/` or `XMas` → event (FICSMAS)
   - `/MAM/` or `/Research/` → research
   - `/Alternative/` (SF+) or `/Alternate` (vanilla) → alternate
+  - `/ResourceSink/` or `/Sink/` → shop (AWESOME Shop; no production
+    recipe uses one, only cosmetic belt and pipe variants)
   - anything else → milestone, at its `tier` (`Tutorial` and
     `Schem_GameStart` are tier 0)
 
@@ -86,6 +88,11 @@ takes under 0.1 s in Node and gives:
   (Montanion, Callanite, Aurovite, Siterite, Larrussite), Uranium, Raw
   Kyalite, SAM, Sulfur, Water, Chlorine Gas, Kerr Crystal, Algal Mass. SF+
   has no Iron Ore in any recipe; iron comes from Siterite Ore.
+- **Transports:** `special.json` `transports`, one entry per kind and Mk.
+  (its `tier` field). Lifts and Clean Pipelines repeat a tier and only add
+  unlocks. Pipe capacity is ×1000 like fluid rates. In SF+: belts 60, 120,
+  270, 480, 780, 1200/min at milestones T0, T1, T3, T5, T7, T9; pipes 150,
+  300, 450 m³/min at T2, T4, T6.
 
 The pack's id is the export's `dataVersion`, so importing the same export
 again replaces it.

@@ -18,6 +18,7 @@ data comes from files the user imports, plans are stored in the browser.
 | **fflate**                              | Zip reading       | Small; reads only the needed entries of the 184 MB `.kdata`                                                                             |
 | **Valibot**                             | Import validation | Small, tree-shakeable schemas that check imported files at the trust boundary and name the failing path                                 |
 | **IndexedDB** (native, no wrapper)      | Persistence       | Holds data packs and icons, too big for `localStorage`; a few lines of promise wrapping in `src/storage.ts` cover it                    |
+| **dagre** (`@dagrejs/dagre`)            | Graph layout      | Layered left-to-right layout for the chain; handles loops                                                                               |
 | **HiGHS** (`highs`, WebAssembly)        | LP solver         | The planner is a sequence of linear programs ([planner.md](planner.md)); fast and exact                                                 |
 
 Plain Vite + Svelte, **not SvelteKit**: one page, no routing, no server

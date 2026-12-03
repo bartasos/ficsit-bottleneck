@@ -9,11 +9,7 @@ export const seconds = (sec: number) => `${number.format(sec)} s`
 
 export const percent = (fraction: number) => `${number.format(fraction * 100)} %`
 
+const UNLOCK_LABELS = { research: 'MAM', alternate: 'Alt', shop: 'Shop', event: 'Event' } as const
+
 export const unlockLabel = (u: Unlock) =>
-  u.kind === 'milestone'
-    ? `T${u.tier}`
-    : u.kind === 'research'
-      ? 'MAM'
-      : u.kind === 'alternate'
-        ? 'Alt'
-        : 'Event'
+  u.kind === 'milestone' ? `T${u.tier}` : UNLOCK_LABELS[u.kind]

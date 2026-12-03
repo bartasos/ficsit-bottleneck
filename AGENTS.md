@@ -90,7 +90,9 @@ src/
     pack.ts        internal schema (data pack) and its helpers
     import/        one importer per export format
     planner.ts     builds a production chain (linear programs)
+    graph.ts       the chain as nodes and connections, and its layout
   ui/              Svelte components
+    nodes/         node cards for the canvas
   App.svelte       app shell
   state.svelte.ts  app state (runes)
   storage.ts       IndexedDB access

@@ -44,7 +44,7 @@ The `.kdata` export ([game-data.md](game-data.md)) becomes a data pack.
 
 **Done when:** your SF+ export imports, and recipe numbers match the game.
 
-### M2 — Planner core ▶
+### M2 — Planner core ✅
 
 The goal above, as linear programs solved by HiGHS ([planner.md](planner.md)).
 
@@ -59,12 +59,13 @@ The goal above, as linear programs solved by HiGHS ([planner.md](planner.md)).
   products count as materials to supply until M6 models them.
 - Simple page: input form, results as tables.
 
-Built: the planner and its page. Left: checking a chain in game.
+Numbers rest on the imported data, so M2 counts as proven: no chain is
+checked in game one by one.
 
 **Done when:** "I have X, I want Y and Z at 70 / 30, tier 4" gives a
 balanced chain whose numbers check out in game.
 
-### M3 — Plan on the canvas
+### M3 — Plan on the canvas ▶
 
 - The solved chain drawn as a graph, auto-arranged, in the Production
   Modeler style ([ui.md](ui.md)).

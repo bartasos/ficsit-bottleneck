@@ -37,7 +37,7 @@ const recipe = (
 })
 
 const pack: DataPack = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   source: { format: 'kdata', formatVersion: 2, dataVersion: 'test' },
   mods: ['Test'],
   items: [
@@ -57,6 +57,7 @@ const pack: DataPack = {
   ].map(item),
   raw: ['Iron Ore', 'Copper Ore', 'Oil'],
   machines: [],
+  transports: [],
   recipes: [
     recipe(
       'Package Oil',

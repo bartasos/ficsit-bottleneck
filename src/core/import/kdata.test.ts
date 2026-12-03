@@ -11,6 +11,7 @@ const T0 = '/Game/Schematics/Milestones/Schem_Tier0'
 const T2 = '/Game/Schematics/Milestones/T2/Schem_Tier2'
 const MAM = '/Game/Schematics/MAM/Research_Water'
 const ALT = '/Game/Schematics/Alternate/Schem_AltIngot'
+const SHOP = '/Game/Schematics/ResourceSink/Schem_CleanPipe'
 
 const part = (id: string, form: string, icon: string | null = `/icons${id}`) => ({
   id,
@@ -42,6 +43,13 @@ const port = (partId: string, direction: string, perMinute: string) => ({
   direction,
   perMinute,
   amount: '1',
+})
+
+const transport = (kind: string, tier: number, capacityPerMinute: string, unlock: string) => ({
+  kind,
+  tier,
+  capacityPerMinute,
+  progressionIds: [unlock],
 })
 
 const PNG = new Uint8Array([137, 80, 78, 71])
@@ -111,12 +119,20 @@ function kdata(overrides: Record<string, unknown> = {}) {
         { id: T2, name: 'Part Assembly', tier: 2 },
         { id: MAM, name: 'Water Research', tier: 0 },
         { id: ALT, name: 'Alternate: Ingot', tier: 0 },
+        { id: SHOP, name: 'Clean Pipeline', tier: 1 },
       ],
     },
     'catalog/special.json': {
       resourceSources: [
         { resourceIds: [ORE] },
         { resourceIds: [WATER, '/Game/Parts/Desc_Unused'] },
+      ],
+      transports: [
+        transport('belt', 1, '60', T0),
+        transport('belt', 1, '60', T0), // a lift
+        transport('pipe', 1, '150000', T2),
+        transport('pipe', 1, '150000', SHOP),
+        transport('hypertube', 1, '0', T2),
       ],
     },
     ...overrides,
@@ -198,6 +214,32 @@ describe('importKdata', () => {
         mod: 'FactoryGame',
       },
     ])
+  })
+
+  it('keeps one entry per belt and pipe tier', () => {
+    expect(pack.transports).toEqual([
+      {
+        kind: 'belt',
+        mk: 1,
+        ratePerMin: 60,
+        unlocks: [
+          { kind: 'milestone', tier: 0, name: 'Onboarding' },
+          { kind: 'milestone', tier: 0, name: 'Onboarding' },
+        ],
+      },
+      {
+        kind: 'pipe',
+        mk: 1,
+        ratePerMin: 150,
+        unlocks: [
+          { kind: 'milestone', tier: 2, name: 'Part Assembly' },
+          { kind: 'shop', tier: 1, name: 'Clean Pipeline' },
+        ],
+      },
+    ])
+    const pipe = pack.transports[1]
+    if (!pipe) throw new Error('fixture pipe missing')
+    expect(availableAtTier(pipe, 1)).toBe(false)
   })
 
   it('extracts icons and clears missing ones', () => {

@@ -1,6 +1,6 @@
 /** Internal game data model. Every importer produces a DataPack; nothing else reads an exporter's format. */
 
-export const PACK_SCHEMA_VERSION = 2
+export const PACK_SCHEMA_VERSION = 3
 
 export type Form = 'solid' | 'liquid' | 'gas'
 
@@ -15,7 +15,7 @@ export type Item = {
 }
 
 /** What unlocks a recipe. `tier` matters for milestones only: research entries mostly carry tier 0. */
-export type UnlockKind = 'milestone' | 'research' | 'alternate' | 'event'
+export type UnlockKind = 'milestone' | 'research' | 'alternate' | 'shop' | 'event'
 export type Unlock = { kind: UnlockKind; tier: number; name: string }
 
 /** An item flow at 100 % clock. Fluids in m³. */
@@ -51,6 +51,16 @@ export type Machine = {
   mod: string
 }
 
+/** A belt or pipe tier; lifts and cosmetic variants share its entry. */
+export type Transport = {
+  kind: 'belt' | 'pipe'
+  /** The Mk. number. */
+  mk: number
+  /** Items/min, or m³/min for pipes. */
+  ratePerMin: number
+  unlocks: Unlock[]
+}
+
 export type DataPack = {
   schemaVersion: number
   source: { format: 'kdata'; formatVersion: number; dataVersion: string }
@@ -60,6 +70,7 @@ export type DataPack = {
   raw: string[]
   recipes: Recipe[]
   machines: Machine[]
+  transports: Transport[]
 }
 
 /** Lookups the UI and planner need, built once per loaded pack. */
@@ -91,14 +102,16 @@ export function indexPack(pack: DataPack): PackIndex {
 }
 
 /**
- * Whether a recipe can be used at milestone tier `tier`. Research and alternate
- * unlocks count only when `includeResearch` is set; events never count.
+ * Whether a recipe or transport can be used at milestone tier `tier`. Research,
+ * alternate and shop unlocks count only when `includeResearch` is set; events never count.
  */
-export function availableAtTier(recipe: Recipe, tier: number, includeResearch = false): boolean {
-  if (recipe.unlocks.length === 0) return true
-  return recipe.unlocks.some((u) =>
-    u.kind === 'milestone'
-      ? u.tier <= tier
-      : includeResearch && (u.kind === 'research' || u.kind === 'alternate'),
+export function availableAtTier(
+  unlockable: { unlocks: Unlock[] },
+  tier: number,
+  includeResearch = false,
+): boolean {
+  if (unlockable.unlocks.length === 0) return true
+  return unlockable.unlocks.some((u) =>
+    u.kind === 'milestone' ? u.tier <= tier : includeResearch && u.kind !== 'event',
   )
 }
