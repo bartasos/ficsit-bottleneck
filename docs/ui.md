@@ -74,8 +74,10 @@ byproducts are small one-port cards; supply has an accent border.
 ## Recipe settings
 
 Clicking a recipe card opens its settings in a card above the right
-panel: as wide as the panel, a see-through gap apart, with a faint accent
-glow, headed by the recipe's icon, name, building and count. Hiding the
+panel: as wide as the panel, with the same see-through gap above it as
+below it, a faint accent glow, and the recipe's icon, name, building and
+count at its head. Card and panel have rounded left corners and run to
+the window's edge, without a right border. Hiding the
 panel (its toggle sits beside the panel, below the card) leaves the card
 floating over the canvas's top right corner. × or a click on the empty
 canvas closes them. Every change re-solves the chain

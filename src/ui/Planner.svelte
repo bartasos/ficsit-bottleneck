@@ -391,7 +391,7 @@
     min={220}
     max={560}
   />
-  <aside class="right" inert={panels.rightHidden}>
+  <aside class="right" class:hidden={panels.rightHidden} inert={panels.rightHidden}>
     {#if stale.changed.length || stale.gone.length}
       <section class="notice">
         <h3>Game data changed</h3>
@@ -541,13 +541,22 @@
   .results {
     grid-column: 3;
   }
+  /* the right panel's own rounded border divides it from the canvas, not the splitter's line */
   .planner > :global(.splitter.right) {
     grid-column: 4;
     grid-row: 2;
+    background: none;
   }
   .right {
     grid-column: 5;
     grid-row: 2;
+    margin-top: 8px;
+    border: 1px solid var(--border);
+    border-width: 1px 0 0 1px;
+    border-radius: 10px 0 0 0;
+  }
+  .right.hidden {
+    border: none;
   }
   .settings {
     grid-column: 5;

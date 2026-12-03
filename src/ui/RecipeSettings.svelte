@@ -146,11 +146,12 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
-    margin-bottom: 8px;
+    margin-top: 8px;
     padding: 14px;
+    /* runs to the window's edge, like the panel below it */
     border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
-    border-top: none;
-    border-radius: 0 0 10px 10px;
+    border-right: none;
+    border-radius: 10px 0 0 10px;
     background: var(--raised);
     box-shadow:
       0 0 18px -4px color-mix(in srgb, var(--accent) 22%, transparent),
