@@ -152,6 +152,10 @@ marker and lane stands on the 8 m foundation grid.
   a shared trunk), one has to go over the other. Levels take almost all of
   them; the few left are counted, once where belts share a trunk, and
   marked.
+- **Crossing is not the fault** (the user, 2026-12-04): belts passing over
+  each other on different levels is what elevation is for. The aim is a
+  floor without hundreds of same-level crossings, in tidy patterns of
+  stacked belts, not one with none at any cost.
 - **Size:** the floor's bounds, in m and foundations, against the sum of
   the rows on their own.
 
@@ -175,6 +179,35 @@ share lanes; on one level they must not cross.
 - **Lifts** where a part changes level: at a row edge, from the line on
   the floor to its part's level, and at a band's ends, where a belt turns
   onto it or off it. A line's belts on one level share a lift.
+- **Stacks:** a line whose belts leave it (or enter it) on several levels
+  has them one over another along its trunk from the row edge, the way
+  the user stacks belts on poles: its splitters (one per level but one)
+  and lifts stand at the row edge, and how they stand there is left to
+  whoever builds it. `Factory.stacks` lists each with its levels.
+- **Several lines on one connection** ("2× Mk.3", when one isn't
+  enough) stack too: each line on its own level, one over another in one
+  lane, so a part takes its level and the ones above it (`Belt.line`
+  says which line a belt is). Lanes, crossings and lifts count every
+  level a part takes, and a stack's count includes every line: a line
+  with 1 + 2 lines leaving it reads ×3. More than 5 lines still take 5
+  levels; side by side when a chain needs it.
+- **Lift room:** a lift fills its spot from its bottom level to its top.
+  Belts on different levels share lanes and bands, so a band's end can
+  lie in another belt's lane or band on a level the lift passes; there
+  another belt would run through it (`Factory.clashes`). Such a lift moves
+  a lane's step or two (2 or 4 m) along its own belt, back down the
+  channel or on along the band, to the first spot no other belt runs
+  through; the stretch it leaves behind takes the level beyond the lift,
+  and must not meet another belt on that level. Not past a belt's first or
+  last turn, where trunks turn off. The lifts that can't move are marked.
+  Lifts move only on the floor kept: moving them in every round of
+  choosing levels sent the rounds to other floors (on Modular Engine 5
+  crossings at best instead of 2, with as many lifts left in the way).
+  Counting a lift's belts as crossings for `chooseLevels` made it worse
+  too: lanes are packed level by level, so a lift's spot is shared by
+  lane, not by level.
+  How big a lift stands is not in the export (its `mClearanceData` is
+  empty), so only a belt through its very spot counts.
 - **Choosing levels:** the floor is laid out with every part on the floor;
   where belts cross gives a graph of parts that must not share a level.
   It is coloured one part at a time (DSatur, `chooseLevels`): next, the
@@ -195,7 +228,8 @@ mergers, 22 of them where a line splits between levels. Dagre's stages
 take about 40 ms, once per chain (`floorStages`); the rounds of levels
 about 35 ms, so a part moved by hand takes ~35 ms and the preview while
 it is dragged ~5 ms. Moved by hand as the user had it, 1,120 × 296 m and
-2 crossings.
+2 crossings. Lifts in a belt's way: 6 before lifts moved, 2 after (4
+moved); 19 stacks at row edges, 2 or 3 high.
 
 - **Before levels,** every belt on the floor in lanes 2 m apart: 1,248 ×
   304 m (156 × 38) and 350 crossings, after a search of which side each
@@ -250,10 +284,16 @@ band, as loops do. Placing parts freely would need a general router.
   floor; stacking parts of it is theirs to do.
 - **The last crossings:** a few are left on one level (2 on the Modular
   Engine plan), marked with rings; the order of lanes in a channel is not
-  searched.
-- **Lift sizes and room:** a lift is drawn 2 m square at its point; that
-  a lift at a row edge or a band's end leaves the lanes beside it free is
-  not checked.
-- **Choosing ports** to keep lines from crossing; name order is used.
+  searched. Not a goal in itself ([crossings](#the-floor)).
+- **Lift sizes:** a lift is drawn 2 m square at its point; only belts
+  through that point count against it, and a stack's splitters and lifts
+  at a row edge share one spot in the drawing.
+- **Choosing ports** (looked at 2026-12-04, not done): a row's lines on
+  one side stand at the same spot, a level apart (see [A row](#a-row)),
+  so which item takes which port only picks which line is on the floor
+  and moves where a belt meets the row by one line's drawn gap. The three
+  buildings with ports of one kind facing different ways have them as
+  mirror images. No smaller floor to win, and at most the crossings at a
+  row edge.
 - Power lines and poles, foundations' own height and ramps.
 - Blueprint files: not planned before the floor plan is complete.

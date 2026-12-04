@@ -231,9 +231,16 @@ blueprint anyway.
   foundation grid, lifted at row edges and band ends: 350 crossings down
   to 2 and the floor 14 % smaller on the Modular Engine plan
   ([floor-plan.md](floor-plan.md#levels)).
+- Done (2026-12-04): stacks of one item's belts marked with how many;
+  one level shown at a time; lifts moved out of other belts' way (6 → 2
+  on Modular Engine), the rest marked; a connection's several lines
+  stacked one per level, each counted in its stack.
 - Decided (2026-12-04): **no floors.** The floor plan stays one floor;
   stacking parts of it is left to the user.
-- Next: the last crossings (lane order), choosing ports, power lines.
+- Decided (2026-12-04): crossings on different levels are fine; the aim
+  is tidy stacks, not none. Choosing ports looked at and left: no gain
+  ([floor-plan.md](floor-plan.md#not-yet)).
+- Next: power lines.
 
 **Done when:** a solved chain can be built from its floor plan.
 

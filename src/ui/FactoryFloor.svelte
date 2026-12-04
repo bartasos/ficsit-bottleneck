@@ -22,6 +22,7 @@
     type Part,
     type Place,
     type Point,
+    type Stack,
   } from '../core/factory'
   import { FOUNDATION } from '../core/layout'
   import type { LoadedPack } from '../state.svelte'
@@ -79,6 +80,16 @@
     form(j.itemId) !== 'solid' ? 'Pipe junction' : j.split ? 'Splitter' : 'Merger'
   const height = (level: number) =>
     level ? `level ${level}, ${metres(level * STACK)} up` : 'on the floor'
+  const to = (level: number) =>
+    level ? `level ${level}, ${metres(level * STACK)} up` : 'the floor'
+  const on = (level: number) => (level ? `on ${to(level)}` : 'on the floor')
+  const lineName = (itemId: string, n: number) =>
+    form(itemId) === 'solid' ? (n === 1 ? 'belt' : 'belts') : n === 1 ? 'pipe' : 'pipes'
+  function stacked(s: Stack) {
+    const [low = 0, high = 0] = [s.levels[0], s.levels.at(-1)]
+    const n = s.levels.length
+    return `${item(s.itemId)?.name ?? s.itemId} · ${n} ${lineName(s.itemId, n)} stacked here, from ${to(low)} to ${to(high)}, ${s.split ? 'split off' : 'merged into'} the line at its row edge`
+  }
   // a splitter's or merger's box; a lift's
   const JOINT = 400
   const LIFT = 200
@@ -92,7 +103,7 @@
       if (last?.level === level) last.points.push(q)
       else out.push({ level, points: [p, q] })
     })
-    return out.map((piece, i) => ({ ...piece, belt: b, key: `${b.edge.id}|${i}` }))
+    return out.map((piece, i) => ({ ...piece, belt: b, key: `${b.edge.id}|${b.line}|${i}` }))
   }
   // low levels drawn first, so a higher belt bridges over a lower one
   const drawn = $derived(factory.belts.flatMap(pieces).sort((a, b) => a.level - b.level))
@@ -108,6 +119,9 @@
   let pinned = $state<string | null>(null)
   let paused = $state(false)
   const lit = $derived(pinned ?? hovered)
+  // the one level shown, the rest stepped back; null: all
+  let shown = $state<number | null>(null)
+  const off = (low: number, high = low) => shown !== null && (shown < low || shown > high)
 
   // the part being dragged and the slot it would go to; where Svelte Flow holds it is kept
   // out of the state, so the nodes are not made again at every step of the pointer
@@ -235,16 +249,21 @@
           />
         {/if}
         <g class="lines" class:focus={lit !== null}>
-          {#each drawn as { belt: { edge }, level, points, key } (key)}
+          {#each drawn as { belt: { edge, line }, level, points, key } (key)}
             <g
               class="edge up"
               class:lit={lit === edge.itemId}
+              class:off={off(level)}
               style:--level={level}
               role="presentation"
               onpointerenter={() => (hovered = edge.itemId)}
               onpointerleave={() => (hovered = null)}
             >
-              <title>{carries(edge)} · {height(level)}</title>
+              <title>
+                {carries(edge)}{(edge.lines?.count ?? 1) > 1
+                  ? ` · ${lineKind(edge)} ${line + 1} of ${edge.lines?.count}`
+                  : ''} · {height(level)}
+              </title>
               <BeltLine
                 points={points.map((q) => `${q.x},${q.y}`).join(' ')}
                 kind={lineKind(edge)}
@@ -259,6 +278,7 @@
             <rect
               class="joint up {form(j.itemId) === 'solid' ? 'solid' : 'fluid'}"
               class:lit={lit === j.itemId}
+              class:off={off(j.level)}
               style:--c={itemColour(j.itemId)}
               style:--level={j.level}
               x={j.x - JOINT / 2}
@@ -273,6 +293,7 @@
             <rect
               class="lift up {form(l.itemId) === 'solid' ? 'solid' : 'fluid'}"
               class:lit={lit === l.itemId}
+              class:off={off(l.low, l.high)}
               style:--c={itemColour(l.itemId)}
               style:--level={l.high}
               x={l.x - LIFT / 2}
@@ -283,14 +304,39 @@
               <title>
                 {form(l.itemId) === 'solid' ? 'Lift' : 'Pipe up'} · {item(l.itemId)?.name ??
                   l.itemId}
-                · from {height(l.low)} to {height(l.high)}
+                · from {to(l.low)} to {to(l.high)}
               </title>
             </rect>
           {/each}
           {#each factory.crossings as c, i (i)}
-            <circle class="crossing" cx={c.x} cy={c.y}>
-              <title>{named(c.over)} over {named(c.under)}</title>
+            <circle class="crossing" class:off={off(c.level)} cx={c.x} cy={c.y}>
+              <title>{named(c.over)} over {named(c.under)}, {height(c.level)}</title>
             </circle>
+          {/each}
+          {#each factory.clashes as c, i (i)}
+            <circle class="clash" class:off={off(c.low, c.high)} cx={c.x} cy={c.y}>
+              <title>
+                {form(c.itemId) === 'solid' ? 'Lift' : 'Pipe up'} · {item(c.itemId)?.name ??
+                  c.itemId} from {to(c.low)} to {to(c.high)}, in the way of {named(c.belt)}
+                {on(c.level)}
+              </title>
+            </circle>
+          {/each}
+          <!-- a line's belts stacked at its row edge, how many: above the line end -->
+          {#each factory.stacks as s, i (i)}
+            <g
+              class="stack"
+              class:lit={lit === s.itemId}
+              class:off={off(s.levels[0] ?? 0, s.levels.at(-1))}
+              style:--c={itemColour(s.itemId)}
+              transform="translate({s.x} {s.y})"
+            >
+              <title>{stacked(s)}</title>
+              <g class="badge">
+                <rect x={-12} y={-21} width={24} height={14} rx={3} />
+                <text y={-10}>×{s.levels.length}</text>
+              </g>
+            </g>
           {/each}
         </g>
         {#if landing}
@@ -313,7 +359,16 @@
       </Panel>
     {/if}
     <Panel position="top-right">
-      <FloorLegend belts={factory.belts} {data} {top} bind:hovered bind:pinned bind:paused />
+      <FloorLegend
+        belts={factory.belts}
+        clashes={factory.clashes.length > 0}
+        {data}
+        {top}
+        bind:hovered
+        bind:pinned
+        bind:paused
+        bind:shown
+      />
     </Panel>
   </SvelteFlow>
 </div>
@@ -360,19 +415,27 @@
   .edge,
   .joint,
   .lift,
-  .crossing {
+  .crossing,
+  .clash,
+  .stack {
     pointer-events: visiblePainted;
   }
-  /* a level up drawn 3 px up and right on screen (in the belts' cm: 30 × --w) */
+  /* a level up drawn 3 px up and right on screen (in the belts' cm: 30 × --w), or 40 cm
+     zoomed in so far that is more: lines stacked in one lane then stand apart */
   .up {
-    --rise: calc(30 * var(--w) * var(--level, 0));
+    --rise: calc(max(30 * var(--w), 40px) * var(--level, 0));
     transform: translate(var(--rise), calc(-1 * var(--rise)));
   }
-  /* one item lit: the other lines step back */
+  /* one item lit, or one level shown: the other lines step back */
   .focus .edge:not(.lit),
   .focus .joint:not(.lit),
-  .focus .lift:not(.lit) {
+  .focus .lift:not(.lit),
+  .focus .stack:not(.lit),
+  .off {
     opacity: 0.12;
+  }
+  .off {
+    pointer-events: none;
   }
   .joint,
   .lift {
@@ -389,12 +452,32 @@
     fill: var(--c, var(--belt));
     stroke: var(--bg);
   }
-  /* a ring 3 m across, at least 6 px on screen */
-  .crossing {
+  /* a ring 3 m across, at least 6 px on screen; dashed round a lift in a belt's way */
+  .crossing,
+  .clash {
     r: max(150px, calc(30px / var(--zoom, 1)));
     fill: none;
     stroke: var(--text);
     stroke-width: var(--w);
+  }
+  .clash {
+    stroke: var(--accent);
+    stroke-width: calc(1.5 * var(--w));
+    stroke-dasharray: calc(3 * var(--w)) calc(2 * var(--w));
+  }
+  /* the badge the same size on screen at any zoom: 1 px on screen is 10 cm at zoom 1 */
+  .badge {
+    transform: scale(calc(10 / var(--zoom, 1)));
+  }
+  .badge rect {
+    fill: var(--c);
+    stroke: var(--bg);
+  }
+  .badge text {
+    fill: var(--bg);
+    font-size: 10px;
+    font-weight: 700;
+    text-anchor: middle;
   }
   .band {
     fill: var(--accent);

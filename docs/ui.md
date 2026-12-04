@@ -83,8 +83,8 @@ no ports at all yet, it shows only a note to import the game folder
 - **Top:** the floor's size in m and in 8 m foundations, against the
   foundations all rows take if each stood on its own; how many belts and
   pipes run between rows, how high they stack and with how many lifts,
-  with how many splitters and mergers, and in how many places they cross
-  on one level.
+  with how many splitters and mergers, in how many places they cross on
+  one level, and how many lifts stand in another belt's way.
 - **Canvas,** a Svelte Flow one like the Graph's (`FactoryFloor.svelte`,
   each part a node of `nodes/PartNode.svelte`, the belts in one SVG behind
   them): drag the background to pan, the wheel or a pinch to zoom; zoom
@@ -107,23 +107,42 @@ no ports at all yet, it shows only a note to import the game folder
   4 m up"); a square "Splitter · Iron Ingot"; a ring which goes over
   which.
 - **Levels** ([floor-plan.md](floor-plan.md#levels)): a belt, splitter
-  or merger a level up is drawn 3 px up and right on screen per level,
-  over a dark edge, after the levels below it: where it crosses a lower
-  belt, it shows as a bridge over it, and a stack in one lane fans out. A
+  or merger a level up is drawn up and right per level, 3 px on screen
+  or 40 cm, whichever shows larger, over a dark edge, after the levels
+  below it: where it crosses a lower belt, it shows as a bridge over it,
+  and a stack in one lane fans out. At 3 px a pipe (4–6 px wide) still
+  covers the one under it: zoomed in, the 40 cm parts them, so each can be
+  seen and hovered on its own. A
   lift is a 2 m square filled in its item's colour, edged dark, where its
-  belt reaches its upper level ("Lift · Iron Ingot · from on the floor to
+  belt reaches its upper level ("Lift · Iron Ingot · from the floor to
   level 2, 4 m up"; a pipe's "Pipe up").
+  - **A stack:** where a line's belts or pipes leave it (or enter it) on
+    several levels, one over another, a badge above the row edge in the
+    item's colour says how many: "×3", 24 × 14 px at any zoom ("Crushed
+    Gangue · 3 belts stacked here, from the floor to level 2, 4 m up,
+    split off the line at its row edge").
+  - **A lift in a belt's way:** a dashed accent ring, the crossing ring's
+    size, where another belt runs through a lift ("Lift · Rotor from the
+    floor to level 3, 6 m up, in the way of Steel Rod on level 1, 2 m
+    up").
+  - **One level at a time:** "Level: All, Floor, 1, 2 …" (the levels
+    used) under the legend's title, shown folded too: a level picked keeps
+    its belts, splitters, crossings and the lifts and stacks that reach it,
+    and dims the rest to 12 %, out of the pointer's way; picked again, or
+    "All", shows every level. Combines with an item lit.
 - **Tiers** (`BeltLine.svelte`), placed by Mk among the pack's tiers of
   that kind, the first to the last: a belt 1.5 to 4.5 px wide with slats
   moving along it, a pipe a hollow tube 4 to 6 px wide with drops moving
   in it, both the way the item flows and faster the higher the tier (one
   step in 1.2 s at the first, 0.24 s at the last). Two or more lines on
-  one connection ("2× Mk.5") show as a belt split down the middle.
+  one connection ("2× Mk.5") are a belt each, stacked a level over the
+  last ("pipe 2 of 2" on hover).
 - **Legend,** a panel top right (`FloorLegend.svelte`), open on a canvas
   at least 1000 px wide, folded on a narrower one: each item on a belt
   or pipe with its icon, a sample of its line, name and total rate;
   below, each tier used, drawn as it looks, and when belts stack, a
-  sample of a level up over a lower belt and of a lift. Hovering an item
+  sample of a level up over a lower belt, of a lift and of a stack's
+  badge, and of the dashed ring when a lift is in a belt's way. Hovering an item
   lights its belts, pipes and squares and dims the rest, a click pins it
   (hovering a belt lights its item the same way). "Pause" stops the
   dashes; `prefers-reduced-motion` stops them too.

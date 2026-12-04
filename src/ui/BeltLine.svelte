@@ -16,9 +16,9 @@
 <script lang="ts">
   /**
    * A belt or pipe along `points`, in its item's `colour` (null: the plain one), as thick as
-   * its Mk and with dashes moving along it as fast. A pipe is a tube with drops in it; two
-   * or more lines show as a belt split down the middle. `cased`: over a dark edge, so it
-   * shows as a bridge over what it crosses.
+   * its Mk and with dashes moving along it as fast. A pipe is a tube with drops in it. One
+   * line only: a connection's several lines are belts of their own. `cased`: over a dark
+   * edge, so it shows as a bridge over what it crosses.
    */
   type Props = {
     points: string
@@ -38,7 +38,6 @@
   <polyline class="body" {points} />
   {#if kind === 'pipe'}<polyline class="core" {points} />{/if}
   <polyline class="run" {points} />
-  {#if kind === 'belt' && (lines?.count ?? 1) > 1}<polyline class="split" {points} />{/if}
 </g>
 
 <style>
@@ -78,10 +77,6 @@
     stroke-width: calc((var(--lw) - 2) * var(--w, 1px));
     stroke-linecap: round;
     stroke-dasharray: 0 calc(8 * var(--w, 1px));
-  }
-  .split {
-    stroke: var(--bg);
-    stroke-width: var(--w, 1px);
   }
   @keyframes run {
     to {

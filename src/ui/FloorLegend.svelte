@@ -1,32 +1,37 @@
 <script lang="ts">
-  import type { Belt } from '../core/factory'
+  import { STACK, type Belt } from '../core/factory'
   import type { Lines } from '../core/graph'
   import type { LoadedPack } from '../state.svelte'
   import BeltLine from './BeltLine.svelte'
   import { itemColour } from './colours.svelte'
-  import { rate } from './format'
+  import { metres, rate } from './format'
   import Icon from './Icon.svelte'
 
   /**
    * What the floor plan's belts and pipes carry, and the tiers they come in. `top`: the
    * last Mk of each kind. Hovering an item lights its lines (`hovered`), a click pins it
-   * (`pinned`); `paused` stops the dashes moving.
+   * (`pinned`); `paused` stops the dashes moving; `shown`: the one level shown, null for
+   * all. `clashes`: whether a lift stands in a belt's way somewhere.
    */
   type Props = {
     belts: Belt[]
+    clashes: boolean
     data: LoadedPack
     top: { belt: number; pipe: number }
     hovered: string | null
     pinned: string | null
     paused: boolean
+    shown: number | null
   }
   let {
     belts,
+    clashes,
     data,
     top,
     hovered = $bindable(),
     pinned = $bindable(),
     paused = $bindable(),
+    shown = $bindable(),
   }: Props = $props()
 
   const kindOf = (itemId: string) =>
@@ -34,7 +39,8 @@
   type Entry = { itemId: string; kind: 'belt' | 'pipe'; ratePerMin: number; lines: Lines | null }
   const entries = $derived.by(() => {
     const by = new Map<string, Entry>()
-    for (const { edge } of belts) {
+    // a connection's lines are belts of their own; its rate counts once
+    for (const { edge } of belts.filter((b) => b.line === 0)) {
       const got = by.get(edge.itemId)
       const mk = (l: Lines | null) => l?.mk ?? 0
       by.set(edge.itemId, {
@@ -53,12 +59,17 @@
     [
       ...new Map(
         belts.flatMap(({ edge: { lines } }) =>
-          lines ? [[`${lines.kind}${lines.mk}`, { ...lines, count: 1 }] as const] : [],
+          lines ? [[`${lines.kind}${lines.mk}`, lines] as const] : [],
         ),
       ).values(),
     ].sort((a, b) => a.kind.localeCompare(b.kind) || a.mk - b.mk),
   )
-  const stacked = $derived(belts.some((b) => b.levels.some((l) => l > 0)))
+  const levels = $derived([...new Set(belts.flatMap((b) => b.levels))].sort((a, b) => a - b))
+  const stacked = $derived(levels.some((l) => l > 0))
+  // a level no longer used shows all again
+  $effect(() => {
+    if (shown !== null && !levels.includes(shown)) shown = null
+  })
   let open = $state(true)
   let root: HTMLElement | undefined = $state()
   // folded on a narrow canvas, where it would cover much of the floor
@@ -86,6 +97,25 @@
       {paused ? 'Play' : 'Pause'}
     </button>
   </div>
+  {#if stacked}
+    <div class="show" role="group" aria-label="Level shown">
+      Level
+      <button aria-pressed={shown === null} title="Show every level" onclick={() => (shown = null)}>
+        All
+      </button>
+      {#each levels as l (l)}
+        <button
+          aria-pressed={shown === l}
+          title="Show only what runs {l
+            ? `on level ${l}, ${metres(l * STACK)} up`
+            : 'on the floor'}"
+          onclick={() => (shown = shown === l ? null : l)}
+        >
+          {l || 'Floor'}
+        </button>
+      {/each}
+    </div>
+  {/if}
   {#if open}
     <ul class="items">
       {#each entries as e (e.itemId)}
@@ -141,6 +171,21 @@
           </svg>
           Lift, where a belt changes level
         </li>
+        <li>
+          <svg width="30" height="16" aria-hidden="true">
+            <rect class="badge" x="3" y="1" width="24" height="14" rx="3" />
+            <text x="15" y="12">×3</text>
+          </svg>
+          One item's belts stacked at a row edge, how many
+        </li>
+        {#if clashes}
+          <li>
+            <svg width="30" height="16" aria-hidden="true">
+              <circle class="clash" cx="15" cy="8" r="6" />
+            </svg>
+            A lift another belt runs through
+          </li>
+        {/if}
       </ul>
     {/if}
   {/if}
@@ -226,6 +271,36 @@
   .lift {
     fill: var(--text);
     stroke: var(--bg);
+  }
+  .badge {
+    fill: var(--text);
+  }
+  text {
+    fill: var(--bg);
+    font-size: 10px;
+    font-weight: 700;
+    text-anchor: middle;
+  }
+  .clash {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1.5;
+    stroke-dasharray: 3 2;
+  }
+  .show {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px;
+    margin-top: 6px;
+    color: var(--muted);
+  }
+  .show button {
+    padding: 1px 6px;
+  }
+  .show button[aria-pressed='true'] {
+    border-color: var(--accent);
+    color: var(--accent);
   }
   svg {
     flex: none;

@@ -4,6 +4,7 @@ import {
   factoryLayout,
   nudge,
   placeAt,
+  slideLifts,
   type Factory,
   type Floor,
   type Part,
@@ -248,11 +249,16 @@ describe('factoryLayout', () => {
     // a line whose belts leave on several levels splits at its row edge, on the floor
     for (const line of new Set(f.belts.map((b) => `${b.edge.source}|${b.edge.itemId}`))) {
       const out = f.belts.filter((b) => `${b.edge.source}|${b.edge.itemId}` === line)
-      const levels = new Set(out.map((b) => b.levels[0]))
+      const levels = new Set(out.map((b) => b.levels[0] ?? 0))
       const at = out[0]?.points[0]
       const there = f.joints.filter((j) => j.split && j.x === at?.x && j.y === at.y)
       expect(there).toHaveLength(levels.size - 1)
+      // and its belts stand stacked there, one per level
+      const stack = f.stacks.filter((s) => s.split && s.x === at?.x && s.y === at.y)
+      const sorted = [...levels].sort((p, q) => p - q)
+      expect(stack.map((s) => s.levels)).toEqual(levels.size > 1 ? [sorted] : [])
     }
+    expect(f.clashes).toEqual([])
     // a lift wherever a belt changes level, its row edges counting as the floor
     for (const { edge, points, levels } of f.belts) {
       const at = [0, ...levels, 0]
@@ -312,6 +318,102 @@ describe('factoryLayout', () => {
     )
     expect(through(f)).toEqual([])
   })
+
+  it('stacks the lines of a connection that needs several, one per level, in one lane', () => {
+    // a sends Gas in two pipes, b in one, both into t's line; other belts cross them
+    const rows = {
+      a: bar(['Ore'], ['Gas']),
+      b: bar(['Ore'], ['Gas']),
+      t: bar(['Gas'], ['Coal']),
+      u: bar(['Coal'], ['Ore']),
+    }
+    const two = { ...edge('a', 't', 'Gas'), lines: { kind: 'pipe' as const, mk: 3, count: 2 } }
+    const f = floor(rows, [
+      edge('resource:Ore', 'a', 'Ore'),
+      edge('resource:Ore', 'b', 'Ore'),
+      two,
+      edge('b', 't', 'Gas'),
+      edge('t', 'u', 'Coal'),
+      edge('u', 'a', 'Ore'),
+    ])
+    const lines = f.belts.filter((b) => b.edge === two)
+    expect(lines.map((b) => b.line)).toEqual([0, 1])
+    const [low, up] = lines
+    expect(up?.points).toEqual(low?.points)
+    expect(up?.levels).toEqual(low?.levels.map((l) => l + 1))
+    // at t's row edge, every line into the Gas line counts in its stack
+    const into = f.belts.filter((b) => b.edge.target === 't' && b.edge.itemId === 'Gas')
+    const ends = new Set(into.map((b) => b.levels.at(-1)))
+    const end = low?.points.at(-1)
+    const stack = f.stacks.find((s) => !s.split && s.x === end?.x && s.y === end.y)
+    expect(stack?.levels).toEqual([...ends].sort())
+    expect(f.crossings).toEqual([])
+    // no two connections run along one lane on one level
+    const runs = f.belts.flatMap((b) =>
+      b.levels.flatMap((level, i) => {
+        const [p, q] = [b.points[i], b.points[i + 1]]
+        return p && q && p.x === q.x
+          ? [{ b, level, x: p.x, lo: Math.min(p.y, q.y), hi: Math.max(p.y, q.y) }]
+          : []
+      }),
+    )
+    for (const r of runs) {
+      const shared = runs.filter(
+        (s) =>
+          s.b.edge !== r.b.edge &&
+          s.b.edge.itemId !== r.b.edge.itemId &&
+          s.level === r.level &&
+          s.x === r.x &&
+          s.lo < r.hi &&
+          r.lo < s.hi,
+      )
+      expect(shared).toEqual([])
+    }
+    expect(through(f)).toEqual([])
+  })
+})
+
+describe('slideLifts', () => {
+  it('moves a lift another belt runs through along its own belt, to a free spot', () => {
+    // up from the floor to a band on level 2 at (1000, 0), where a band on level 1 runs
+    const up = {
+      edge: edge('a', 'c', 'Ingot'),
+      points: [
+        { x: 0, y: 1000 },
+        { x: 1000, y: 1000 },
+        { x: 1000, y: 0 },
+        { x: 3000, y: 0 },
+        { x: 3000, y: 1000 },
+        { x: 4000, y: 1000 },
+      ],
+      levels: [0, 0, 2, 0, 0],
+      by: [0, 0, 1, 2, 2],
+      high: 1,
+    }
+    // two lines, on the floor and level 1
+    const across = {
+      edge: edge('b', 'd', 'Coal'),
+      points: [
+        { x: 0, y: 0 },
+        { x: 2000, y: 0 },
+      ],
+      levels: [0],
+      by: [3],
+      high: 2,
+    }
+    slideLifts([up, across])
+    // a lane's step back down the channel, the band's level from there
+    expect(up.points.slice(1, 4)).toEqual([
+      { x: 1000, y: 1000 },
+      { x: 1000, y: 200 },
+      { x: 1000, y: 0 },
+    ])
+    expect([up.levels, up.by]).toEqual([
+      [0, 0, 2, 2, 0, 0],
+      [0, 0, 1, 1, 2, 2],
+    ])
+    expect(across.points).toHaveLength(2)
+  })
 })
 
 describe('chooseLevels', () => {
@@ -336,6 +438,17 @@ describe('chooseLevels', () => {
     expect(Math.max(...three.values())).toBe(2)
     const four = chooseLevels(crossing(['ab', 'ac', 'ad', 'bc', 'bd', 'cd']))
     expect([...four.values()].sort()).toEqual([0, 1, 2, 3])
+  })
+
+  it('gives a part of several lines as many levels, clear of what it crosses', () => {
+    const two = chooseLevels(crossing(['ab']), undefined, (t) => (t === 'b' ? 2 : 1))
+    expect([two.get('a'), two.get('b')]).toEqual([0, 1])
+    // three lines from level 1 reach level 3: still the lowest that crosses nothing
+    const three = chooseLevels(crossing(['ab']), undefined, (t) => (t === 'b' ? 3 : 1))
+    expect(three.get('b')).toBe(1)
+    // five fill every level from the floor
+    const five = chooseLevels(crossing(['ab']), undefined, (t) => (t === 'b' ? 5 : 1))
+    expect(five.get('b')).toBe(0)
   })
 
   it('puts parts of one connection on one level where it can, saving a lift', () => {

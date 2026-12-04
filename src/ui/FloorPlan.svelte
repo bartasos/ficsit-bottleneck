@@ -64,6 +64,14 @@
     }[factory.crossings.length] ??
       `on one level they cross in ${factory.crossings.length} places, each marked with a ring`,
   )
+  const clashes = $derived.by(() => {
+    const n = new Set(factory.clashes.map((c) => `${c.x},${c.y}`)).size
+    return !n
+      ? ''
+      : n === 1
+        ? '; a lift stands in another belt’s way, marked with a dashed ring'
+        : `; ${n} lifts stand in another belt’s way, each marked with a dashed ring`
+  })
   const stacked = $derived.by(() => {
     const high = Math.max(0, ...factory.belts.flatMap((b) => b.levels)) + 1
     const lifts = factory.lifts.length === 1 ? 'one lift' : `${factory.lifts.length} lifts`
@@ -130,7 +138,7 @@
       <p class="muted">
         The whole chain on one floor, stages left to right: {size}, {foundations} foundations ({alone}
         if every row stood on its own). {factory.belts.length} belts and pipes run in lanes around the
-        rows, {stacked}, {joints}; {crossings}.
+        rows, {stacked}, {joints}; {crossings}{clashes}.
       </p>
       <FactoryFloor
         {factory}
