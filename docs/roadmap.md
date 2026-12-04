@@ -224,6 +224,9 @@ blueprint anyway.
   between slots, saved in the plan.
 - Done (2026-12-04): the Factory tab as a canvas like the Graph's (pan,
   zoom, minimap); a dragged part shows where it will land.
+- Done (2026-12-04): belts and pipes in their item's colour, read from
+  its icon; tiers drawn by width and moving dashes; a legend that lights
+  one item's lines.
 - Decided (2026-12-04): **no floors.** The floor plan stays one floor;
   stacking parts of it is left to the user.
 - Next: fewer crossings still (lane order, lifts drawn), choosing ports,

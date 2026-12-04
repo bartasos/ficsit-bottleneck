@@ -23,6 +23,9 @@
   } from '../core/factory'
   import { FOUNDATION } from '../core/layout'
   import type { LoadedPack } from '../state.svelte'
+  import BeltLine from './BeltLine.svelte'
+  import { itemColour } from './colours.svelte'
+  import FloorLegend from './FloorLegend.svelte'
   import { linesLabel, rate } from './format'
   import PartNode, { CM } from './nodes/PartNode.svelte'
 
@@ -74,6 +77,18 @@
     form(j.itemId) !== 'solid' ? 'Pipe junction' : j.split ? 'Splitter' : 'Merger'
   // a splitter's or merger's box
   const JOINT = 400
+  const lineKind = (e: ChainEdge) =>
+    e.lines?.kind ?? (form(e.itemId) === 'solid' ? ('belt' as const) : ('pipe' as const))
+  // the last Mk of belts and of pipes in the game data: the widest and fastest drawn
+  const top = $derived({
+    belt: Math.max(1, ...data.pack.transports.filter((t) => t.kind === 'belt').map((t) => t.mk)),
+    pipe: Math.max(1, ...data.pack.transports.filter((t) => t.kind === 'pipe').map((t) => t.mk)),
+  })
+  // the item whose lines are lit: pinned in the legend, else hovered there or on a line
+  let hovered = $state<string | null>(null)
+  let pinned = $state<string | null>(null)
+  let paused = $state(false)
+  const lit = $derived(pinned ?? hovered)
 
   // the part being dragged and the slot it would go to; where Svelte Flow holds it is kept
   // out of the state, so the nodes are not made again at every step of the pointer
@@ -162,6 +177,7 @@
   bind:this={el}
   class="flow"
   class:far
+  class:paused
   role="application"
   aria-label="Floor plan of the whole chain: drag a row or press the arrow keys to move it"
   style:--zoom={viewport.zoom}
@@ -199,18 +215,30 @@
             height={Math.max(factory.height, ahead?.height ?? 0)}
           />
         {/if}
-        <g class="lines">
+        <g class="lines" class:focus={lit !== null}>
           {#each factory.belts as b (b.edge.id)}
-            <polyline
-              class="belt {form(b.edge.itemId) === 'solid' ? 'solid' : 'fluid'}"
-              points={b.points.map((q) => `${q.x},${q.y}`).join(' ')}
+            <g
+              class="edge"
+              class:lit={lit === b.edge.itemId}
+              role="presentation"
+              onpointerenter={() => (hovered = b.edge.itemId)}
+              onpointerleave={() => (hovered = null)}
             >
               <title>{carries(b.edge)}</title>
-            </polyline>
+              <BeltLine
+                points={b.points.map((q) => `${q.x},${q.y}`).join(' ')}
+                kind={lineKind(b.edge)}
+                lines={b.edge.lines}
+                top={top[lineKind(b.edge)]}
+                colour={itemColour(b.edge.itemId)}
+              />
+            </g>
           {/each}
           {#each factory.joints as j, i (i)}
             <rect
               class="joint {form(j.itemId) === 'solid' ? 'solid' : 'fluid'}"
+              class:lit={lit === j.itemId}
+              style:--c={itemColour(j.itemId)}
               x={j.x - JOINT / 2}
               y={j.y - JOINT / 2}
               width={JOINT}
@@ -244,6 +272,9 @@
         <button onclick={onreset}>Reset layout</button>
       </Panel>
     {/if}
+    <Panel position="top-right">
+      <FloorLegend belts={factory.belts} {data} {top} bind:hovered bind:pinned bind:paused />
+    </Panel>
   </SvelteFlow>
 </div>
 
@@ -286,25 +317,25 @@
   .lines {
     transition: opacity 150ms 200ms;
   }
-  .belt,
+  .edge,
   .joint,
   .crossing {
     pointer-events: visiblePainted;
   }
-  .belt {
-    fill: none;
-    stroke-width: calc(1.5 * var(--w));
-    stroke-opacity: 0.8;
-  }
-  .solid {
-    stroke: var(--belt);
-  }
-  .fluid {
-    stroke: var(--pipe);
+  /* one item lit: the other lines step back */
+  .focus .edge:not(.lit),
+  .focus .joint:not(.lit) {
+    opacity: 0.12;
   }
   .joint {
     fill: var(--panel);
     stroke-width: var(--w);
+  }
+  .joint.solid {
+    stroke: var(--c, var(--belt));
+  }
+  .joint.fluid {
+    stroke: var(--c, var(--pipe));
   }
   /* a ring 3 m across, at least 6 px on screen */
   .crossing {

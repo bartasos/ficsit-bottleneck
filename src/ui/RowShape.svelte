@@ -17,6 +17,8 @@
 </script>
 
 <script lang="ts">
+  import { itemColour } from './colours.svelte'
+
   type Props = { row: Row; letters?: boolean }
   let { row, letters = true }: Props = $props()
 </script>
@@ -40,11 +42,13 @@
         {@const turn = o + (p.bend ?? p.position.x)}
         <polyline
           class="feeder {p.line.kind}"
+          style:--c={itemColour(p.line.itemId)}
           points="{x},{p.position.y} {turn},{p.position.y} {turn},{drawnY(p.line)}"
         />
         <rect
           class="attachment {p.line.kind}"
           class:lifted={p.line.level}
+          style:--c={itemColour(p.line.itemId)}
           x={turn - size / 2}
           y={drawnY(p.line) - size / 2}
           width={size}
@@ -58,6 +62,7 @@
     <line
       class="line {l.kind}"
       class:lifted={l.level}
+      style:--c={itemColour(l.itemId)}
       x1={0}
       y1={drawnY(l)}
       x2={length}
@@ -81,6 +86,7 @@
     <line
       class="line {l.kind}"
       class:lifted={l.level}
+      style:--c={itemColour(l.itemId)}
       x1={row.bounds.x1}
       y1={drawnY(l)}
       x2={row.bounds.x1}
@@ -132,11 +138,12 @@
     fill: none;
     stroke-width: calc(1.5 * var(--w));
   }
+  /* --c: the item's colour, once its icon is read */
   .belt {
-    stroke: var(--belt);
+    stroke: var(--c, var(--belt));
   }
   .pipe {
-    stroke: var(--pipe);
+    stroke: var(--c, var(--pipe));
   }
   .lifted {
     stroke-dasharray: calc(6 * var(--w)) calc(4 * var(--w));

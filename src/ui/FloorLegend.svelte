@@ -1,0 +1,200 @@
+<script lang="ts">
+  import type { Belt } from '../core/factory'
+  import type { Lines } from '../core/graph'
+  import type { LoadedPack } from '../state.svelte'
+  import BeltLine from './BeltLine.svelte'
+  import { itemColour } from './colours.svelte'
+  import { rate } from './format'
+  import Icon from './Icon.svelte'
+
+  /**
+   * What the floor plan's belts and pipes carry, and the tiers they come in. `top`: the
+   * last Mk of each kind. Hovering an item lights its lines (`hovered`), a click pins it
+   * (`pinned`); `paused` stops the dashes moving.
+   */
+  type Props = {
+    belts: Belt[]
+    data: LoadedPack
+    top: { belt: number; pipe: number }
+    hovered: string | null
+    pinned: string | null
+    paused: boolean
+  }
+  let {
+    belts,
+    data,
+    top,
+    hovered = $bindable(),
+    pinned = $bindable(),
+    paused = $bindable(),
+  }: Props = $props()
+
+  const kindOf = (itemId: string) =>
+    data.index.items.get(itemId)?.form === 'solid' ? ('belt' as const) : ('pipe' as const)
+  type Entry = { itemId: string; kind: 'belt' | 'pipe'; ratePerMin: number; lines: Lines | null }
+  const entries = $derived.by(() => {
+    const by = new Map<string, Entry>()
+    for (const { edge } of belts) {
+      const got = by.get(edge.itemId)
+      const mk = (l: Lines | null) => l?.mk ?? 0
+      by.set(edge.itemId, {
+        itemId: edge.itemId,
+        kind: kindOf(edge.itemId),
+        ratePerMin: (got?.ratePerMin ?? 0) + edge.ratePerMin,
+        lines: got && mk(got.lines) >= mk(edge.lines) ? got.lines : edge.lines,
+      })
+    }
+    const name = (e: Entry) => data.index.items.get(e.itemId)?.name ?? e.itemId
+    return [...by.values()].sort(
+      (a, b) => a.kind.localeCompare(b.kind) || name(a).localeCompare(name(b)),
+    )
+  })
+  const tiers = $derived(
+    [
+      ...new Map(
+        belts.flatMap(({ edge: { lines } }) =>
+          lines ? [[`${lines.kind}${lines.mk}`, { ...lines, count: 1 }] as const] : [],
+        ),
+      ).values(),
+    ].sort((a, b) => a.kind.localeCompare(b.kind) || a.mk - b.mk),
+  )
+  let open = $state(true)
+  let root: HTMLElement | undefined = $state()
+  // folded on a narrow canvas, where it would cover much of the floor
+  $effect(() => {
+    open = (root?.closest('.svelte-flow')?.clientWidth ?? 0) >= 1000
+  })
+</script>
+
+{#snippet sample(kind: 'belt' | 'pipe', lines: Lines | null, colour: string | null)}
+  <svg width="30" height="12" aria-hidden="true">
+    <BeltLine points="2,6 28,6" {kind} {lines} top={top[kind]} {colour} />
+  </svg>
+{/snippet}
+
+<div bind:this={root} class="legend nowheel nopan nodrag">
+  <div class="head">
+    <button class="title" aria-expanded={open} onclick={() => (open = !open)}>
+      {open ? '▾' : '▸'} Legend
+    </button>
+    <button
+      aria-pressed={paused}
+      title={paused ? 'Move the dashes along the lines again' : 'Stop the dashes moving'}
+      onclick={() => (paused = !paused)}
+    >
+      {paused ? 'Play' : 'Pause'}
+    </button>
+  </div>
+  {#if open}
+    <ul class="items">
+      {#each entries as e (e.itemId)}
+        {@const item = data.index.items.get(e.itemId)}
+        <li>
+          <button
+            class:lit={(pinned ?? hovered) === e.itemId}
+            aria-pressed={pinned === e.itemId}
+            title="{pinned === e.itemId
+              ? 'Unpin'
+              : 'Pin'}: light up only the lines carrying {item?.name ?? e.itemId}"
+            onpointerenter={() => (hovered = e.itemId)}
+            onpointerleave={() => (hovered = null)}
+            onclick={() => (pinned = pinned === e.itemId ? null : e.itemId)}
+          >
+            <Icon path={item?.icon ?? null} size={16} />
+            {@render sample(e.kind, e.lines, itemColour(e.itemId))}
+            <span class="name">{item?.name ?? e.itemId}</span>
+            <span class="rate">{rate(e.ratePerMin, item?.form)}</span>
+          </button>
+        </li>
+      {/each}
+    </ul>
+    <ul class="tiers">
+      {#each tiers as t (`${t.kind}${t.mk}`)}
+        <li>
+          {@render sample(t.kind, t, 'var(--text)')}
+          {t.kind === 'belt' ? 'Belt' : 'Pipe'} Mk.{t.mk}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+</div>
+
+<style>
+  /* samples drawn at 1:1, whatever the canvas's zoom */
+  .legend {
+    --zoom: 1;
+    --w: 1px;
+    width: 250px;
+    padding: 6px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 12px;
+  }
+  .head {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .head button {
+    padding: 2px 8px;
+  }
+  .title {
+    border: none;
+    background: none;
+    font-weight: 600;
+  }
+  ul {
+    margin: 6px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .items {
+    max-height: 45vh;
+    overflow-y: auto;
+  }
+  .items button {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 4px;
+    border-color: transparent;
+    background: none;
+    text-align: left;
+  }
+  .items button.lit {
+    background: var(--raised);
+  }
+  .items button[aria-pressed='true'] {
+    border-color: var(--accent);
+  }
+  .name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .rate {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .tiers {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px 8px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .tiers li {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  svg {
+    flex: none;
+    overflow: visible;
+  }
+</style>

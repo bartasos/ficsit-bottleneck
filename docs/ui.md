@@ -96,14 +96,27 @@ no ports at all yet, it shows only a note to import the game folder
   its recipe name above it at a constant 11 px when the row is at least
   60 px wide; a one-foundation box for each resource, material to supply
   (accent border), product, byproduct and plan used as a building, and a
-  dashed accent box for a recipe that can't be laid out. Belts in
-  `--belt`, pipes in `--pipe`, along their lanes between rows; a 4 m
-  square in `--panel`, edged in the belt's or pipe's colour, for each
-  splitter, merger or pipe junction; a small hollow ring, 3 m across but
-  never under 6 px, where two cross. Hovering a row gives recipe and
-  building count (and why it isn't laid out); a box its flows; a belt its
-  item, rate and tier; a square "Splitter · Iron Ingot"; a ring which goes
-  over which.
+  dashed accent box for a recipe that can't be laid out. Belts and pipes
+  along their lanes between rows, each in its item's colour
+  ([Colours](#colours)); a 4 m square in `--panel`, edged in the item's
+  colour, for each splitter, merger or pipe junction; a small hollow
+  ring, 3 m across but never under 6 px, where two cross. Hovering a row
+  gives recipe and building count (and why it isn't laid out); a box its
+  flows; a belt its item, rate and tier; a square "Splitter · Iron
+  Ingot"; a ring which goes over which.
+- **Tiers** (`BeltLine.svelte`), placed by Mk among the pack's tiers of
+  that kind, the first to the last: a belt 1.5 to 4.5 px wide with slats
+  moving along it, a pipe a hollow tube 4 to 6 px wide with drops moving
+  in it, both the way the item flows and faster the higher the tier (one
+  step in 1.2 s at the first, 0.24 s at the last). Two or more lines on
+  one connection ("2× Mk.5") show as a belt split down the middle.
+- **Legend,** a panel top right (`FloorLegend.svelte`), open on a canvas
+  at least 1000 px wide, folded on a narrower one: each item on a belt
+  or pipe with its icon, a sample of its line, name and total rate;
+  below, each tier used, drawn as it looks. Hovering an item lights its
+  belts, pipes and squares and dims the rest, a click pins it (hovering a
+  belt lights its item the same way). "Pause" stops the dashes;
+  `prefers-reduced-motion` stops them too.
 - **Moving** a row or box ([floor-plan.md](floor-plan.md#moving-parts-by-hand)):
   drag it and it follows the pointer; the column under its centre lights
   up, a dashed accent outline shows where it will land, and the other
@@ -126,8 +139,8 @@ building, then recipe.
   (the Reformer's T shows), their ports (filled when used), each line with
   its splitters, mergers or junctions to scale and the feeder to every
   port, bent where a side port's feeder turns to its line, each line
-  lettered at its start. Belts in `--belt`, pipes in `--pipe`; a line a
-  level up is dashed and drawn a little further out, so both show. A
+  lettered at its start. Lines and feeders in their item's colour; a line
+  a level up is dashed and drawn a little further out, so both show. A
   folded row draws its second half turned, beyond the shared lines, and
   the belt or pipe joining the two lines out at the row's end.
 - **Lines list:** letter, item, in or out, the whole row's rate with the
@@ -344,6 +357,23 @@ Defined once as custom properties in `src/app.css`: `--bg`, `--panel`,
 `--raised`, `--border`, `--text`, `--muted`, `--accent` (with
 `--accent-text` on top of it), `--danger`, `--good` (power to spare,
 live, saved), `--person-0` … `--person-7` (the signature colours of the
-people in a shared plan), `--belt` and `--pipe` (the lines in the floor
-plan), plus `--radius`. Components use the variables, never literal
-colours.
+people in a shared plan), `--belt` and `--pipe` (a floor plan line until
+its item's colour is known), plus `--radius`. Components use the
+variables, never literal colours.
+
+**Item colours,** on every belt, pipe, line and feeder of the floor plan,
+are the one exception: computed per item from its icon
+(`src/core/colour.ts`, read once per icon at 32 × 32 by
+`src/ui/colours.svelte.ts`).
+
+- The hue the icon's most vivid pixels share: each opaque pixel weighs
+  its chroma, less the further it is from the middle, so shading counts
+  little and an SF+ fluid's tube shows its fluid, not its copper caps.
+- Lifted for the dark canvas: saturation 45–95 %, lightness 55–80 %,
+  darker icons darker within that.
+- A grey icon (iron, steel, coal) stays a grey as light as it is,
+  45–85 %, faintly warm or cool as it is, so greys still tell apart.
+- An item without an icon: a hue from its id.
+
+On the Modular Engine plan (2026-12-04) that gives 70 items 69 colours;
+copper and bronze items share hues 12–25° and differ in lightness only.
