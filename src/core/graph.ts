@@ -99,7 +99,7 @@ function net(members: RecipeNode[]): Pick<Ports, 'inputs' | 'outputs'> & Power {
 }
 
 /** The slowest belt or pipe unlocked at `tier` that carries a rate of an item, or several of the fastest. */
-function linesAt(pack: DataPack, tier: number) {
+export function linesAt(pack: DataPack, tier: number) {
   const forms = new Map(pack.items.map((i) => [i.id, i.form]))
   const usable = pack.transports
     .filter((t) => availableAtTier(t, tier))

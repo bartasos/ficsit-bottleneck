@@ -1,6 +1,7 @@
 <script lang="ts">
   import { availableAtTier, type Recipe, type Vec3 } from '../core/pack'
   import type { LoadedPack } from '../state.svelte'
+  import { metres as size } from './format'
   import Icon from './Icon.svelte'
   import RecipeCard from './RecipeCard.svelte'
 
@@ -128,6 +129,15 @@
       <RecipeCard {recipe} {data} onItem={selectItem} onRecipe={selectRecipe} />
       {#each recipe.machineIds as id (id)}
         {@const machine = data.index.machines.get(id)}
+        {@const box = machine?.footprint}
+        {#if box}
+          <h3>{machine?.name} footprint</h3>
+          <p>
+            {size(box.max.x - box.min.x)} × {size(box.max.y - box.min.y)}, {size(
+              box.max.z - box.min.z,
+            )} high
+          </p>
+        {/if}
         {#if machine?.ports}
           <h3>{machine.name} ports <span class="count">{machine.ports.length}</span></h3>
           <table>

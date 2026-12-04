@@ -1,3 +1,4 @@
+import type { Lines } from '../core/graph'
 import type { Flow, Form, Item, Unlock } from '../core/pack'
 import type { Plan } from '../core/planner'
 import type { Totals } from '../core/totals'
@@ -14,6 +15,12 @@ export const percent = (fraction: number) => `${number.format(fraction * 100)} %
 export const power = (mw: number) => `${number.format(mw)} MW`
 
 export const recipes = (n: number) => `${n} recipe${n === 1 ? '' : 's'}`
+
+/** " · 2× Mk.3" to follow a rate; belt or pipe shows in the rate's unit (m³ flows run in pipes). */
+export const linesLabel = (l: Lines | null) =>
+  l ? ` · ${l.count > 1 ? `${l.count}× ` : ''}Mk.${l.mk}` : ''
+
+export const metres = (cm: number) => `${number.format(cm / 100)} m`
 
 export const copies = (n: number) => `${number.format(n)} ${n === 1 ? 'copy' : 'copies'}`
 

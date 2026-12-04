@@ -3,6 +3,9 @@ import * as v from 'valibot'
 import {
   PACK_SCHEMA_VERSION,
   POWER,
+  rotate,
+  tidy,
+  type Box,
   type DataPack,
   type Flow,
   type Form,
@@ -98,6 +101,25 @@ const Assembly = v.object({
 
 const Progression = v.object({ id: Id, name: v.string(), tier: v.number() })
 
+const Xyz = v.object({ x: v.number(), y: v.number(), z: v.number() })
+const Clearance = v.object({
+  Type: v.string(),
+  ClearanceBox: v.object({ Min: Xyz, Max: Xyz }),
+  RelativeTransform: v.optional(
+    v.object({
+      Rotation: v.object({ X: v.number(), Y: v.number(), Z: v.number(), W: v.number() }),
+      Translation: Xyz,
+      Scale3D: Xyz,
+    }),
+  ),
+})
+/** A buildable's record in the export's wiki data: its class defaults, the clearance boxes among them. */
+const BuildingRecord = v.object({
+  classPath: Id,
+  classData: v.nullish(v.object({ mClearanceData: v.optional(v.array(Clearance)) })),
+})
+const BUILDINGS = 'wiki/records/building.json'
+
 const Catalog = {
   parts: v.object({ dataVersion: v.string(), parts: v.array(Part) }),
   recipes: v.object({ recipes: v.array(RawRecipe) }),
@@ -154,7 +176,9 @@ export function importKdata(zip: Uint8Array): KdataImport {
   const files = unzip(
     zip,
     (name) =>
-      name === 'kdata.json' || (name.startsWith('catalog/') && name !== 'catalog/i18n.json'),
+      name === 'kdata.json' ||
+      name === BUILDINGS ||
+      (name.startsWith('catalog/') && name !== 'catalog/i18n.json'),
   )
   const read = <S extends v.GenericSchema>(name: string, schema: S): v.InferOutput<S> => {
     const bytes = files[name]
@@ -288,9 +312,11 @@ export function importKdata(zip: Uint8Array): KdataImport {
     })
   }
 
+  const boxes = footprints(files[BUILDINGS], machineIds, warnings)
   const machines: Machine[] = [...rawMachines.values()]
     .filter((m) => machineIds.has(m.id))
     .map((m) => ({
+      ...(boxes.has(m.id) && { footprint: boxes.get(m.id) }),
       id: m.id,
       name: m.name,
       icon: m.icon ?? null,
@@ -375,6 +401,67 @@ function amplifier(
   return multiplier > 1
     ? { slots: boost.slots, multiplier, powerExponent: boost.powerExponent }
     : null
+}
+
+/** Footprints of the buildings `ids`, from the export's building records. */
+function footprints(bytes: Uint8Array | undefined, ids: Set<string>, warnings: string[]) {
+  const out = new Map<string, Box>()
+  let json: unknown = null
+  try {
+    if (bytes) json = JSON.parse(new TextDecoder().decode(bytes))
+  } catch {
+    // reported below, like a missing file
+  }
+  const all = v.safeParse(v.array(v.looseObject({ classPath: Id })), json)
+  if (!all.success) {
+    warnings.push(`${BUILDINGS} is missing or unreadable: buildings have no footprints`)
+    return out
+  }
+  for (const raw of all.output) {
+    if (!ids.has(raw.classPath)) continue
+    const record = v.safeParse(BuildingRecord, raw)
+    if (!record.success) {
+      warnings.push(
+        `${BUILDINGS}, ${raw.classPath}: footprint not read (${v.summarize(record.issues)})`,
+      )
+      continue
+    }
+    const box = clearance(record.output.classData?.mClearanceData ?? [])
+    if (box) out.set(raw.classPath, box)
+  }
+  return out
+}
+
+/**
+ * The bounds of a building's solid clearance boxes, each corner put through its box's
+ * transform. Soft boxes (poles and chimneys on top) are left out; a box with `Min`
+ * above `Max` on an axis is read either way round.
+ */
+function clearance(boxes: v.InferOutput<typeof Clearance>[]): Box | undefined {
+  const min = { x: Infinity, y: Infinity, z: Infinity }
+  const max = { x: -Infinity, y: -Infinity, z: -Infinity }
+  for (const b of boxes) {
+    if (b.Type === 'CT_Soft') continue
+    const { Min: a, Max: c } = b.ClearanceBox
+    const t = b.RelativeTransform ?? {
+      Rotation: { X: 0, Y: 0, Z: 0, W: 1 },
+      Translation: { x: 0, y: 0, z: 0 },
+      Scale3D: { x: 1, y: 1, z: 1 },
+    }
+    const q = { x: t.Rotation.X, y: t.Rotation.Y, z: t.Rotation.Z, w: t.Rotation.W }
+    for (const x of [a.x, c.x]) {
+      for (const y of [a.y, c.y]) {
+        for (const z of [a.z, c.z]) {
+          const p = rotate(q, { x: x * t.Scale3D.x, y: y * t.Scale3D.y, z: z * t.Scale3D.z })
+          for (const k of ['x', 'y', 'z'] as const) {
+            min[k] = Math.min(min[k], p[k] + t.Translation[k])
+            max[k] = Math.max(max[k], p[k] + t.Translation[k])
+          }
+        }
+      }
+    }
+  }
+  return min.x <= max.x ? { min: tidy(min), max: tidy(max) } : undefined
 }
 
 function unzip(zip: Uint8Array, want: (name: string) => boolean) {

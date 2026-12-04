@@ -11,6 +11,9 @@
   --danger: light-dark(#c62828, #ff6b6b);
   --good: light-dark(#2e7d32, #5fd38d);
   --radius: 6px;
+  /* belts and pipes in the floor plan */
+  --belt: light-dark(#52525b, #c4c6cc);
+  --pipe: light-dark(#0969da, #4ea8ff);
   /* people's signature colours in a shared plan: cursors, highlights, their edits */
   --person-0: light-dark(#1f6feb, #58a6ff);
   --person-1: light-dark(#cf222e, #ff7b72);

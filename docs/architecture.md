@@ -5,7 +5,8 @@
 - **`src/core/`** — the planner itself, plain TypeScript: internal schema,
   importers, rate calculation, the planner's linear programs, the chain
   graph and its layout (`graph.ts`), its modules (`modules.ts`), saved
-  plans and their file format (`plans.ts`), and the reader of building
+  plans and their file format (`plans.ts`), the floor plan's rows
+  (`layout.ts`), and the reader of building
   ports from the game folder (`import/game-files/`). The HiGHS solver and
   the Oodle decoder are WebAssembly, loaded by the UI (`src/solver.ts`,
   `src/state.svelte.ts`) and passed in. No Svelte imports, no DOM, no
@@ -51,6 +52,9 @@ game export file ──► importer ──► data pack ──► plan ──►
    For a plan with a hand-drawn chain the nodes and links are fixed and the
    solver only balances the flows (`balanceHand`,
    [planner.md](planner.md#hand-drawn-chains)).
+5. The **floor plan** lays out each recipe of the chain as a row of its
+   buildings, from their footprints and ports (`rowLayout`,
+   [floor-plan.md](floor-plan.md)).
 
 ## Internal schema
 
@@ -67,7 +71,8 @@ plus the mod list and a source stamp.
 - **Machine:** clock range, average power at 100 %, power exponent, build
   cost, somersloop amplifier (slots, output and power with all filled);
   `ports` when imported from the game folder: belt or pipe, in, out or either,
-  the game's name, position and facing in the building's frame.
+  the game's name, position and facing in the building's frame; a
+  `footprint` box from the export, in the same frame.
 - **Raw:** ids of the items extractors take from the map.
 - **Transport:** belt and pipe tiers: Mk., capacity, unlocks.
 
@@ -89,7 +94,7 @@ whether a recipe is unlocked at a tier.
 | Recipe duration | seconds               |                                                     |
 | Clock speed     | fraction, `1` = 100 % | Range 0.01–2.5 in the vanilla game                  |
 | Power           | MW                    | Also as a flow: the `power` item's rate is MW       |
-| Length          | cm                    | As the game; ports so far. The UI shows m           |
+| Length          | cm                    | As the game: ports, footprints. The UI shows m      |
 
 A name carries its unit where it is not obvious: `durationSec`,
 `ratePerMin`.

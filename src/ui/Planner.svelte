@@ -25,6 +25,7 @@
   import { size, type ChainActions, type Win } from './chain-context'
   import ChainCanvas from './ChainCanvas.svelte'
   import { flash } from './flash'
+  import FloorPlan from './FloorPlan.svelte'
   import { copyText } from './clipboard'
   import { copies, percent, power, rate, shoppingList, unlockLabel } from './format'
   import Icon from './Icon.svelte'
@@ -307,7 +308,7 @@
         }),
       })),
   }
-  let mode = $state<'graph' | 'table'>('graph')
+  let mode = $state<'graph' | 'table' | 'floor'>('graph')
 
   const building = (run: RecipeRun) =>
     data.index.machines.get(run.recipe.machineIds[0] ?? '')?.name ?? '?'
@@ -574,6 +575,7 @@
       <div class="view">
         <button class:active={mode === 'graph'} onclick={() => (mode = 'graph')}>Graph</button>
         <button class:active={mode === 'table'} onclick={() => (mode = 'table')}>Table</button>
+        <button class:active={mode === 'floor'} onclick={() => (mode = 'floor')}>Floor plan</button>
       </div>
       {#if mode === 'graph'}
         {#key structure}
@@ -590,6 +592,13 @@
             hand={!!result.hand}
           />
         {/key}
+      {:else if mode === 'floor'}
+        <FloorPlan
+          {runs}
+          embeds={result.plan?.embeds.map((e) => e.embed.name) ?? []}
+          {data}
+          tier={input.tier}
+        />
       {:else}
         <div class="table">
           <table>

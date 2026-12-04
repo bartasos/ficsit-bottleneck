@@ -65,6 +65,13 @@ const machine = (id: string, extra: object = {}) => ({
   ...extra,
 })
 
+const xyz = ([x, y, z]: number[]) => ({ x, y, z })
+const clearanceBox = (Type: string, min: number[], max: number[], transform?: object) => ({
+  Type,
+  ClearanceBox: { IsValid: true, Min: xyz(min), Max: xyz(max) },
+  ...(transform && { RelativeTransform: transform }),
+})
+
 const PNG = new Uint8Array([137, 80, 78, 71])
 
 function kdata(overrides: Record<string, unknown> = {}) {
@@ -202,6 +209,30 @@ function kdata(overrides: Record<string, unknown> = {}) {
         transport('hypertube', 1, '0', T2),
       ],
     },
+    'wiki/records/building.json': [
+      { classPath: '/Game/Buildable/Build_Other', classData: { mClearanceData: 'not boxes' } },
+      { classPath: TURBINE, classData: { mHeight: 900 } },
+      {
+        classPath: SMELTER,
+        classData: {
+          mClearanceData: [
+            clearanceBox('CT_Default', [-250, -500, 0], [250, 500, 800]),
+            // turned 90° about Z, then moved: x -50..50, y 500..700
+            clearanceBox('CT_Default', [-100, -50, 0], [100, 50, 100], {
+              Rotation: { X: 0, Y: 0, Z: Math.SQRT1_2, W: Math.SQRT1_2 },
+              Translation: { x: 0, y: 600, z: 0 },
+              Scale3D: { x: 1, y: 1, z: 1 },
+            }),
+            clearanceBox('CT_Default', [300, 0, 0], [200, 10, 10]), // Min above Max on x
+            clearanceBox('CT_Soft', [-20, -20, 0], [20, 20, 250], {
+              Rotation: { X: 0, Y: 0, Z: 0, W: 1 },
+              Translation: { x: 0, y: 0, z: 800 },
+              Scale3D: { x: 1, y: 1, z: 1 },
+            }),
+          ],
+        },
+      },
+    ],
     ...overrides,
   }
   const entries: Record<string, Uint8Array> = {
@@ -303,8 +334,16 @@ describe('importKdata', () => {
         cost: [{ itemId: ROTOR, amount: 5 }],
         amplifier: { slots: 1, multiplier: 2, powerExponent: 2 },
         mod: 'FactoryGame',
+        footprint: { min: { x: -250, y: -500, z: 0 }, max: { x: 300, y: 700, z: 800 } },
       },
     ])
+  })
+
+  it('reads footprints from the solid clearance boxes, each through its transform', () => {
+    expect(pack.machines.find((m) => m.id === TURBINE)?.footprint).toBeUndefined()
+    const bare = importKdata(kdata({ 'wiki/records/building.json': undefined }))
+    expect(bare.pack.machines.some((m) => m.footprint)).toBe(false)
+    expect(bare.warnings).toContainEqual(expect.stringContaining('no footprints'))
   })
 
   it('keeps one entry per belt and pipe tier', () => {

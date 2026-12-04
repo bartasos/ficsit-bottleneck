@@ -204,10 +204,18 @@ change their numbers; recipes and unlocks do, which is why they stay with
 the export ([game-data.md](game-data.md#the-games-files)). Built
 (2026-12-04): "Import game folder…" imports the export and the ports of
 its buildings in one go ([game-data.md](game-data.md#how-the-app-reads-them)).
-The layout itself isn't started.
 
-The game's Blueprint Designer holds only a few foundations a side, so a
-whole factory doesn't fit one blueprint. Scope still to be set.
+Scope (decided 2026-12-04): an **in-app floor plan** first, built from by
+hand. Blueprint files later, if at all: the game's Blueprint Designer
+holds only a few foundations a side, so a whole factory doesn't fit one
+blueprint anyway.
+
+- Done (2026-12-04): footprints from the export, and each recipe of the
+  chain as a row of its buildings with a line per item, in a Floor plan
+  view ([floor-plan.md](floor-plan.md)).
+- Next: the rows placed together with the belts between them; floors.
+
+**Done when:** a solved chain can be built from its floor plan.
 
 ## Later / ideas
 

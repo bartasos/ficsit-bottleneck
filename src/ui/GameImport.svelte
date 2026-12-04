@@ -5,6 +5,7 @@
   const machines = $derived(data?.pack.machines ?? [])
   const portsRead = $derived(machines.some((m) => m.ports))
   const withPorts = $derived(machines.filter((m) => m.ports?.length).length)
+  const withFootprints = $derived(machines.filter((m) => m.footprint).length)
   const count = $derived(data ? data.warnings.export.length + data.warnings.folder.length : 0)
   const missing = $derived(
     !portsRead ? 'No ports' : count ? `${count} warning${count > 1 ? 's' : ''}` : '',
@@ -60,6 +61,7 @@
       <p class="muted">
         Imported {new Date(data.importedAt).toLocaleString()} · {mods.join(', ') || 'vanilla'}
       </p>
+      <p>{withFootprints} of {machines.length} buildings have footprints</p>
       {@render list(data.warnings.export)}
       <h4>Building ports</h4>
       {#if portsRead}

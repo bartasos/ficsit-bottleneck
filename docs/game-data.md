@@ -135,19 +135,29 @@ latest import: each one replaces the stored pack before it.
 
 ## Building geometry
 
-Not imported yet; for roadmap M9. `wiki/records/building.json` holds one
-record per buildable (630 in the SF+ export) with the class defaults as
-`classData`. Checked on that export (2026-12-03):
+`wiki/records/building.json` holds one record per buildable (630 in the SF+
+export) with the class defaults as `classData`, matched to a machine by
+`classPath` (the machine's id). Checked on that export (2026-12-03/04):
 
-- **Footprints:** `classData.mClearanceData[]`, boxes in centimetres
-  (`ClearanceBox.Min` / `Max`), each moved by `RelativeTransform.Translation`.
-  `Type` is `CT_Default` for the body or `CT_Soft` for small extras on top
-  (poles, chimneys). 23 of the 28 buildings the planner uses have boxes —
-  the turbines and farming plots have none, SF+ buildings do. The union of
-  `CT_Default` boxes gives Constructor 8 × 10 m, Manufacturer 18 × 20 m.
-  Partial picture: not checked in game; a plain union overstates buildings
-  with many boxes (Particle Accelerator 53 × 27 m), and some boxes have
-  `Min` above `Max`.
+- **Footprints, imported:** `classData.mClearanceData[]`, boxes in
+  centimetres (`ClearanceBox.Min` / `Max`), each put through its
+  `RelativeTransform` (rotation, scale, translation). `Type` is
+  `CT_Default` for the body or `CT_Soft` for small extras on top (poles,
+  chimneys). The importer keeps the bounds of the `CT_Default` boxes as
+  `Machine.footprint`; some boxes have `Min` above `Max`, read either way
+  round.
+  - 22 of the 28 buildings the planner uses have boxes; the three turbines
+    and the three farming plots have none.
+  - Sizes: Constructor 8 × 10 m, Smelter 5 × 10 m, Foundry 10 × 10 m,
+    Manufacturer 18 × 20 m. The Particle Accelerator comes out at
+    37 × 27 m: 18 of its boxes are turned, and a union without the turns
+    overstates it.
+  - **Checked against the user's blueprints:** in "4x Constructor row",
+    "8x Smelter row" and "4x Foundry row" the buildings stand side by side
+    at 8, 5 and 10 m: the footprint widths.
+- **Splitters, mergers, pipe junctions:** soft boxes of 4 × 4 m (splitter,
+  merger) and 2.4 × 2.4 m (junction); [floor-plan.md](floor-plan.md) uses
+  them.
 - **Foundations:** `mWidth` × `mDepth` × `mHeight`: 800 × 800 × 100, 200
   or 400 cm; ramps add `mElevation`.
 - **Belts and pipes:** splines between two connections, `mConnection0` and
@@ -281,8 +291,9 @@ export above:
   hatcheries, Modular Miner rates (roadmap _Waiting on export data_). Their
   products count as materials to supply.
 - **Ports** (roadmap M9) are not in the export: game data has them only
-  when imported from the game folder. Footprints are in the export, though the
-  importer doesn't read them yet ([Building geometry](#building-geometry)).
+  when imported from the game folder. Footprints come with the export
+  ([Building geometry](#building-geometry)); game data imported before they
+  were read has none until it is imported again.
 - SF+ is in alpha and changes often — expect frequent re-imports, which is
   why plans carry version stamps.
 

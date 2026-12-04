@@ -12,12 +12,12 @@
   } from '@xyflow/svelte'
   import '@xyflow/svelte/dist/style.css'
   import { untrack, type Snippet } from 'svelte'
-  import { layoutGraph, type ChainGraph, type Lines } from '../core/graph'
+  import { layoutGraph, type ChainGraph } from '../core/graph'
   import type { Module } from '../core/modules'
   import type { PackIndex } from '../core/pack'
   import { app } from '../state.svelte'
   import { card, getChain, setTrace, size } from './chain-context'
-  import { rate, recipes } from './format'
+  import { linesLabel, rate, recipes } from './format'
   import HandTools from './HandTools.svelte'
   import IoNode from './nodes/IoNode.svelte'
   import ModuleNode from './nodes/ModuleNode.svelte'
@@ -39,10 +39,6 @@
 
   const chain = getChain()
   const nodeTypes = { recipe: RecipeNode, module: ModuleNode, plan: PlanNode, io: IoNode }
-
-  // belt or pipe shows in the unit: m³ flows run in pipes
-  const linesLabel = (l: Lines | null) =>
-    l ? ` · ${l.count > 1 ? `${l.count}× ` : ''}Mk.${l.mk}` : ''
 
   // one node selected: light up what feeds it and what it feeds
   let selected = $state<string[]>([])

@@ -1,4 +1,4 @@
-import type { Port, Vec3 } from '../../pack'
+import { rotate, tidy, type Port, type Quat, type Vec3 } from '../../pack'
 import { must } from './bytes'
 import { mount, type GameFile } from './io-store'
 import type { Decompress } from './kraken'
@@ -153,8 +153,6 @@ export function portsOf(comps: Map<string, Component>): Port[] {
   return out
 }
 
-type Quat = { x: number; y: number; z: number; w: number }
-
 // ponytail: RelativeScale3D is left out; no building with ports was seen to scale a parent
 function place(
   comps: Map<string, Component>,
@@ -206,19 +204,3 @@ function mul(a: Quat, b: Quat): Quat {
     w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
   }
 }
-
-function rotate(q: Quat, v: Vec3): Vec3 {
-  // v + 2w(q × v) + 2 q × (q × v)
-  const tx = 2 * (q.y * v.z - q.z * v.y)
-  const ty = 2 * (q.z * v.x - q.x * v.z)
-  const tz = 2 * (q.x * v.y - q.y * v.x)
-  return {
-    x: v.x + q.w * tx + (q.y * tz - q.z * ty),
-    y: v.y + q.w * ty + (q.z * tx - q.x * tz),
-    z: v.z + q.w * tz + (q.x * ty - q.y * tx),
-  }
-}
-
-/** Rounds away the float noise of rotating (6e-17 for 0); 0.001 cm is far below any use. */
-const tidy = (v: Vec3): Vec3 => ({ x: round(v.x), y: round(v.y), z: round(v.z) })
-const round = (n: number) => Math.round(n * 1e6) / 1e6 || 0

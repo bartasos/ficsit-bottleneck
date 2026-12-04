@@ -27,7 +27,8 @@ Until the canvas lands (roadmap M3), the top bar switches between two
 pages:
 
 - **Planner:** inputs on the left (tier, research, overclock, resources,
-  products, [plans as buildings](#plans-as-buildings)); the chain in the middle as a graph or a table of recipes; on
+  products, [plans as buildings](#plans-as-buildings)); the chain in the
+  middle as a graph, a table of recipes or a [floor plan](#floor-plan); on
   the right, the clicked recipe's settings ([Recipe settings](#recipe-settings))
   above the summary: products, to supply, resources used, byproducts;
   buildings per type with power drawn, made and to spare (or short), power
@@ -40,8 +41,8 @@ pages:
   kept in `localStorage`.
 - **Game data:** a list on the left (search, items / recipes, tier filter),
   the selected item's "made by" / "used in" or the selected recipe on the
-  right. A selected recipe lists its buildings' ports: kind, way, name,
-  position in m, facing.
+  right. A selected recipe gives its buildings' footprint (width × depth,
+  height) and lists their ports: kind, way, name, position in m, facing.
 
 ## Import
 
@@ -58,7 +59,8 @@ replaces the game data before it, so there is no game data picker.
   tick) while nothing is missing; "Import · No ports" or "Import · n
   warnings" in accent when something is. Hovering it, or focusing it,
   opens what was imported: the game data (items, recipes, buildings,
-  import time, mods) and its warnings; the building ports (n of m
+  import time, mods, n of m buildings with footprints) and its warnings;
+  the building ports (n of m
   buildings with belt or pipe ports, or "Not read") and what the folder
   read warned about (no export in the folder, mods the folder lacks,
   buildings it couldn't read). At the bottom, the import button again,
@@ -67,6 +69,31 @@ replaces the game data before it, so there is no game data picker.
   survive a reload.
 - **Errors** (nothing usable in the folder) still come up in the red
   banner under the top bar.
+
+## Floor plan
+
+"Floor plan", the third view next to Graph and Table, draws each recipe
+of the chain as a row of its buildings, seen from above, in the table's
+order. The rules are in [floor-plan.md](floor-plan.md).
+
+- **Top:** the foundations all rows take if each stood on its own. When
+  the game data has no footprints or no ports at all yet, only a note to
+  import the game folder (again).
+- **Per recipe:** its name; "4 × Constructor at 100 %", the row's size in
+  m and in 8 m foundations; the drawing; one line per item below it.
+- **Drawing,** to one scale for every row (7 px a metre), scrolling
+  sideways when wide: the foundation grid, the buildings' footprints,
+  their ports (filled when used, accent when they face along the row),
+  each line with its splitters, mergers or junctions to scale and the
+  feeder to every port, each line lettered at its start. Belts in
+  `--belt`, pipes in `--pipe`; a line a level up is dashed and drawn a
+  little further out, so both show.
+- **Lines list:** letter, item, in or out, the whole row's rate with the
+  belt or pipe for it ("2× Mk.5" when one isn't enough), the tier each
+  building's share needs when slower, and "4 m up, fed down by lifts".
+- A recipe that can't be laid out says why: no footprint in the export
+  for its building, no ports read, or too few ports for the recipe. A
+  plan used as a building points to its own floor plan.
 
 ## Node card
 
@@ -274,5 +301,6 @@ Defined once as custom properties in `src/app.css`: `--bg`, `--panel`,
 `--raised`, `--border`, `--text`, `--muted`, `--accent` (with
 `--accent-text` on top of it), `--danger`, `--good` (power to spare,
 live, saved), `--person-0` … `--person-7` (the signature colours of the
-people in a shared plan), plus `--radius`. Components use the variables, never literal
+people in a shared plan), `--belt` and `--pipe` (the lines in the floor
+plan), plus `--radius`. Components use the variables, never literal
 colours.
