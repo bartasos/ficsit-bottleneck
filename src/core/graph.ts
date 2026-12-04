@@ -272,6 +272,16 @@ export function handGraph(
   return { nodes, edges, at }
 }
 
+/** What feeds node `focus` (`up`) and what it feeds (`down`), however far, both with `focus`. */
+export function traceOf(edges: { source: string; target: string }[], focus: string) {
+  const walk = (from: 'source' | 'target', to: 'source' | 'target') => {
+    const seen = new Set([focus])
+    for (const id of seen) for (const e of edges) if (e[from] === id) seen.add(e[to])
+    return seen
+  }
+  return { up: walk('target', 'source'), down: walk('source', 'target') }
+}
+
 export type Size = { width: number; height: number }
 
 /**

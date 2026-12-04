@@ -16,6 +16,8 @@ export type PlanDoc = {
   hand?: HandChain | null
   /** The parts moved by hand on the floor plan; null (or missing in plans saved before) = none. */
   floor?: Floor | null
+  /** The floor plan's build list entries ticked as built, by key; missing in plans saved before = none. */
+  built?: string[]
   /** The chain's recipes as last seen, so new game data that changes them is flagged. */
   stamp: Stamp
   /** The share link's key while the plan is shared. Kept by this browser: never in a file. */
@@ -45,6 +47,7 @@ export const blankPlan = (id: string, name: string): PlanDoc => ({
   modules: null,
   hand: null,
   floor: null,
+  built: [],
   stamp: {},
 })
 
@@ -83,12 +86,20 @@ export function changes(stamp: Stamp, pack: DataPack): { changed: string[]; gone
 const FORMAT = 'bottleneck-plan'
 const VERSION = 1
 
-export const planFile = ({ name, input, modules, hand, floor, stamp }: PlanDoc) =>
+export const planFile = ({ name, input, modules, hand, floor, built, stamp }: PlanDoc) =>
   JSON.stringify(
     {
       format: FORMAT,
       version: VERSION,
-      plan: { name, input, modules, hand: hand ?? null, floor: floor ?? null, stamp },
+      plan: {
+        name,
+        input,
+        modules,
+        hand: hand ?? null,
+        floor: floor ?? null,
+        built: built ?? [],
+        stamp,
+      },
     },
     null,
     2,
@@ -181,12 +192,14 @@ const FloorPlaces = v.nullish(
   v.record(v.string(), v.object({ column: v.pipe(Num, v.integer(), v.minValue(0)), rank: Num })),
   null,
 )
+const Built = v.optional(v.array(v.string()), [])
 const SavedPlan = v.object({
   name: v.string(),
   input: Input,
   modules: Modules,
   hand: Hand,
   floor: FloorPlaces,
+  built: Built,
   stamp: v.optional(v.record(v.string(), v.object({ name: v.string(), hash: v.string() })), {}),
 })
 const PlanFile = v.object({ format: v.literal(FORMAT), version: v.number(), plan: v.unknown() })
@@ -262,10 +275,11 @@ export type Shared = Required<PlanInput> &
   Pick<PlanDoc, 'name' | 'modules'> & {
     hand: HandChain | null
     floor: Floor | null
+    built: string[]
     madeWith?: MadeWith
   }
 
-export const sharedOf = ({ name, input, modules, hand, floor }: PlanDoc): Shared => ({
+export const sharedOf = ({ name, input, modules, hand, floor, built }: PlanDoc): Shared => ({
   name,
   ...input,
   rates: input.rates ?? {},
@@ -279,6 +293,7 @@ export const sharedOf = ({ name, input, modules, hand, floor }: PlanDoc): Shared
   modules,
   hand: hand ?? null,
   floor: floor ?? null,
+  built: built ?? [],
 })
 
 const SharedFields = v.object({
@@ -287,6 +302,7 @@ const SharedFields = v.object({
   modules: Modules,
   hand: Hand,
   floor: FloorPlaces,
+  built: Built,
   madeWith: v.optional(v.object({ mods: v.array(v.string()), hash: v.string() })),
 })
 

@@ -459,6 +459,17 @@ describe('chooseLevels', () => {
     const levels = chooseLevels(crossed, withs)
     expect([levels.get('a'), levels.get('b'), levels.get('c')]).toEqual([0, 1, 1])
   })
+
+  it('then moves a connection left on several levels to one where it crosses no more', () => {
+    // a on the floor, b over it; p crosses a and r crosses b, so p, q and r of one
+    // connection, placed one at a time, take 1, 0 and 0: on 2, all three cross nothing
+    const crossed = crossing(['pa', 'rb', 'ab'])
+    crossed.set('q', new Set())
+    const route = ['p', 'q', 'r']
+    const levels = chooseLevels(crossed, (t) => (route.includes(t) ? route : []))
+    expect(route.map((t) => levels.get(t))).toEqual([2, 2, 2])
+    expect([levels.get('a'), levels.get('b')]).toEqual([0, 1])
+  })
 })
 
 describe('moving parts by hand', () => {

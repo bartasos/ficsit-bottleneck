@@ -337,6 +337,11 @@ export above:
   and compares it with `local-data/ports.json`, the CUE4Parse script's
   output; skipped otherwise. The game-files tests that always run use
   hand-built bytes.
+- `floor.local.test.ts`, when `SATISFACTORY_DIR` is set, lays out the
+  Modular Engine floor from `local-data/ProductionModeler.kdata` and the
+  install's ports (read once, then kept in `local-data/ports-read.json`)
+  and prints what [floor-plan.md](floor-plan.md) measures: size,
+  crossings, lifts, levels. Run it with `--silent=false` to see the print.
 - The old KMods wiki dumps from the original brief
   (`Satisfactory-KMods/SatisfactoryPlusWiki`,
   `Satisfactory-KMods/contentlib_compare_tool`) have no license and are

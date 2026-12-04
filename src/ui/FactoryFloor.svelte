@@ -11,7 +11,7 @@
     type Viewport,
   } from '@xyflow/svelte'
   import '@xyflow/svelte/dist/style.css'
-  import type { ChainEdge } from '../core/graph'
+  import { traceOf, type ChainEdge } from '../core/graph'
   import {
     nudge,
     placeAt,
@@ -28,6 +28,7 @@
   import type { LoadedPack } from '../state.svelte'
   import BeltLine from './BeltLine.svelte'
   import { itemColour } from './colours.svelte'
+  import FloorInspector, { type Pick } from './FloorInspector.svelte'
   import FloorLegend from './FloorLegend.svelte'
   import { linesLabel, metres, rate } from './format'
   import PartNode, { CM } from './nodes/PartNode.svelte'
@@ -62,6 +63,13 @@
     if (n.kind === 'plan') return n.run.embed.name
     const f = n.outputs[0] ?? n.inputs[0]
     return f ? (item(f.itemId)?.name ?? f.itemId) : n.kind
+  }
+  // after the name on a part's label: how many buildings, or what a marker brings or takes
+  function note(p: Part) {
+    const n = p.node
+    if (n.kind === 'recipe') return `×${n.build.count}`
+    const f = n.kind === 'plan' ? undefined : (n.outputs[0] ?? n.inputs[0])
+    return f ? rate(f.ratePerMin, form(f.itemId)) : ''
   }
   function title(p: Part) {
     const n = p.node
@@ -122,6 +130,24 @@
   // the one level shown, the rest stepped back; null: all
   let shown = $state<number | null>(null)
   const off = (low: number, high = low) => shown !== null && (shown < low || shown > high)
+  // a row picked lights what feeds it and what it feeds, however far; a belt, its two ends
+  let picked = $state<Pick | null>(null)
+  const traced = $derived.by(() => {
+    const p = picked
+    const edges = factory.belts.map((b) => b.edge)
+    if (p?.kind === 'part') {
+      const { up, down } = traceOf(edges, p.id)
+      const on = edges.filter(
+        (e) => (up.has(e.source) && up.has(e.target)) || (down.has(e.source) && down.has(e.target)),
+      )
+      return { parts: new Set([...up, ...down]), edges: on }
+    }
+    const e = p?.kind === 'belt' ? edges.find((e) => e.id === p.id) : undefined
+    return e ? { parts: new Set([e.source, e.target]), edges: [e] } : null
+  })
+  const tracedEdges = $derived(new Set(traced?.edges.map((e) => e.id)))
+  const tracedItems = $derived(new Set(traced?.edges.map((e) => e.itemId)))
+  const dim = (itemId: string) => traced !== null && !tracedItems.has(itemId)
 
   // the part being dragged and the slot it would go to; where Svelte Flow holds it is kept
   // out of the state, so the nodes are not made again at every step of the pointer
@@ -147,7 +173,13 @@
       position: p.node.id === dragged && held ? held : { x: xOf(p) * CM, y: p.y * CM },
       width: p.width * CM,
       height: p.height * CM,
-      data: { part: p, name: name(p), title: title(p) },
+      data: { part: p, name: name(p), note: note(p), title: title(p) },
+      class:
+        picked?.kind === 'part' && picked.id === p.node.id
+          ? 'picked'
+          : traced && !traced.parts.has(p.node.id)
+            ? 'dim'
+            : '',
       ariaRole: 'button',
       ariaLabel: `Move ${name(p)}`,
     }))
@@ -167,6 +199,7 @@
     if (!same(next, slot)) slot = next
   }
   let cancelled = false
+  let dropped = false
   function drop({ targetNode }: { targetNode: Node | null }) {
     const place =
       cancelled || !targetNode ? null : placeAt(factory, targetNode.id, centre(targetNode))
@@ -176,6 +209,9 @@
     held = null
     cancelled = false
     queueMicrotask(() => drops++)
+    // the click that ends a drag picks nothing
+    dropped = true
+    setTimeout(() => (dropped = false))
     if (place && id) onmove(id, place)
   }
   // the arrow keys move the focused part (Svelte Flow's own keyboard moves are off); Escape
@@ -189,6 +225,10 @@
       document.body.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, view: window }))
       return
     }
+    if (e.key === 'Escape') {
+      if (!(e.target instanceof HTMLInputElement)) picked = null
+      return
+    }
     const way = ways[e.key as keyof typeof ways]
     const node = (e.target as HTMLElement | null)?.closest<HTMLElement>('.svelte-flow__node')
     const id = node && el?.contains(node) ? node.dataset.id : undefined
@@ -200,8 +240,17 @@
 
   // bound with a value from the start, or Svelte Flow keeps its viewport to itself
   let viewport = $state<Viewport>({ x: 0, y: 0, zoom: 1 })
-  // zoomed out so far that a foundation is a few px: the rows' own grids go
+  // zoomed out so far that a foundation is a few px: the rows' own grids go; zoomed in so a
+  // foundation is 16 px or more, the floor's grid shows
   const far = $derived(FOUNDATION * CM * viewport.zoom < 6)
+  const fine = $derived(FOUNDATION * CM * viewport.zoom >= 16)
+  const grid = $derived.by(() => {
+    const { width, height } = factory
+    const d: string[] = []
+    for (let x = 0; x <= width; x += FOUNDATION) d.push(`M${x} 0V${height}`)
+    for (let y = 0; y <= height; y += FOUNDATION) d.push(`M0 ${y}H${width}`)
+    return d.join('')
+  })
 </script>
 
 <svelte:window onkeydown={key} />
@@ -229,6 +278,8 @@
     onnodedragstart={({ targetNode }) => (dragged = targetNode?.id ?? null)}
     onnodedrag={pull}
     onnodedragstop={drop}
+    onnodeclick={({ node }) => !dropped && (picked = { kind: 'part', id: node.id })}
+    onpaneclick={() => (picked = null)}
   >
     <ViewportPortal target="back">
       <svg
@@ -239,6 +290,20 @@
         viewBox="0 0 {factory.width} {factory.height}"
         aria-hidden="true"
       >
+        <!-- the floor, its stages shaded and numbered under it; zoomed in, its foundations -->
+        <rect class="slab" width={factory.width} height={factory.height} />
+        {#each factory.columns as c (c.column)}
+          {@const room = c.width * CM * viewport.zoom}
+          <rect class="stage" x={c.x} width={c.width} height={factory.height} />
+          {#if room >= 14}
+            <g transform="translate({c.x + c.width / 2} {factory.height})">
+              <text class="fixed stage-no" y={14}>
+                {room >= 56 ? `Stage ${c.column + 1}` : c.column + 1}
+              </text>
+            </g>
+          {/if}
+        {/each}
+        {#if fine}<path class="foundations" d={grid} />{/if}
         {#if band}
           <rect
             class="band"
@@ -248,16 +313,20 @@
             height={Math.max(factory.height, ahead?.height ?? 0)}
           />
         {/if}
+        <!-- clicked with the pointer only: the keyboard picks rows by Find -->
         <g class="lines" class:focus={lit !== null}>
           {#each drawn as { belt: { edge, line }, level, points, key } (key)}
+            <!-- svelte-ignore a11y_click_events_have_key_events -->
             <g
               class="edge up"
               class:lit={lit === edge.itemId}
               class:off={off(level)}
+              class:dim={traced !== null && !tracedEdges.has(edge.id)}
               style:--level={level}
               role="presentation"
               onpointerenter={() => (hovered = edge.itemId)}
               onpointerleave={() => (hovered = null)}
+              onclick={() => (picked = { kind: 'belt', id: edge.id })}
             >
               <title>
                 {carries(edge)}{(edge.lines?.count ?? 1) > 1
@@ -279,6 +348,7 @@
               class="joint up {form(j.itemId) === 'solid' ? 'solid' : 'fluid'}"
               class:lit={lit === j.itemId}
               class:off={off(j.level)}
+              class:dim={dim(j.itemId)}
               style:--c={itemColour(j.itemId)}
               style:--level={j.level}
               x={j.x - JOINT / 2}
@@ -291,11 +361,16 @@
           {/each}
           <!-- a square on each level it passes, so it reaches from the line below to the one above -->
           {#each factory.lifts as l, i (i)}
+            <!-- svelte-ignore a11y_click_events_have_key_events -->
             <g
               class="lift {form(l.itemId) === 'solid' ? 'solid' : 'fluid'}"
               class:lit={lit === l.itemId}
               class:off={off(l.low, l.high)}
+              class:dim={dim(l.itemId)}
+              class:picked={picked?.kind === 'lift' && picked.i === i}
               style:--c={itemColour(l.itemId)}
+              role="presentation"
+              onclick={() => (picked = { kind: 'lift', i })}
             >
               <title>
                 {form(l.itemId) === 'solid' ? 'Lift' : 'Pipe up'} · {item(l.itemId)?.name ??
@@ -334,6 +409,7 @@
               class="stack"
               class:lit={lit === s.itemId}
               class:off={off(s.levels[0] ?? 0, s.levels.at(-1))}
+              class:dim={dim(s.itemId)}
               style:--c={itemColour(s.itemId)}
               transform="translate({s.x} {s.y})"
             >
@@ -359,11 +435,10 @@
     <Background variant={BackgroundVariant.Dots} gap={FOUNDATION * CM} />
     <Controls showLock={false} />
     <MiniMap pannable zoomable />
-    {#if moved}
-      <Panel position="top-left">
-        <button onclick={onreset}>Reset layout</button>
-      </Panel>
-    {/if}
+    <Panel position="top-left">
+      {#if moved}<button class="reset" onclick={onreset}>Reset layout</button>{/if}
+      <FloorInspector {factory} {data} {reasons} {name} bind:picked bind:pinned />
+    </Panel>
     <Panel position="top-right">
       <FloorLegend
         belts={factory.belts}
@@ -443,6 +518,28 @@
   .off {
     pointer-events: none;
   }
+  /* a row or belt picked: what isn't on its chain steps back */
+  .dim {
+    opacity: 0.12;
+  }
+  .flow :global(.svelte-flow__node.dim) {
+    opacity: 0.3;
+  }
+  .flow :global(.svelte-flow__node.picked) {
+    outline: calc(2 * var(--w)) solid var(--accent);
+    outline-offset: calc(3 * var(--w));
+  }
+  .lift.picked {
+    stroke: var(--accent);
+    stroke-width: calc(2 * var(--w));
+  }
+  .edge,
+  .lift {
+    cursor: pointer;
+  }
+  .reset {
+    margin-bottom: 6px;
+  }
   .joint,
   .lift {
     fill: var(--panel);
@@ -472,8 +569,27 @@
     stroke-dasharray: calc(3 * var(--w)) calc(2 * var(--w));
   }
   /* the badge the same size on screen at any zoom: 1 px on screen is 10 cm at zoom 1 */
-  .badge {
+  .badge,
+  .fixed {
     transform: scale(calc(10 / var(--zoom, 1)));
+  }
+  .slab {
+    fill: var(--raised);
+    fill-opacity: 0.25;
+  }
+  .stage {
+    fill: var(--raised);
+    fill-opacity: 0.35;
+  }
+  .foundations {
+    fill: none;
+    stroke: var(--border);
+    stroke-width: var(--w);
+  }
+  .stage-no {
+    fill: var(--muted);
+    font-size: 10px;
+    text-anchor: middle;
   }
   .badge rect {
     fill: var(--c);

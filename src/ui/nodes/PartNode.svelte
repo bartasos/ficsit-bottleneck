@@ -9,19 +9,26 @@
   import { FOUNDATION } from '../../core/layout'
   import RowShape from '../RowShape.svelte'
 
-  /** A part of the floor plan: a row of buildings, or a marker for anything else. */
-  type Props = { data: { part: Part; name: string; title: string } }
+  /**
+   * A part of the floor plan: a row of buildings, or a marker for anything else. `note`
+   * follows the name on its label: how many buildings, or a marker's rate.
+   */
+  type Props = { data: { part: Part; name: string; note: string; title: string } }
   let { data }: Props = $props()
 
   const viewport = useViewport()
   const part = $derived(data.part)
-  // a label over a part wide enough on screen for it
-  const labelled = $derived(part.width * CM * viewport.current.zoom >= 60)
+  // a label over a row wide enough on screen for a few letters, or a marker that shows
+  const labelled = $derived(part.width * CM * viewport.current.zoom >= (part.row ? 40 : 24))
   const y0 = $derived(part.row?.bounds.y0 ?? 0)
 </script>
 
 <div class="part" title={data.title}>
-  {#if labelled}<span class="label">{data.name}</span>{/if}
+  {#if labelled}
+    <span class="label" class:wide={!part.row}>
+      <span class="name">{data.name}</span><span class="note">{data.note}</span>
+    </span>
+  {/if}
   <svg
     width="100%"
     height="100%"
@@ -54,16 +61,35 @@
     display: block;
     overflow: visible;
   }
-  /* a constant 11 px on screen, whatever the zoom */
+  /* a constant 11 px on screen, whatever the zoom; as wide as the row (a marker: 140 px on
+     screen), cut short with an ellipsis; edged dark to read over belts */
   .label {
     position: absolute;
     bottom: 100%;
     left: 0;
+    display: flex;
+    gap: 0.4em;
+    max-width: 100%;
     margin-bottom: calc(3px / var(--zoom, 1));
     font-size: calc(11px / var(--zoom, 1));
     white-space: nowrap;
     color: var(--text);
+    text-shadow:
+      0 0 calc(2px / var(--zoom, 1)) var(--bg),
+      0 0 calc(3px / var(--zoom, 1)) var(--bg);
     pointer-events: none;
+  }
+  .label.wide {
+    max-width: calc(140px / var(--zoom, 1));
+  }
+  .name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .note {
+    flex: none;
+    color: var(--muted);
   }
   .marker {
     fill: var(--raised);

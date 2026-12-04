@@ -245,6 +245,12 @@ blueprint anyway.
   they cost, from the export ([floor-plan.md](floor-plan.md#build-list)).
 - Decided (2026-12-04): **no power lines.** The user wires buildings in a
   daisy chain, so the floor plan doesn't lay out poles or lines.
+- Done (2026-12-04): a connection kept on one level where it crosses no
+  more (lifts 195 → 173 on Modular Engine); a row or belt clicked is
+  described and its chain lit; find a recipe or item on the floor; row
+  labels with building counts; stages shaded and numbered, the foundation
+  grid zoomed in; the build list ticked off as built, saved with the plan
+  ([ui.md](ui.md#floor-plan)).
 
 **Done when:** a solved chain can be built from its floor plan.
 

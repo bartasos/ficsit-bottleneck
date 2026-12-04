@@ -117,6 +117,7 @@ describe('plan file', () => {
     modules: [{ id: 'm', name: 'Plates', nodeIds: ['r:Plate'] }],
     hand,
     floor: { 'r:Plate': { column: 2, rank: 0.5 } },
+    built: ['foundation', 'belt 1'],
     stamp: { Plate: { name: 'Plate', hash: 'x1' } },
   }
 
@@ -128,6 +129,12 @@ describe('plan file', () => {
     const file = JSON.parse(planFile(plan))
     delete file.plan.floor
     expect(readPlanFile(JSON.stringify(file), 'b').floor).toBeNull()
+  })
+
+  it('reads a file saved before the build list had ticks as none built', () => {
+    const file = JSON.parse(planFile(plan))
+    delete file.plan.built
+    expect(readPlanFile(JSON.stringify(file), 'b').built).toEqual([])
   })
 
   it('says what is wrong and where', () => {
@@ -160,6 +167,7 @@ describe('shared plan', () => {
     const shared = sharedOf(plan)
     expect(Object.keys(shared).sort()).toEqual(
       [
+        'built',
         'clock',
         'clocks',
         'counts',
@@ -202,6 +210,13 @@ describe('shared plan', () => {
     expect(() => readShared({ ...shared, floor: { 'r:Plate': { column: -1, rank: 0 } } })).toThrow(
       'at floor',
     )
+  })
+
+  it('shares the build list’s ticks as one field, none from someone on an older app', () => {
+    const shared = sharedOf({ ...plan, built: ['pole'] })
+    expect(readShared(JSON.parse(JSON.stringify(shared))).built).toEqual(['pole'])
+    const { built: _, ...older } = shared
+    expect(readShared(older).built).toEqual([])
   })
 
   it('compares JSON whatever the key order', () => {

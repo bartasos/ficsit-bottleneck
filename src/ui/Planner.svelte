@@ -599,6 +599,8 @@
           tier={input.tier}
           floor={plan.floor ?? null}
           onmove={(floor) => (plan.floor = floor)}
+          built={plan.built ?? []}
+          onbuilt={(built) => (plan.built = built)}
         />
       {:else}
         <div class="table">

@@ -11,7 +11,7 @@
 
   /**
    * `graph`: the chain recipe by recipe, without modules. `floor`: the parts moved by hand,
-   * changed through `onmove`.
+   * changed through `onmove`; `built`: the build list's entries ticked, through `onbuilt`.
    */
   type Props = {
     graph: ChainGraph
@@ -19,8 +19,10 @@
     tier: number
     floor: Floor | null
     onmove: (floor: Floor | null) => void
+    built: string[]
+    onbuilt: (built: string[]) => void
   }
-  let { graph, data, tier, floor, onmove }: Props = $props()
+  let { graph, data, tier, floor, onmove, built, onbuilt }: Props = $props()
 
   type RecipeNode = Extract<ChainNode, { kind: 'recipe' }>
   const machineOf = (n: RecipeNode) => data.index.machines.get(n.recipe.machineIds[0] ?? '')
@@ -92,6 +94,9 @@
   const noPorts = $derived(!data.pack.machines.some((m) => m.ports))
   let tab = $state<'factory' | 'rows' | 'build'>('factory')
   const build = $derived(buildList(factory, data.pack, data.index.items))
+  const done = $derived(build.entries.filter((e) => built.includes(e.key)).length)
+  const tick = (key: string) =>
+    onbuilt(built.includes(key) ? built.filter((k) => k !== key) : [...built, key])
   const amount = (e: BuildEntry) => {
     const length = metres(Math.ceil(e.length / 100) * 100)
     if (e.key.startsWith('lift')) return `${e.count.toLocaleString('en')} · ${length}`
@@ -170,10 +175,22 @@
         {#if !build.priced}
           <p class="warn">Import the game folder again to read what these cost.</p>
         {/if}
+        <p class="muted">
+          Tick what you have built: {done} of {build.entries.length}, kept with the plan.
+        </p>
         <table>
           <tbody>
             {#each build.entries as e (e.key)}
-              <tr><td>{e.name}</td><td class="num">{amount(e)}</td></tr>
+              {@const ticked = built.includes(e.key)}
+              <tr class:ticked>
+                <td>
+                  <label class="name">
+                    <input type="checkbox" checked={ticked} onchange={() => tick(e.key)} />
+                    {e.name}
+                  </label>
+                </td>
+                <td class="num">{amount(e)}</td>
+              </tr>
             {/each}
           </tbody>
         </table>
@@ -320,5 +337,13 @@
   .num {
     text-align: right;
     font-variant-numeric: tabular-nums;
+  }
+  .ticked td {
+    color: var(--muted);
+    text-decoration: line-through;
+  }
+  input[type='checkbox'] {
+    margin: 0;
+    accent-color: var(--accent);
   }
 </style>

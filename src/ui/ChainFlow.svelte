@@ -12,7 +12,7 @@
   } from '@xyflow/svelte'
   import '@xyflow/svelte/dist/style.css'
   import { untrack, type Snippet } from 'svelte'
-  import { layoutGraph, type ChainGraph } from '../core/graph'
+  import { layoutGraph, traceOf, type ChainGraph } from '../core/graph'
   import type { Module } from '../core/modules'
   import type { PackIndex } from '../core/pack'
   import { app } from '../state.svelte'
@@ -60,13 +60,7 @@
   })
   const trace = $derived.by(() => {
     const focus = selected.length === 1 ? selected[0] : undefined
-    if (!focus) return null
-    const walk = (from: 'source' | 'target', to: 'source' | 'target') => {
-      const seen = new Set([focus])
-      for (const id of seen) for (const e of graph.edges) if (e[from] === id) seen.add(e[to])
-      return seen
-    }
-    return { up: walk('target', 'source'), down: walk('source', 'target') }
+    return focus ? traceOf(graph.edges, focus) : null
   })
   const related = $derived(trace && new Set([...trace.up, ...trace.down]))
   const lit = (e: { source: string; target: string }) =>

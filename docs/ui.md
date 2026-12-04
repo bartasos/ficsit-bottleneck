@@ -90,14 +90,21 @@ no ports at all yet, it shows only a note to import the game folder
   them): drag the background to pan, the wheel or a pinch to zoom; zoom
   and fit buttons bottom left, a minimap bottom right. It opens fitted to
   the view. Dots mark the foundation corners; zoomed out until a
-  foundation is under 6 px, the rows' own foundation grids go. Strokes
-  keep their width on screen at any zoom. "Reset layout" top left while
-  any part is moved by hand puts every part back.
+  foundation is under 6 px, the rows' own foundation grids go. The floor
+  is a faint slab, each stage's column shaded a little more and numbered
+  under the floor ("Stage 3"; "3" where the column is under 56 px on
+  screen, none under 14 px); zoomed in until a foundation is 16 px or more,
+  the 8 m grid runs across the whole floor. Strokes keep their width on
+  screen at any zoom. "Reset layout" top left while any part is moved by
+  hand puts every part back.
 - **Drawing:** each row drawn as in the Rows tab, without line letters,
-  its recipe name above it at a constant 11 px when the row is at least
-  60 px wide; a one-foundation box for each resource, material to supply
-  (accent border), product, byproduct and plan used as a building, and a
-  dashed accent box for a recipe that can't be laid out. Belts and pipes
+  its recipe name and building count ("×24", muted) above it at a
+  constant 11 px, edged dark so it reads over belts: from 40 px wide on
+  screen, cut short with an ellipsis at the row's width; a box's name and
+  rate from 24 px, up to 140 px wide. A one-foundation box for each
+  resource, material to supply (accent border), product, byproduct and
+  plan used as a building, and a dashed accent box for a recipe that
+  can't be laid out. Belts and pipes
   along their lanes between rows, each in its item's colour
   ([Colours](#colours)); a 4 m square in `--panel`, edged in the item's
   colour, for each splitter, merger or pipe junction; a small hollow
@@ -148,6 +155,25 @@ no ports at all yet, it shows only a note to import the game folder
   lights its belts, pipes and squares and dims the rest, a click pins it
   (hovering a belt lights its item the same way). "Pause" stops the
   dashes; `prefers-reduced-motion` stops them too.
+- **Picking** (`FloorInspector.svelte`, top left under "Reset layout"):
+  clicking a row or box describes it in a card: recipe, "24 ×
+  Manufacturer at 100 %", size in m and foundations, why it isn't laid
+  out, what goes in and out with rates. It is outlined in accent, and
+  what feeds it and what it feeds, however far, stay lit while the rest
+  dims to 30 % (rows) and 12 % (belts and squares of other items), as the
+  Graph traces a card. A belt clicked: item, rate and tier, from and to
+  (each a link that picks that row and zooms to it), its length, the
+  levels it runs on and its lifts; only it and its two rows stay lit. A
+  lift clicked: its tier, from which level to which, how high. × or
+  Escape, or a click on the empty canvas, puts it away. The keyboard
+  picks rows by Find.
+- **Find,** above the card: a box listing every recipe and item on the
+  floor. Enter, or a name picked from the list, finds the recipe or item
+  of that name, else the first whose name holds what was typed. A
+  recipe's row is picked; an item is pinned, as the legend pins it
+  (clearing the box unpins it); the view zooms to the row, or to the rows
+  that make or use the item, clear of the card. "Not on this floor" when
+  nothing matches.
 - **Moving** a row or box ([floor-plan.md](floor-plan.md#moving-parts-by-hand)):
   drag it and it follows the pointer; the column under its centre lights
   up, a dashed accent outline shows where it will land, and the other
@@ -189,7 +215,11 @@ height in m, splitters, mergers, junctions, poles and supports; below, the
 build cost per item with its icon, most first, as the Summary lists the
 buildings'. A short note says how belts and poles are counted and that
 the buildings are in the Summary. Game data without costs: the counts,
-and a note to import the game folder again.
+and a note to import the game folder again. Each entry has a tick box
+for building along: a ticked one is struck through and muted, and "Tick
+what you have built: 3 of 21" counts them. Ticks are kept with the plan
+(`built`, by entry: "belt 3", "pole"), shared and undone like any edit,
+and stay when the amounts change.
 
 ## Node card
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chainGraph, layoutGraph, moduleGraph } from './graph'
+import { chainGraph, layoutGraph, moduleGraph, traceOf } from './graph'
 import { buildOf } from './machines'
 import type { DataPack, Machine, Recipe, Transport } from './pack'
 import type { Plan } from './planner'
@@ -193,6 +193,20 @@ describe('moduleGraph', () => {
       ['recipe:Smelt', 'out:Ingot', 15],
       ['recipe:Press', 'out:Plate', 70],
     ])
+  })
+})
+
+describe('traceOf', () => {
+  it('follows what feeds a node and what it feeds, however far, and nothing else', () => {
+    const edges = [
+      { source: 'ore', target: 'smelt' },
+      { source: 'smelt', target: 'press' },
+      { source: 'press', target: 'plate' },
+      { source: 'coal', target: 'steel' },
+    ]
+    const { up, down } = traceOf(edges, 'smelt')
+    expect([...up].sort()).toEqual(['ore', 'smelt'])
+    expect([...down].sort()).toEqual(['plate', 'press', 'smelt'])
   })
 })
 

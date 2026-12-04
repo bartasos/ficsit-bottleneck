@@ -214,22 +214,36 @@ share lanes; on one level they must not cross.
   part whose crossed neighbours already take the most levels, then the
   most crossed; it takes the level where it crosses fewest of them, when
   even up to 2 before 3 and 4, then its connection's other parts' level
-  (one lift fewer), then the lowest. Lanes are then packed level by level,
-  which moves belts, so the crossings found on that floor join the graph
-  and it is coloured again: up to six rounds, stopping at none left. The
+  (one lift fewer), then the lowest. Coloured one at a time, a connection
+  can end up on three levels (Ethylene Gas: 2, then the floor, then 4),
+  each change a lift. So then a connection whose parts took different
+  levels moves all of them to one, the level where they cross fewest
+  (up to 2 before 3 and 4, then the lowest), if they cross no more there.
+  Lanes are then packed level by level, which moves belts, so the
+  crossings found on that floor join the graph and it is coloured again:
+  up to six rounds, stopping at none left. The
   floor kept is the one with fewest crossings, then the lowest stacks,
   the smallest area, the fewest lifts. The drag preview colours once.
 
 The Modular Engine plan of 2026-12-04: 54 rows over 22 stages and 119
-connections. On 1,104 × 296 m (138 × 37 foundations), 2 crossings left;
-195 lifts, 58 of them at band ends; of the 119 belts 33 stay on the floor
-and 96 within 3 high, 17 reach level 3 and 6 level 4; 49 splitters and
-mergers, 22 of them where a line splits between levels. Dagre's stages
+connections. On 1,088 × 288 m (136 × 36 foundations), 2 crossings left;
+173 lifts, 36 of them at band ends; of the 119 belts 32 stay on the floor
+and 95 within 3 high, 17 reach level 3 and 7 level 4; 49 splitters and
+mergers, 25 of them where a line splits between levels, in 20 stacks at
+row edges, 2 to 4 high. One lift is left in a belt's way. Dagre's stages
 take about 40 ms, once per chain (`floorStages`); the rounds of levels
 about 35 ms, so a part moved by hand takes ~35 ms and the preview while
-it is dragged ~5 ms. Moved by hand as the user had it, 1,120 × 296 m and
-2 crossings. Lifts in a belt's way: 6 before lifts moved, 2 after (4
-moved); 19 stacks at row edges, 2 or 3 high.
+it is dragged ~5 ms. These numbers come from `floor.local.test.ts` (see
+[game-data.md](game-data.md#test-data)), the timings from the browser.
+
+- **Before a connection was moved to one level:** 1,088 × 296 m, 195
+  lifts, 58 of them at band ends.
+- **Moving its parts one at a time** instead, each to the level that
+  saves its connection a lift: 180 lifts and a wider floor; after the
+  move of all parts, where that can't be done: 169 lifts but 3 crossings.
+- **Moving only where it saves a lift** (a connection on 2, 0, 0 has as
+  many on 3, at both row edges): 179 lifts. Across the rounds the move
+  that saves none on its own still came out fewer.
 
 - **Before levels,** every belt on the floor in lanes 2 m apart: 1,248 ×
   304 m (156 × 38) and 350 crossings, after a search of which side each
@@ -271,10 +285,12 @@ buildings themselves, and their cost, are in the Summary.
   one spot. Row lines hang on their splitters; a row line a level up has
   no poles counted.
 
-On Modular Engine (tier 6): 5,106 foundations; belts Mk.1 to Mk.4 9,820,
-4,991, 3,681 and 179 m; 173 lifts, 688 m; 14,657 m of Pipeline Mk.1; 169
-splitters, 161 mergers, 110 junctions; 852 poles and 767 supports. The
-foundations' 10,212 Concrete is most of the 13,450.
+On Modular Engine (tier 6, the floor above): 4,896 foundations; belts
+Mk.1 to Mk.4 9,747, 4,903, 3,559 and 179 m; 173 lifts, 706 m; 14,161 m of
+Pipeline Mk.1; 169 splitters, 161 mergers, 110 junctions; 996 poles and
+776 supports. The foundations' 9,792 Concrete is most of the 13,336.
+Connections kept on one level need fewer lifts but taller poles along
+them: before that, 852 poles.
 
 ## Moving parts by hand
 

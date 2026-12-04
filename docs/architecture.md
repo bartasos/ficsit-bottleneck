@@ -45,8 +45,9 @@ game export file ──► importer ──► data pack ──► plan ──►
    recipes by id. A plan used as a building is a copy, so a plan is
    self-contained ([planner.md](planner.md#plans-as-buildings)).
    A plan may also hold a chain drawn by hand (`hand`, `src/core/hand.ts`):
-   its nodes, where they are, and their links; and the parts of the floor
-   plan the user moved by hand (`floor`).
+   its nodes, where they are, and their links; the parts of the floor
+   plan the user moved by hand (`floor`); and the build list's entries
+   ticked as built (`built`).
 4. The **solver** derives the chain — recipes, rates, machine counts,
    clock, power — from plan + data pack ([planner.md](planner.md)). Only
    the plan is saved; the chain is solved again whenever the plan opens.
@@ -127,7 +128,7 @@ Plans are kept in IndexedDB (store `plans`) and saved on every change.
   the plan. Another version is refused. The file is checked with Valibot
   like an export, and unknown fields are dropped. A field added since
   version 1 is optional, so older files still read: a file without
-  `floor` has no parts moved by hand.
+  `floor` has no parts moved by hand, one without `built` nothing ticked.
 - Open module windows are not part of the plan: they stay in this
   browser's `localStorage`, per plan, so sharing
   ([collaboration.md](collaboration.md)) never syncs one person's view to

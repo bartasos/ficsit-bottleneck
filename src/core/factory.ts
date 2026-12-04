@@ -127,7 +127,10 @@ const less = (a: number[], b: number[]) => {
  * at a time, the one whose placed neighbours already take the most levels (then the most
  * crossed) takes the level where it crosses fewest of them (DSatur, capped at the 5 levels).
  * When even: up to 2 before 3 and 4; the level of one placed that it goes `with` (saving a
- * lift); the lowest. One `high` lines takes that many levels from the one it is given.
+ * lift); the lowest. One `high` lines takes that many levels from the one it is given. Then
+ * all that go `with` one another and took different levels take one, the one where they
+ * cross fewest, if they cross no more there: a route on one level needs no lift between its
+ * row edges.
  */
 export function chooseLevels<T>(
   crossed: Map<T, Set<T>>,
@@ -163,6 +166,23 @@ export function chooseLevels<T>(
       fits.reduce((best, l) => (less(key(l), key(best)) ? l : best), 0),
     )
     left.delete(t)
+  }
+  // then a route whose parts took different levels, all on one where it crosses no more.
+  // ponytail: dropped (2026-12-04): a part at a time where all can't (4 lifts fewer, a
+  // crossing more); only where it saves a lift on its own (2, 0, 0 to 3 doesn't): 6 more
+  for (const t of crossed.keys()) {
+    const group = withs(t)
+    if (new Set(group.map((q) => level.get(q))).size < 2) continue
+    const hits = (q: T, l: number) =>
+      [...(crossed.get(q) ?? [])].filter(
+        (o) => !group.includes(o) && share(l, l + high(q) - 1, level.get(o) ?? 0, top(o)),
+      ).length
+    const all = (l: number) => group.reduce((n, q) => n + hits(q, l), 0)
+    const now = group.reduce((n, q) => n + hits(q, level.get(q) ?? 0), 0)
+    const key = (l: number) => [all(l), l + high(t) - 1 > 2 ? 1 : 0, l]
+    const fits = LEVELS.filter((l) => l + high(t) <= LEVELS.length)
+    const best = fits.reduce((b, l) => (less(key(l), key(b)) ? l : b), 0)
+    if (all(best) <= now) for (const q of group) level.set(q, best)
   }
   return level
 }
