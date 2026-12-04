@@ -1,0 +1,187 @@
+import { describe, expect, it } from 'vitest'
+import { buildList } from './build-list'
+import type { ChainEdge } from './graph'
+import type { Row } from './layout'
+import type { DataPack, Item } from './pack'
+
+const item = (id: string, form: Item['form']): Item => ({
+  id,
+  name: id,
+  form,
+  icon: null,
+  stackSize: 100,
+  sinkPoints: 0,
+  mod: 'FactoryGame',
+})
+const items = new Map([item('Ore', 'solid'), item('Gas', 'gas')].map((i) => [i.id, i]))
+
+const pack: DataPack = {
+  schemaVersion: 5,
+  source: { format: 'kdata', formatVersion: 2, dataVersion: 'test' },
+  mods: [],
+  items: [...items.values()],
+  raw: [],
+  recipes: [],
+  machines: [],
+  transports: [
+    {
+      kind: 'belt',
+      mk: 1,
+      ratePerMin: 60,
+      unlocks: [],
+      built: { name: 'Conveyor Belt Mk.1', cost: [{ itemId: 'Plate', amount: 1 }] },
+      lift: { name: 'Conveyor Lift Mk.1', cost: [{ itemId: 'Plate', amount: 2 }] },
+    },
+    {
+      kind: 'pipe',
+      mk: 1,
+      ratePerMin: 300,
+      unlocks: [],
+      built: { name: 'Pipeline Mk.1', cost: [{ itemId: 'Sheet', amount: 1 }] },
+    },
+  ],
+  fittings: {
+    splitter: { name: 'Conveyor Splitter', cost: [{ itemId: 'Sheet', amount: 5 }] },
+    pole: { name: 'Stackable Conveyor Pole', cost: [{ itemId: 'Concrete', amount: 2 }] },
+    foundation: { name: 'Foundation (1 m)', cost: [{ itemId: 'Concrete', amount: 1 }] },
+  },
+}
+
+const belt = { kind: 'belt' as const, mk: 1, count: 1 }
+const edge = (itemId: string, lines: ChainEdge['lines']): ChainEdge => ({
+  id: itemId,
+  source: 'a',
+  target: 'b',
+  itemId,
+  ratePerMin: 30,
+  lines,
+})
+
+/** Two buildings 8 m apart, fed from one belt along the row, each port 1 m past its splitter. */
+const row: Row = {
+  count: 2,
+  turn: 0,
+  footprint: { min: { x: 0, y: -300, z: 0 }, max: { x: 800, y: 300, z: 400 } },
+  outline: [],
+  ports: [
+    {
+      kind: 'belt',
+      direction: 'in',
+      name: 'Input0',
+      position: { x: 400, y: 300, z: 100 },
+      facing: { x: 0, y: 1, z: 0 },
+      itemId: 'Ore',
+      line: null,
+      bend: null,
+    },
+  ],
+  pitch: 800,
+  origins: [0, 800],
+  fold: null,
+  lines: [
+    {
+      itemId: 'Ore',
+      kind: 'belt',
+      direction: 'in',
+      y: 600,
+      level: 0,
+      ratePerMin: 30,
+      lines: belt,
+      feeder: belt,
+    },
+  ],
+  bounds: { x0: 0, x1: 1600, y0: -300, y1: 800 },
+  foundations: { x: 2, y: 2 },
+}
+const [port] = row.ports
+if (port) port.line = row.lines[0] ?? null
+
+describe('buildList', () => {
+  const ore = edge('Ore', belt)
+  const list = buildList(
+    {
+      width: 1600,
+      height: 800,
+      parts: [{ row }, { row: null }],
+      // up to level 1 at the row edge, 10 m along, a turn, 6 m on, down again
+      belts: [
+        {
+          edge: ore,
+          line: 0,
+          points: [
+            { x: 0, y: 0 },
+            { x: 1000, y: 0 },
+            { x: 1000, y: 600 },
+          ],
+          levels: [1, 1],
+        },
+        {
+          edge: edge('Gas', null),
+          line: 0,
+          points: [
+            { x: 0, y: 200 },
+            { x: 100, y: 200 },
+          ],
+          levels: [0],
+        },
+      ],
+      lifts: [
+        { x: 0, y: 0, itemId: 'Ore', low: 0, high: 1, lines: belt },
+        { x: 1000, y: 600, itemId: 'Ore', low: 0, high: 1, lines: belt },
+      ],
+      joints: [{ x: 1000, y: 0, itemId: 'Ore', split: true, level: 0 }],
+    },
+    pack,
+    items,
+  )
+  const entry = (key: string) => list.entries.find((e) => e.key === key)
+
+  it('prices belts per 2 m, rounded up per belt: the floor’s, the row’s line and feeders', () => {
+    // 16 m on the floor, the row's 16 m line, two feeders of 1 m
+    expect(entry('belt 1')).toMatchObject({ length: 1600 + 1600 + 200 })
+    expect(entry('belt 1')?.cost).toEqual([{ itemId: 'Plate', amount: 8 + 8 + 2 }])
+    expect(entry('pipe 1')).toMatchObject({ length: 100, cost: [{ itemId: 'Sheet', amount: 1 }] })
+  })
+
+  it('prices lifts per 2 m of height', () => {
+    expect(entry('lift 1')).toMatchObject({ count: 2, length: 400 })
+    expect(entry('lift 1')?.cost).toEqual([{ itemId: 'Plate', amount: 4 }])
+  })
+
+  it('counts splitters on trunks and rows, poles where belts turn, the floor’s foundations', () => {
+    expect(entry('splitter')).toMatchObject({ count: 3 })
+    // the turn on level 1: a stack of two poles; the pipe runs on the floor without a turn
+    expect(entry('pole')).toMatchObject({ count: 2 })
+    expect(entry('support')).toBeUndefined()
+    expect(entry('foundation')).toMatchObject({ count: 2 })
+    expect(list.entries.map((e) => e.key)).toEqual([
+      'foundation',
+      'belt 1',
+      'lift 1',
+      'pipe 1',
+      'splitter',
+      'pole',
+    ])
+  })
+
+  it('adds up the cost, most first', () => {
+    expect(list.priced).toBe(true)
+    expect(list.cost).toEqual([
+      { itemId: 'Plate', amount: 22 },
+      { itemId: 'Sheet', amount: 16 },
+      { itemId: 'Concrete', amount: 6 },
+    ])
+  })
+
+  it('names what game data imported before costs were read lacks, without a cost', () => {
+    const bare = buildList(
+      { width: 800, height: 800, parts: [], belts: [], lifts: [], joints: [] },
+      { ...pack, fittings: undefined },
+      items,
+    )
+    expect(bare.entries).toEqual([
+      { key: 'foundation', name: 'Foundation (1 m)', count: 1, length: 0, cost: [] },
+    ])
+    expect(bare.priced).toBe(false)
+  })
+})

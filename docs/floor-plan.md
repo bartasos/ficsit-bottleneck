@@ -248,6 +248,34 @@ moved); 19 stacks at row edges, 2 or 3 high.
   corridor between rows nearest each belt's height, 1,070; the
   stage-by-stage floor with straight belts, 1,152 × 704 m.
 
+## Build list
+
+What the floor takes besides its buildings, and what it costs
+(`buildList` in `src/core/build-list.ts`; costs as
+[game-data.md](game-data.md#what-the-importer-keeps) reads them). The
+buildings themselves, and their cost, are in the Summary.
+
+- **Foundations:** the floor's whole rectangle, as Foundation (1 m).
+- **Belts and pipes** by Mk: each row's lines along the row (a folded
+  row's lines out along both halves and across), each building's feeders
+  from its port to its splitter's edge, and the belts between rows; a
+  pipe's rise counts as pipe. Priced per 2 m, rounded up per belt.
+- **Lifts** by Mk: the floor's, and one per feeder of a row line a level
+  up. Priced per 2 m of height.
+- **Splitters, mergers, junctions:** one per building on each line, and
+  the floor's on trunks.
+- **Poles and supports,** an estimate: a stack wherever a belt turns on
+  one level, and every 48 m (6 foundations, under a belt's 56 m) along a
+  straight stretch, on a grid so stacked belts share it; as many as the
+  top belt's level + 1. Pipes on supports, belts on poles, apart even at
+  one spot. Row lines hang on their splitters; a row line a level up has
+  no poles counted.
+
+On Modular Engine (tier 6): 5,106 foundations; belts Mk.1 to Mk.4 9,820,
+4,991, 3,681 and 179 m; 173 lifts, 688 m; 14,657 m of Pipeline Mk.1; 169
+splitters, 161 mergers, 110 junctions; 852 poles and 767 supports. The
+foundations' 10,212 Concrete is most of the 13,450.
+
 ## Moving parts by hand
 
 A row or marker moves between **slots**: into any column, above, between
@@ -295,5 +323,6 @@ band, as loops do. Placing parts freely would need a general router.
   buildings with ports of one kind facing different ways have them as
   mirror images. No smaller floor to win, and at most the crossings at a
   row edge.
-- Power lines and poles, foundations' own height and ramps.
+- Foundations' own height and ramps. Power lines are not planned: the
+  user wires buildings in a daisy chain (decided 2026-12-04).
 - Blueprint files: not planned before the floor plan is complete.

@@ -78,7 +78,11 @@ plus the mod list and a source stamp.
   export, in the same frame, its solid `boxes` and the `footprint` that
   bounds them.
 - **Raw:** ids of the items extractors take from the map.
-- **Transport:** belt and pipe tiers: Mk., capacity, unlocks.
+- **Transport:** belt and pipe tiers: Mk., capacity, unlocks; the belt
+  or pipe and its lift with their cost per 2 m.
+- **Fittings:** splitter, merger, junction, stackable pole and support,
+  foundation, each with its cost: what a floor plan places besides
+  buildings.
 
 `indexPack` builds the lookups (made by, used in); `availableAtTier` says
 whether a recipe is unlocked at a tier.

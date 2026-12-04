@@ -1,0 +1,162 @@
+/**
+ * What a floor plan takes to build besides its buildings, and what it all costs. Rules in
+ * docs/floor-plan.md#build-list.
+ */
+import { STACK, type Factory, type Point } from './factory'
+import type { Lines } from './graph'
+import { ATTACHMENT, FOUNDATION, LEVEL, type Row } from './layout'
+import type { Buildable, Cost, DataPack, Fitting, Item } from './pack'
+
+/**
+ * One thing to build: how many, the length of belts and pipes or the height of lifts (cm),
+ * and what all of them cost (empty when the game data doesn't say).
+ */
+export type BuildEntry = { key: string; name: string; count: number; length: number; cost: Cost[] }
+/** `priced`: whether the game data says what every entry costs; `cost`: the sum, most first. */
+export type BuildList = { entries: BuildEntry[]; cost: Cost[]; priced: boolean }
+
+/** Belts, pipes and lifts cost their price per this much length or height, rounded up. */
+const PER = 200
+/** Poles at least this far apart along a straight belt: whole foundations, under a belt's 56 m. */
+const SPAN = 6 * FOUNDATION
+/** The game's names, for game data that doesn't name them. */
+const NAMES: Record<Fitting, string> = {
+  foundation: 'Foundation (1 m)',
+  splitter: 'Conveyor Splitter',
+  merger: 'Conveyor Merger',
+  junction: 'Pipeline Junction',
+  pole: 'Stackable Conveyor Pole',
+  support: 'Stackable Pipeline Support',
+}
+const ORDER = [
+  'foundation',
+  'belt',
+  'lift',
+  'pipe',
+  'splitter',
+  'merger',
+  'junction',
+  'pole',
+  'support',
+]
+
+type Floor = Pick<Factory, 'belts' | 'lifts' | 'joints' | 'width' | 'height'> & {
+  parts: { row: Row | null }[]
+}
+
+/**
+ * The floor's foundations; its belts, pipes and lifts by Mk, and the rows' lines and feeders;
+ * the splitters, mergers and junctions on trunks and rows; a stack of poles wherever a belt
+ * turns on one level and every `SPAN` along it, as high as the top belt there.
+ */
+export function buildList(floor: Floor, pack: DataPack, items: Map<string, Item>): BuildList {
+  type Tally = Omit<BuildEntry, 'cost'> & { units: number; price: Cost[] | null }
+  const tally = new Map<string, Tally>()
+  const add = (key: string, b: Buildable | undefined, name: string, n: Partial<Tally>) => {
+    const t = tally.get(key) ?? {
+      key,
+      name: b?.name ?? name,
+      count: 0,
+      length: 0,
+      units: 0,
+      price: b?.cost ?? null,
+    }
+    t.count += n.count ?? 0
+    t.length += n.length ?? 0
+    t.units += n.units ?? 0
+    tally.set(key, t)
+  }
+  const tier = (kind: 'belt' | 'pipe', mk: number) =>
+    pack.transports.find((t) => t.kind === kind && t.mk === mk)
+  const kindOf = (itemId: string, lines: Lines | null) =>
+    lines?.kind ?? (items.get(itemId)?.form === 'solid' ? ('belt' as const) : ('pipe' as const))
+  const run = (kind: 'belt' | 'pipe', lines: Lines | null, length: number, count = 1) => {
+    const mk = lines?.mk ?? 1
+    const name = kind === 'belt' ? `Conveyor Belt Mk.${mk}` : `Pipeline Mk.${mk}`
+    const units = Math.ceil(length / PER) * count
+    add(`${kind} ${mk}`, tier(kind, mk)?.built, name, { count, length: length * count, units })
+  }
+  const lift = (lines: Lines | null, height: number, count = 1) => {
+    const mk = lines?.mk ?? 1
+    const units = Math.ceil(height / PER) * count
+    add(`lift ${mk}`, tier('belt', mk)?.lift, `Conveyor Lift Mk.${mk}`, {
+      count,
+      length: height * count,
+      units,
+    })
+  }
+  const fitting = (f: Fitting, count: number) =>
+    add(f, pack.fittings?.[f], NAMES[f], { count, units: count })
+  const attachment = (kind: 'belt' | 'pipe', split: boolean): Fitting =>
+    kind === 'pipe' ? 'junction' : split ? 'splitter' : 'merger'
+
+  fitting('foundation', Math.ceil(floor.width / FOUNDATION) * Math.ceil(floor.height / FOUNDATION))
+
+  for (const { row } of floor.parts) {
+    if (!row) continue
+    const { fold } = row
+    const buildings = row.origins.length + (fold?.origins.length ?? 0)
+    for (const l of row.lines) {
+      // a folded row's line out runs along each half, joined across at the row's end
+      const halves = fold && Math.sign(l.y) !== Math.sign(fold.y)
+      const length = row.bounds.x1 + (halves ? row.bounds.x1 + Math.abs(fold.y - 2 * l.y) : 0)
+      run(l.kind, l.lines, length, l.lines?.count ?? 1)
+    }
+    for (const p of row.ports) {
+      const l = p.line
+      if (!l) continue
+      const along = Math.abs((p.bend ?? p.position.x) - p.position.x)
+      const across = Math.max(0, Math.abs(l.y - p.position.y) - ATTACHMENT[l.kind] / 2)
+      run(l.kind, l.feeder ?? l.lines, along + across, buildings)
+      fitting(attachment(l.kind, l.direction === 'in'), buildings)
+      if (l.kind === 'belt' && l.level) lift(l.feeder ?? l.lines, l.level * LEVEL, buildings)
+    }
+  }
+
+  const dist = (p: Point, q: Point) => Math.abs(p.x - q.x) + Math.abs(p.y - q.y)
+  const columns = new Map<string, number>()
+  const pole = (kind: 'belt' | 'pipe', p: Point, level: number) => {
+    const key = `${kind}|${p.x},${p.y}`
+    columns.set(key, Math.max(columns.get(key) ?? 0, level))
+  }
+  for (const b of floor.belts) {
+    const kind = kindOf(b.edge.itemId, b.edge.lines)
+    const length = b.points.reduce((s, p, i) => s + dist(p, b.points[i + 1] ?? p), 0)
+    run(kind, b.edge.lines, length)
+    b.levels.forEach((level, k) => {
+      const [p, q] = [b.points[k], b.points[k + 1]]
+      if (!p || !q) return
+      if (k > 0 && b.levels[k - 1] === level) pole(kind, p, level)
+      const across = p.x !== q.x
+      const [from, to] = across ? [p.x, q.x] : [p.y, q.y]
+      const first = (Math.floor(Math.min(from, to) / SPAN) + 1) * SPAN
+      for (let v = first; v < Math.max(from, to); v += SPAN)
+        pole(kind, across ? { x: v, y: p.y } : { x: p.x, y: v }, level)
+    })
+  }
+  // a pipe rises as pipe, not on a lift
+  for (const l of floor.lifts) {
+    const height = (l.high - l.low) * STACK
+    if (kindOf(l.itemId, l.lines) === 'belt') lift(l.lines, height)
+    else run('pipe', l.lines, height)
+  }
+  for (const j of floor.joints) fitting(attachment(kindOf(j.itemId, null), j.split), 1)
+  for (const [key, top] of columns) fitting(key.startsWith('belt') ? 'pole' : 'support', top + 1)
+
+  const order = (key: string) => ORDER.indexOf(key.split(' ')[0] ?? '')
+  const mk = (key: string) => Number(key.split(' ')[1] ?? 0)
+  const entries = [...tally.values()]
+    .sort((a, b) => order(a.key) - order(b.key) || mk(a.key) - mk(b.key))
+    .map(({ units, price, ...e }) => ({
+      ...e,
+      cost: (price ?? []).map((c) => ({ itemId: c.itemId, amount: c.amount * units })),
+    }))
+  const cost = new Map<string, number>()
+  for (const c of entries.flatMap((e) => e.cost))
+    cost.set(c.itemId, (cost.get(c.itemId) ?? 0) + c.amount)
+  return {
+    entries,
+    cost: [...cost].sort(([, a], [, b]) => b - a).map(([itemId, amount]) => ({ itemId, amount })),
+    priced: [...tally.values()].every((t) => t.price),
+  }
+}

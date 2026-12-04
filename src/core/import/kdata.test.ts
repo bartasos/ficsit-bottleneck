@@ -7,6 +7,7 @@ const ORE = '/Game/Parts/Desc_OreIron'
 const INGOT = '/Game/Parts/Desc_IronIngot'
 const WATER = '/Game/Parts/Desc_Water'
 const ROTOR = '/Game/Parts/Desc_Rotor'
+const CONCRETE = '/Game/Parts/Desc_Cement'
 const SMELTER = '/Game/Buildable/Build_Smelter'
 const TURBINE = '/RefinedPower/Build_TurbineMk1'
 const T0 = '/Game/Schematics/Milestones/Schem_Tier0'
@@ -47,7 +48,15 @@ const port = (partId: string, direction: string, perMinute: string) => ({
   amount: '1',
 })
 
-const transport = (kind: string, tier: number, capacityPerMinute: string, unlock: string) => ({
+const transport = (
+  name: string,
+  kind: string,
+  tier: number,
+  capacityPerMinute: string,
+  unlock: string,
+) => ({
+  id: `/Game/Buildable/Build_${name.replaceAll(/\W/g, '')}`,
+  name,
   kind,
   tier,
   capacityPerMinute,
@@ -84,6 +93,7 @@ function kdata(overrides: Record<string, unknown> = {}) {
         part(INGOT, 'solid', '/icons/missing'),
         part(WATER, 'liquid'),
         part(ROTOR, 'solid'),
+        part(CONCRETE, 'solid'),
         part('/Game/Buildable/Desc_Smelter', 'unknown'),
         part('/Game/Equipment/Desc_Jetpack', 'solid'),
       ],
@@ -150,6 +160,20 @@ function kdata(overrides: Record<string, unknown> = {}) {
         machine('/RefinedPower/Build_GenB', {
           rpmGeneratorProfile: { curve: [{ rpm: '15000', power: '150' }] },
         }),
+        machine('/Game/Buildable/Build_ConveyorBeltMk1', {
+          name: 'Conveyor Belt Mk.1',
+          cost: [{ partId: ROTOR, amount: '1' }],
+        }),
+        machine('/Game/Buildable/Build_ConveyorLiftMk1', {
+          name: 'Conveyor Lift Mk.1',
+          cost: [{ partId: ROTOR, amount: '2' }],
+        }),
+        machine('/Game/Buildable/Build_CleanPipelineMk1', { name: 'Clean Pipeline Mk.1' }),
+        machine('/Game/Buildable/Build_PipelineMk1', { name: 'Pipeline Mk.1' }),
+        machine('/Game/Buildable/Pole/Build_ConveyorPoleStackable', {
+          name: 'Stackable Conveyor Pole',
+          cost: [{ partId: CONCRETE, amount: '2' }],
+        }),
         {
           id: '/Game/Buildable/Build_Unused',
           name: 'Unused',
@@ -202,11 +226,11 @@ function kdata(overrides: Record<string, unknown> = {}) {
         { resourceIds: [WATER, '/Game/Parts/Desc_Unused'] },
       ],
       transports: [
-        transport('belt', 1, '60', T0),
-        transport('belt', 1, '60', T0), // a lift
-        transport('pipe', 1, '150000', T2),
-        transport('pipe', 1, '150000', SHOP),
-        transport('hypertube', 1, '0', T2),
+        transport('Conveyor Lift Mk.1', 'belt', 1, '60', T0),
+        transport('Conveyor Belt Mk.1', 'belt', 1, '60', T0),
+        transport('Clean Pipeline Mk.1', 'pipe', 1, '150000', SHOP),
+        transport('Pipeline Mk.1', 'pipe', 1, '150000', T2),
+        transport('Hypertube', 'hypertube', 1, '0', T2),
       ],
     },
     'wiki/records/building.json': [
@@ -260,7 +284,7 @@ describe('importKdata', () => {
   const byId = new Map(pack.recipes.map((r) => [r.id, r]))
 
   it('keeps items that recipes use or make, or buildings cost', () => {
-    expect(pack.items.map((i) => i.id)).toEqual([ORE, INGOT, WATER, ROTOR, POWER])
+    expect(pack.items.map((i) => i.id)).toEqual([ORE, INGOT, WATER, ROTOR, CONCRETE, POWER])
   })
 
   it('marks what extractors take from the map as raw', () => {
@@ -351,7 +375,7 @@ describe('importKdata', () => {
     expect(bare.warnings).toContainEqual(expect.stringContaining('no footprints'))
   })
 
-  it('keeps one entry per belt and pipe tier', () => {
+  it('keeps one entry per belt and pipe tier, with what the belt, pipe and lift cost', () => {
     expect(pack.transports).toEqual([
       {
         kind: 'belt',
@@ -361,20 +385,29 @@ describe('importKdata', () => {
           { kind: 'milestone', tier: 0, name: 'Onboarding' },
           { kind: 'milestone', tier: 0, name: 'Onboarding' },
         ],
+        lift: { name: 'Conveyor Lift Mk.1', cost: [{ itemId: ROTOR, amount: 2 }] },
+        built: { name: 'Conveyor Belt Mk.1', cost: [{ itemId: ROTOR, amount: 1 }] },
       },
       {
         kind: 'pipe',
         mk: 1,
         ratePerMin: 150,
         unlocks: [
-          { kind: 'milestone', tier: 2, name: 'Part Assembly' },
           { kind: 'shop', tier: 1, name: 'Clean Pipeline' },
+          { kind: 'milestone', tier: 2, name: 'Part Assembly' },
         ],
+        built: { name: 'Pipeline Mk.1', cost: [] },
       },
     ])
     const pipe = pack.transports[1]
     if (!pipe) throw new Error('fixture pipe missing')
     expect(availableAtTier(pipe, 1)).toBe(false)
+  })
+
+  it('reads the fittings a floor plan places, the items they cost kept', () => {
+    expect(pack.fittings).toEqual({
+      pole: { name: 'Stackable Conveyor Pole', cost: [{ itemId: CONCRETE, amount: 2 }] },
+    })
   })
 
   it('extracts icons and clears missing ones', () => {

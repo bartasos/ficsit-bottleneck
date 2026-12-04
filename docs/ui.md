@@ -73,7 +73,7 @@ replaces the game data before it, so there is no game data picker.
 ## Floor plan
 
 "Floor plan", the third view next to Graph and Table, draws the chain
-seen from above, in two tabs. The rules are in
+seen from above, in three tabs. The rules are in
 [floor-plan.md](floor-plan.md). When the game data has no footprints or
 no ports at all yet, it shows only a note to import the game folder
 (again).
@@ -179,6 +179,15 @@ building, then recipe.
 - A recipe that can't be laid out says why: no footprint in the export
   for its building, no ports read, or too few ports for the recipe. A
   plan used as a building points to its own floor plan.
+
+**Build list** ([floor-plan.md](floor-plan.md#build-list)): what the
+floor takes besides its buildings, one row each with the game's name:
+foundations, belts and pipes by Mk in m, lifts by Mk as how many · their
+height in m, splitters, mergers, junctions, poles and supports; below, the
+build cost per item with its icon, most first, as the Summary lists the
+buildings'. A short note says how belts and poles are counted and that
+the buildings are in the Summary. Game data without costs: the counts,
+and a note to import the game folder again.
 
 ## Node card
 

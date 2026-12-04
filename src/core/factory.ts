@@ -2,7 +2,7 @@
  * The factory floor: the chain's rows placed together stage by stage, with the belts and
  * pipes between them routed in lanes around the rows. Rules in docs/floor-plan.md.
  */
-import { layoutGraph, type ChainEdge, type ChainGraph, type ChainNode } from './graph'
+import { layoutGraph, type ChainEdge, type ChainGraph, type ChainNode, type Lines } from './graph'
 import { FOUNDATION, type Row, type RowLine } from './layout'
 
 export type Point = { x: number; y: number }
@@ -36,8 +36,11 @@ export type Belt = { edge: ChainEdge; line: number; points: Point[]; levels: num
 export type Crossing = Point & { over: ChainEdge; under: ChainEdge; level: number }
 /** A splitter (or a pipe junction) on a trunk where a belt turns off, or a merger, on the trunk's level. */
 export type Joint = Point & { itemId: string; split: boolean; level: number }
-/** A lift: at a row's edge, or where a belt turns onto a band over the columns or off it. */
-export type Lift = Point & { itemId: string; low: number; high: number }
+/**
+ * A lift: at a row's edge, or where a belt turns onto a band over the columns or off it; the
+ * `lines` of the fastest belt through it.
+ */
+export type Lift = Point & { itemId: string; low: number; high: number; lines: Lines | null }
 /** Where another belt runs through a lift, on a level between its ends or at one: `belt` on `level`. */
 export type Clash = Lift & { belt: ChainEdge; level: number }
 /**
@@ -531,6 +534,7 @@ export function factoryLayout(
         itemId: edge.itemId,
         low,
         high,
+        lines: edge.lines,
         belt,
         level,
       })),
@@ -704,8 +708,12 @@ function clashes<T>(spots: Spot[], stretches: Stretch<T>[]) {
  */
 function lifts(belts: Belt[]): Lift[] {
   const found = new Map<string, Lift>()
-  for (const { x, y, edge, low, high } of belts.flatMap(liftsOf))
-    found.set(`${x},${y},${low},${high}`, { x, y, itemId: edge.itemId, low, high })
+  for (const { x, y, edge, low, high } of belts.flatMap(liftsOf)) {
+    const key = `${x},${y},${low},${high}`
+    const mk = found.get(key)?.lines?.mk ?? 0
+    if ((edge.lines?.mk ?? 1) > mk)
+      found.set(key, { x, y, itemId: edge.itemId, low, high, lines: edge.lines })
+  }
   return [...found.values()]
 }
 

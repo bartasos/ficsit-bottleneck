@@ -266,7 +266,7 @@ describe('factoryLayout', () => {
         const [a = 0, b = 0] = [at[i], at[i + 1]]
         if (a !== b) {
           const lift = { ...p, itemId: edge.itemId, low: Math.min(a, b), high: Math.max(a, b) }
-          expect(f.lifts).toContainEqual(lift)
+          expect(f.lifts).toContainEqual({ ...lift, lines: edge.lines })
         }
       })
     }
@@ -309,7 +309,7 @@ describe('factoryLayout', () => {
     // a lift at each row edge where a belt leaves or reaches its level
     for (const b of up) {
       for (const p of [b.points[0], b.points.at(-1)]) {
-        const lift = { ...p, itemId: b.edge.itemId, low: 0, high: level(b) }
+        const lift = { ...p, itemId: b.edge.itemId, low: 0, high: level(b), lines: b.edge.lines }
         expect(f.lifts).toContainEqual(lift)
       }
     }

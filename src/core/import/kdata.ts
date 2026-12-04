@@ -6,7 +6,9 @@ import {
   rotate,
   tidy,
   type Box,
+  type Cost,
   type DataPack,
+  type Fitting,
   type Flow,
   type Form,
   type Item,
@@ -132,6 +134,8 @@ const Catalog = {
     transports: v.optional(
       v.array(
         v.object({
+          id: Id,
+          name: v.string(),
           kind: v.string(),
           tier: v.number(),
           capacityPerMinute: Num,
@@ -157,6 +161,16 @@ function unlockKind(progressionId: string): UnlockKind {
 }
 
 const iconEntry = (icon: string) => `assets/static/wiki${icon}.png`
+
+/** The fittings a floor plan places, by the last part of their class path. */
+const FITTINGS: Record<string, Fitting> = {
+  Build_ConveyorAttachmentSplitter: 'splitter',
+  Build_ConveyorAttachmentMerger: 'merger',
+  Build_PipelineJunction_Cross: 'junction',
+  Build_ConveyorPoleStackable: 'pole',
+  Build_PipeSupportStackable: 'support',
+  Build_Foundation_8x1_01: 'foundation',
+}
 
 const TURBINE_NOTE =
   'Power at the turbine’s full RPM on the best generator it fits, one generator per turbine; the export does not verify the platform.'
@@ -233,6 +247,12 @@ export function importKdata(zip: Uint8Array): KdataImport {
       mod: p.sourceMod,
     })
   }
+  const costOf = (m: v.InferOutput<typeof RawMachine>): Cost[] =>
+    m.cost.flatMap((c) => {
+      if (items.has(c.partId)) return [{ itemId: c.partId, amount: c.amount }]
+      warnings.push(`Building "${m.name}": unknown cost item ${c.partId}, left out`)
+      return []
+    })
 
   const recipes: Recipe[] = []
   const machineIds = new Set<string>()
@@ -325,11 +345,7 @@ export function importKdata(zip: Uint8Array): KdataImport {
       clockMax: m.clock.max,
       powerMW: m.power.consumption.average,
       powerExponent: m.power.exponent,
-      cost: m.cost.flatMap((c) => {
-        if (items.has(c.partId)) return [{ itemId: c.partId, amount: c.amount }]
-        warnings.push(`Building "${m.name}": unknown cost item ${c.partId}, left out`)
-        return []
-      }),
+      cost: costOf(m),
       amplifier: amplifier(m.productionBoost),
       mod: m.sourceMod,
     }))
@@ -339,19 +355,32 @@ export function importKdata(zip: Uint8Array): KdataImport {
   for (const t of special.transports) {
     if (t.kind !== 'belt' && t.kind !== 'pipe') continue
     const key = `${t.kind} ${t.tier}`
-    const found = transports.get(key)
-    const more = unlocks(t.progressionIds, `${t.kind} Mk.${t.tier}`)
-    if (found) found.unlocks.push(...more)
-    else {
-      const ratePerMin = t.kind === 'pipe' ? t.capacityPerMinute / 1000 : t.capacityPerMinute
-      transports.set(key, { kind: t.kind, mk: t.tier, ratePerMin, unlocks: more })
-    }
+    const ratePerMin = t.kind === 'pipe' ? t.capacityPerMinute / 1000 : t.capacityPerMinute
+    const found = transports.get(key) ?? { kind: t.kind, mk: t.tier, ratePerMin, unlocks: [] }
+    transports.set(key, found)
+    found.unlocks.push(...unlocks(t.progressionIds, `${t.kind} Mk.${t.tier}`))
+    const m = rawMachines.get(t.id)
+    if (!m) continue
+    if (t.name.includes('Lift')) found.lift = { name: m.name, cost: costOf(m) }
+    else if (!t.name.startsWith('Clean ')) found.built = { name: m.name, cost: costOf(m) }
   }
+
+  // ponytail: the vanilla classes by name; a mod's own splitters or poles are not looked for
+  const fittings: DataPack['fittings'] = {}
+  for (const m of rawMachines.values()) {
+    const fitting = FITTINGS[m.id.slice(m.id.lastIndexOf('/') + 1)]
+    if (fitting) fittings[fitting] = { name: m.name, cost: costOf(m) }
+  }
+  const builtCosts = [
+    ...[...transports.values()].flatMap((t) => [t.built, t.lift]),
+    ...Object.values(fittings),
+  ].flatMap((b) => b?.cost ?? [])
 
   // equipment, trophies and other parts no production recipe or building cost touches are left out
   const flowing = new Set([
     ...recipes.flatMap((r) => [...r.inputs, ...r.outputs].map((f) => f.itemId)),
     ...machines.flatMap((m) => m.cost.map((c) => c.itemId)),
+    ...builtCosts.map((c) => c.itemId),
   ])
   const keptItems = [...items.values()].filter((i) => flowing.has(i.id))
 
@@ -379,6 +408,7 @@ export function importKdata(zip: Uint8Array): KdataImport {
       recipes,
       machines,
       transports: [...transports.values()],
+      fittings,
     },
     icons,
     warnings,

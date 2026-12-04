@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { buildList, type BuildEntry } from '../core/build-list'
   import { linesAt, type ChainGraph, type ChainNode } from '../core/graph'
   import { factoryLayout, floorStages, type Floor, type Place } from '../core/factory'
   import { ATTACHMENT, FOUNDATION, LEVEL, rowLayout, type Row, type RowLine } from '../core/layout'
   import type { LoadedPack } from '../state.svelte'
   import FactoryFloor from './FactoryFloor.svelte'
   import { linesLabel, metres, percent, rate } from './format'
+  import Icon from './Icon.svelte'
   import RowShape, { code, drawnY, px, SCALE } from './RowShape.svelte'
 
   /**
@@ -88,7 +90,13 @@
   )
   const noFootprints = $derived(!data.pack.machines.some((m) => m.footprint))
   const noPorts = $derived(!data.pack.machines.some((m) => m.ports))
-  let tab = $state<'factory' | 'rows'>('factory')
+  let tab = $state<'factory' | 'rows' | 'build'>('factory')
+  const build = $derived(buildList(factory, data.pack, data.index.items))
+  const amount = (e: BuildEntry) => {
+    const length = metres(Math.ceil(e.length / 100) * 100)
+    if (e.key.startsWith('lift')) return `${e.count.toLocaleString('en')} · ${length}`
+    return e.length ? length : e.count.toLocaleString('en')
+  }
 
   // room for the line letters
   const MARGIN = px(18)
@@ -133,6 +141,7 @@
     <div class="tabs">
       <button class:active={tab === 'factory'} onclick={() => (tab = 'factory')}>Factory</button>
       <button class:active={tab === 'rows'} onclick={() => (tab = 'rows')}>Rows</button>
+      <button class:active={tab === 'build'} onclick={() => (tab = 'build')}>Build list</button>
     </div>
     {#if tab === 'factory'}
       <p class="muted">
@@ -149,6 +158,45 @@
         onmove={(id, place) => onmove({ ...$state.snapshot(floor), [id]: place })}
         onreset={() => onmove(null)}
       />
+    {:else if tab === 'build'}
+      <div class="rows">
+        <p class="muted">
+          What the floor plan takes besides its buildings (those, and what they cost, are in the
+          Summary): the rows' lines, feeders and splitters, the belts between rows and the floor
+          under them. Belts, pipes and lifts cost their price per 2 m, rounded up; poles stand in
+          stacks where a belt turns and every 48 m along it, as high as the top belt there.
+          {#if reasons.size}Rows that can't be laid out are left out.{/if}
+        </p>
+        {#if !build.priced}
+          <p class="warn">Import the game folder again to read what these cost.</p>
+        {/if}
+        <table>
+          <tbody>
+            {#each build.entries as e (e.key)}
+              <tr><td>{e.name}</td><td class="num">{amount(e)}</td></tr>
+            {/each}
+          </tbody>
+        </table>
+        {#if build.cost.length}
+          <h4>Build cost</h4>
+          <table>
+            <tbody>
+              {#each build.cost as c (c.itemId)}
+                {@const it = data.index.items.get(c.itemId)}
+                <tr>
+                  <td>
+                    <span class="name">
+                      <Icon path={it?.icon ?? null} size={20} />
+                      {it?.name ?? c.itemId}
+                    </span>
+                  </td>
+                  <td class="num">{c.amount.toLocaleString('en')}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        {/if}
+      </div>
     {:else}
       <div class="rows">
         <p class="muted">
@@ -255,5 +303,22 @@
     display: inline-block;
     width: 14px;
     color: var(--muted);
+  }
+  table {
+    margin: 10px 0 18px;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  td {
+    padding: 3px 16px 3px 0;
+  }
+  .name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
   }
 </style>

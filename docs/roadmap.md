@@ -240,7 +240,11 @@ blueprint anyway.
 - Decided (2026-12-04): crossings on different levels are fine; the aim
   is tidy stacks, not none. Choosing ports looked at and left: no gain
   ([floor-plan.md](floor-plan.md#not-yet)).
-- Next: power lines.
+- Done (2026-12-04): a build list for the floor: foundations, belts,
+  pipes and lifts by Mk, splitters, mergers, junctions, poles, and what
+  they cost, from the export ([floor-plan.md](floor-plan.md#build-list)).
+- Decided (2026-12-04): **no power lines.** The user wires buildings in a
+  daisy chain, so the floor plan doesn't lay out poles or lines.
 
 **Done when:** a solved chain can be built from its floor plan.
 

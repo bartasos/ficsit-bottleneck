@@ -129,6 +129,25 @@ takes under 0.1 s in Node and gives:
   unlocks. Pipe capacity is ×1000 like fluid rates. In SF+: belts 60, 120,
   270, 480, 780, 1200/min at milestones T0, T1, T3, T5, T7, T9; pipes 150,
   300, 450 m³/min at T2, T4, T6.
+  - Each entry's `id` is its buildable in `machines.json`, with its
+    `cost`: the belt or pipe (`Transport.built`, not the Clean Pipeline)
+    and, for belts, the lift (`Transport.lift`), told apart by name. In SF+
+    a belt and its lift cost the same (Mk.1: 1 Screws, 1 Iron Plate); Mk.6's
+    lift costs twice its belt.
+- **Fittings** (`DataPack.fittings`): what a floor plan places besides
+  them, read from `machines.json` by class name, vanilla only: Conveyor
+  Splitter and Merger, Pipeline Junction (the cross), Stackable Conveyor
+  Pole and Pipeline Support, Foundation (1 m). In SF+ the three foundation
+  heights cost the same.
+- Their cost items are kept like a building's. Data imported before
+  2026-12-04 has neither: the floor plan's build list shows counts without
+  costs until the game folder is imported again.
+- **How a cost scales** is not in the export (only `mMeshLength` 200 on
+  belts and pipes, `mMeshHeight` 200 on lifts). The wiki
+  (satisfactory.wiki.gg, Conveyor Belts and Conveyor Lifts, read
+  2026-12-04): a belt about one price per 2 m, rounded up; a lift one per
+  2 m of height, the height rounded up to whole 2 m. Its Pipelines page
+  gives no rule: pipes are taken to cost like belts, not checked in game.
 
 The pack's id is the export's `dataVersion`. The app keeps only the
 latest import: each one replaces the stored pack before it.

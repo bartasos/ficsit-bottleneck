@@ -25,6 +25,11 @@ export type Unlock = { kind: UnlockKind; tier: number; name: string }
 /** An item flow at 100 % clock. Fluids in m³, power in MW. */
 export type Flow = { itemId: string; ratePerMin: number }
 
+/** What building one of something costs: an item and how many. */
+export type Cost = { itemId: string; amount: number }
+/** A buildable by its game name, and what one costs. */
+export type Buildable = { name: string; cost: Cost[] }
+
 export type Recipe = {
   id: string
   name: string
@@ -56,7 +61,7 @@ export type Machine = {
   powerMW: number
   powerExponent: number
   /** What one building of it costs to build. */
-  cost: { itemId: string; amount: number }[]
+  cost: Cost[]
   /** With every somersloop slot filled: output × `multiplier`, power × `multiplier ** powerExponent`. Null without slots. */
   amplifier: { slots: number; multiplier: number; powerExponent: number } | null
   mod: string
@@ -107,7 +112,16 @@ export type Transport = {
   /** Items/min, or m³/min for pipes. */
   ratePerMin: number
   unlocks: Unlock[]
+  /**
+   * The belt or pipe, its cost per 2 m, and the lift of its Mk (belts only), its cost per 2 m
+   * of height. Absent in data imported before they were read.
+   */
+  built?: Buildable
+  lift?: Buildable
 }
+
+/** What a floor plan places besides buildings, belts, pipes and lifts. */
+export type Fitting = 'splitter' | 'merger' | 'junction' | 'pole' | 'support' | 'foundation'
 
 export type DataPack = {
   schemaVersion: number
@@ -119,6 +133,8 @@ export type DataPack = {
   recipes: Recipe[]
   machines: Machine[]
   transports: Transport[]
+  /** Absent in data imported before they were read; one the export lacks is left out. */
+  fittings?: Partial<Record<Fitting, Buildable>>
 }
 
 /** Lookups the UI and planner need, built once per loaded pack. */
