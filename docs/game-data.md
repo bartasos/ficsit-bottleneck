@@ -169,6 +169,10 @@ export) with the class defaults as `classData`, matched to a machine by
   or 400 cm; ramps add `mElevation`.
 - **Belts and pipes:** splines between two connections, `mConnection0` and
   `mConnection1`, named (`…:ConveyorAny0`) but without a position.
+- **Stacking:** the Stackable Conveyor Pole and the Stackable Pipeline
+  Support stack every 2 m (`mStackHeight` 200); a Conveyor Lift's mesh is
+  2 m high (`mMeshHeight` 200), a belt's 2 m long (`mMeshLength` 200).
+  [floor-plan.md](floor-plan.md#levels) stacks belts 2 m apart from this.
 - **Port positions are not in the export:** a production building's
   `classData` names none of its belt or pipe connections. They are in the
   game's own files (below).

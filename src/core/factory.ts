@@ -25,31 +25,96 @@ export type Part = Place & {
   width: number
   height: number
 }
-/** A connection between parts, as the points it runs through, cm. */
-export type Belt = { edge: ChainEdge; points: Point[] }
-/** Where two belts cross: one has to go over the other, here the one running across. */
+/**
+ * A connection between parts, as the points it runs through, cm, and the level of each
+ * stretch between them (`levels[i]` from `points[i]` to `points[i + 1]`): 0 on the floor,
+ * each one `STACK` higher.
+ */
+export type Belt = { edge: ChainEdge; points: Point[]; levels: number[] }
+/** Where two belts on one level cross: one has to go over the other, here the one running across. */
 export type Crossing = Point & { over: ChainEdge; under: ChainEdge }
-/** A splitter (or a pipe junction) on a line's trunk where a belt turns off, or a merger. */
-export type Joint = Point & { itemId: string; split: boolean }
+/** A splitter (or a pipe junction) on a trunk where a belt turns off, or a merger, on the trunk's level. */
+export type Joint = Point & { itemId: string; split: boolean; level: number }
+/** A lift: at a row's edge, or where a belt turns onto a band over the columns or off it. */
+export type Lift = Point & { itemId: string; low: number; high: number }
 export type Factory = {
   parts: Part[]
   /** The columns that hold parts, left to right, cm. */
   columns: { column: number; x: number; width: number }[]
   belts: Belt[]
   joints: Joint[]
+  lifts: Lift[]
   crossings: Crossing[]
   width: number
   height: number
 }
 
-/** Belts and pipes run in lanes this far apart, cm. */
+/** Belts and pipes run in lanes this far apart, cm: three to a foundation, 2, 4 and 6 m into it. */
 export const LANE = 200
+/** Levels are this far apart, cm: a stackable pole's or pipeline support's step. */
+export const STACK = 200
+/** Levels 0 to 4, tried in this order: belts stack 3 high where they can, 5 at most. */
+const LEVELS = [0, 1, 2, 3, 4]
 /** Half a splitter's or merger's 4 m box, cm: the lanes beside one stay clear this far from it. */
 const JOINT = 200
+/** Rounds of choosing levels again with the crossings the last left. */
+const ROUNDS = 6
 
-const up = (n: number) => Math.ceil(n / FOUNDATION - 1e-9) * FOUNDATION
-/** Whole foundations holding `n` lanes with a lane's room on either side, at least `least`. */
-const room = (n: number, least: number) => Math.max(least, n ? up(LANE * (n + 1)) : 0)
+/** A connection's parts: from its row edge to a band over or under columns, the band, from it on. */
+type Part3 = 0 | 1 | 2
+/** A straight stretch of belt on one level, `by` the part of a connection it belongs to. */
+type Stretch<T> = { edge: ChainEdge; level: number; by: T; p: Point; q: Point }
+
+/** Lane `k`'s distance from the edge of its channel or band. */
+const laneAt = (k: number) => Math.floor(k / 3) * FOUNDATION + ((k % 3) + 1) * LANE
+/** Whole foundations holding `n` lanes, at least `least`. */
+const room = (n: number, least: number) => Math.max(least, Math.ceil(n / 3) * FOUNDATION)
+/** Whether `a` comes before `b`, compared value by value. */
+const less = (a: number[], b: number[]) => {
+  const i = a.findIndex((v, k) => v !== b[k])
+  return i >= 0 && (a[i] ?? 0) < (b[i] ?? 0)
+}
+
+/**
+ * A level for each of `crossed`'s keys, given which others it would cross on one level. One
+ * at a time, the one whose placed neighbours already take the most levels (then the most
+ * crossed) takes the level where it crosses fewest of them (DSatur, capped at the 5 levels).
+ * When even: up to 2 before 3 and 4; the level of one placed that it goes `with` (saving a
+ * lift); the lowest.
+ */
+export function chooseLevels<T>(
+  crossed: Map<T, Set<T>>,
+  withs: (t: T) => T[] = () => [],
+): Map<T, number> {
+  const level = new Map<T, number>()
+  const placed = (ts: Iterable<T>) => [...ts].filter((q) => level.has(q))
+  const left = new Set(crossed.keys())
+  while (left.size) {
+    let next: T | undefined
+    let most = [-1, -1]
+    for (const r of left) {
+      const near = placed(crossed.get(r) ?? [])
+      const key = [new Set(near.map((q) => level.get(q))).size, crossed.get(r)?.size ?? 0]
+      if (less(most, key)) [next, most] = [r, key]
+    }
+    if (next === undefined) break
+    const t = next
+    const near = placed(crossed.get(t) ?? [])
+    const mates = placed(withs(t)).map((q) => level.get(q))
+    const key = (l: number) => [
+      near.filter((q) => level.get(q) === l).length,
+      l > 2 ? 1 : 0,
+      mates.length && !mates.includes(l) ? 1 : 0,
+      l,
+    ]
+    level.set(
+      t,
+      LEVELS.reduce((best, l) => (less(key(l), key(best)) ? l : best)),
+    )
+    left.delete(t)
+  }
+  return level
+}
 
 /** Each span's lane, packed greedily from the lowest start; spans that touch don't share one. */
 function packLanes(spans: { lo: number; hi: number }[]) {
@@ -128,7 +193,7 @@ export type FloorOptions = {
   floor?: Floor | null
   /** `floorStages` of the same graph and rows, when already worked out. */
   stages?: ChainNode[][]
-  /** Without the search for fewer crossings: for a preview while a part is dragged. */
+  /** Levels chosen once, not again for the crossings left: for a preview while a part is dragged. */
   quick?: boolean
 }
 
@@ -137,9 +202,11 @@ export type FloorOptions = {
  * dagre's order a foundation apart, and channels between the columns. A connection leaves
  * its row's line to the right and enters its target's line at the column's left edge, along
  * a lane in the channel between; one passing columns climbs or drops to lanes over or under
- * them all, one running back to a band above everything. `rows` by node id; nodes without
- * one get a marker. A part moved by hand goes in its column (the last, if there are fewer
- * now) by its rank; ids not in the chain are passed over.
+ * them all, one running back to a band above everything. Each connection keeps one level
+ * between its row edges, chosen so that belts on one level don't cross; lanes are packed
+ * level by level. `rows` by node id; nodes without one get a marker. A part moved by hand
+ * goes in its column (the last, if there are fewer now) by its rank; ids not in the chain
+ * are passed over.
  */
 export function factoryLayout(
   graph: ChainGraph,
@@ -208,11 +275,15 @@ export function factoryLayout(
     const into = end(target, edge.itemId, 'in')
     const split = outs(`${edge.source}|${edge.itemId}`) > 1
     const merge = ins(`${edge.target}|${edge.itemId}`) > 1
-    // over or under the columns passed, if any, and its lane there
-    return [
-      { edge, s, t, out, into, split, merge, back: t.c <= s.c, under: false, lane: 0 as number },
-    ]
+    // over or under the columns passed, if any, its lane there, and its parts' levels
+    const back = t.c <= s.c
+    const levels: [number, number, number] = [0, 0, 0]
+    return [{ edge, s, t, out, into, split, merge, back, under: false, lane: 0, levels }]
   })
+  type Route = (typeof routes)[number]
+  /** `xs` by their `level`, from 0. */
+  const byLevel = <T>(xs: T[], level: (x: T) => number) =>
+    LEVELS.map((l) => xs.filter((x) => level(x) === l))
 
   // each column's parts stacked down from `top`, `gap(c, j)` above part j
   const stack = (gap: (c: number, j: number) => number, top: number) =>
@@ -240,22 +311,41 @@ export function factoryLayout(
     r.under = from + to > deep
   }
   const passes = new Set(passing)
-
-  // connections running back share a band above all columns, in lanes by the channels
-  // they come up and go down in
   const backs = routes.filter((r) => r.back)
-  const band = packLanes(backs.map((r) => ({ lo: r.t.c, hi: r.s.c + 1 })))
-  const bandHeight = room(band.count, 0)
-  backs.forEach((r, i) => (r.lane = band.lane[i] ?? 0))
+  // a connection over or under columns, or running back, has three parts that each keep a
+  // level: from its row edge up the first channel, the band, and down the last channel to
+  // its row edge. Any other has one.
+  const banded = (r: Route) => r.back || passes.has(r)
+  const level = (r: Route, part: Part3) => r.levels[banded(r) ? part : 0]
+  type Piece = { r: Route; part: Part3 }
+  const pieces = new Map(
+    routes.map((r) => {
+      const ps = ([0, 1, 2] as const).map((part): Piece => ({ r, part }))
+      return [r, ps] as const
+    }),
+  )
+  const piece = (r: Route, part: Part3) => pieces.get(r)?.[banded(r) ? part : 0] ?? { r, part }
+  // where belts cross on one level: the pieces they cross in, from the last floor built
+  let pairs: [Piece, Piece][] = []
 
-  /** The floor with each passing connection on the side it has now. */
+  /** The floor with each part of each connection on the level it has now. */
   function build(): Factory {
+    // connections running back share a band above all columns, in lanes by the channels
+    // they come up and go down in
+    let backLanes = 0
+    for (const on of byLevel(backs, (r) => level(r, 1))) {
+      const band = packLanes(on.map((r) => ({ lo: r.t.c, hi: r.s.c + 1 })))
+      on.forEach((r, i) => (r.lane = band.lane[i] ?? 0))
+      backLanes = Math.max(backLanes, band.count)
+    }
+    const bandHeight = room(backLanes, 0)
     // lanes over or under, the longest outermost: none climbs through the lane of one it
-    // lies inside. Lanes are taken by the channels they cross.
+    // lies inside. Lanes are taken by the channels they cross, on each level.
     const taken = () => Array.from({ length: columns.length + 1 }, () => new Set<number>())
-    const sides = { over: taken(), under: taken() }
+    const sides = LEVELS.map(() => ({ over: taken(), under: taken() }))
     for (const r of passing) {
-      const crossed = sides[r.under ? 'under' : 'over'].slice(r.s.c + 1, r.t.c + 1)
+      const side = sides[level(r, 1)]?.[r.under ? 'under' : 'over']
+      const crossed = side?.slice(r.s.c + 1, r.t.c + 1) ?? []
       let lane = 0
       while (crossed.some((lanes) => lanes.has(lane))) lane++
       for (const lanes of crossed) lanes.add(lane)
@@ -276,34 +366,42 @@ export function factoryLayout(
       const from = partY(r.s) + r.out.dy
       const to = partY(r.t) + r.into.dy
       const y = r.back
-        ? bandHeight - LANE * (r.lane + 1)
+        ? bandHeight - laneAt(r.lane)
         : !passes.has(r)
           ? null
           : r.under
-            ? bottom + below - LANE * (r.lane + 1)
-            : bandHeight + LANE * (r.lane + 1)
+            ? bottom + below - laneAt(r.lane)
+            : bandHeight + laneAt(r.lane)
       const legs = (
         y === null
-          ? [{ k: r.s.c + 1, from, to }]
+          ? [{ k: r.s.c + 1, from, to, part: 0 as Part3 }]
           : [
-              { k: r.s.c + 1, from, to: y },
-              { k: r.t.c, from: y, to },
+              { k: r.s.c + 1, from, to: y, part: 0 as Part3 },
+              { k: r.t.c, from: y, to, part: 2 as Part3 },
             ]
       ).filter((run) => run.from !== run.to)
       return legs.map((run, i) => ({
         ...run,
+        level: level(r, run.part),
         joints: [
           ...(r.split && i === 0 ? [run.from] : []),
           ...(r.merge && i === legs.length - 1 ? [run.to] : []),
         ],
       }))
     })
+    // each level's runs in a channel take its lanes from the left: runs on other levels
+    // stack over or under them
     const channels = Array.from({ length: columns.length + 1 }, (_, k) => {
+      const lane = new Map<(typeof runs)[number][number], number>()
+      let count = 0
       const here = runs.flatMap((rs) => rs.filter((run) => run.k === k))
-      const packed = channelLanes(here)
-      const lane = new Map(here.map((run, i) => [run, packed.lane[i] ?? 0]))
+      for (const on of byLevel(here, (run) => run.level)) {
+        const packed = channelLanes(on)
+        on.forEach((run, i) => lane.set(run, packed.lane[i] ?? 0))
+        count = Math.max(count, packed.count)
+      }
       const inner = k > 0 && k < columns.length
-      return { lane, width: room(packed.count, inner ? 2 * FOUNDATION : 0) }
+      return { lane, width: room(count, inner ? 2 * FOUNDATION : 0) }
     })
 
     const channelX: number[] = []
@@ -334,42 +432,67 @@ export function factoryLayout(
       x: columnX[c] ?? 0,
       width: Math.max(0, ...col.map((n) => size(n).width)),
     }))
+    // the stretch to a run's lane is the band's after the first run; each lane on its run's part
+    const stretches: Stretch<Piece>[] = []
     const belts = routes.map((r, i): Belt => {
       const points = [{ x: (columnX[r.s.c] ?? 0) + r.out.dx, y: partY(r.s) + r.out.dy }]
-      for (const run of runs[i] ?? []) {
-        const x = (channelX[run.k] ?? 0) + LANE * ((channels[run.k]?.lane.get(run) ?? 0) + 1)
-        points.push({ x, y: run.from }, { x, y: run.to })
+      const levels: number[] = []
+      const to = (q: Point, part: Part3) => {
+        const p = points.at(-1)
+        if (p) stretches.push({ edge: r.edge, level: level(r, part), by: piece(r, part), p, q })
+        points.push(q)
+        levels.push(level(r, part))
       }
-      points.push({ x: (columnX[r.t.c] ?? 0) + r.into.dx, y: partY(r.t) + r.into.dy })
-      return { edge: r.edge, points }
+      const legs = runs[i] ?? []
+      legs.forEach((run, j) => {
+        const x = (channelX[run.k] ?? 0) + laneAt(channels[run.k]?.lane.get(run) ?? 0)
+        to({ x, y: run.from }, j ? 1 : 0)
+        to({ x, y: run.to }, run.part)
+      })
+      to(
+        { x: (columnX[r.t.c] ?? 0) + r.into.dx, y: partY(r.t) + r.into.dy },
+        legs.at(-1)?.part ?? 0,
+      )
+      return { edge: r.edge, points, levels }
     })
+    const found = crossings(stretches)
+    pairs = found.map((c) => [c.a, c.b])
     return {
       parts,
       columns: shown,
       belts,
       joints: joints(belts),
-      crossings: crossings(belts),
+      lifts: lifts(belts),
+      crossings: [...new Map(found.map((c) => [`${c.x},${c.y},${c.level}`, c])).values()].map(
+        ({ x, y, over, under }) => ({ x, y, over, under }),
+      ),
       width,
       height: bottom + below,
     }
   }
-  // then each passing connection, the longest first, tries the other side, kept where it
-  // means fewer crossings
-  // ponytail: one flip at a time, at most 3 sweeps; lane order is not searched
-  let best = build()
-  for (let sweep = 0; sweep < (quick ? 0 : 3); sweep++) {
-    let fewer = false
-    for (const r of passing) {
-      r.under = !r.under
-      const tried = build()
-      if (tried.crossings.length < best.crossings.length) {
-        best = tried
-        fewer = true
-      } else r.under = !r.under
+
+  // every connection on the floor first: where they cross gives each part its level. Lanes
+  // packed level by level cross differently, so the crossings left are added and levels
+  // chosen again, a few rounds. Kept: the floor with fewest crossings, then the lowest
+  // stacks, the smallest floor, the fewest lifts.
+  // ponytail: levels spread to balance lanes made the floor no smaller (2026-12-04)
+  const used = (r: Route) => (pieces.get(r) ?? []).slice(0, banded(r) ? 3 : 1)
+  const crossed = new Map(routes.flatMap(used).map((p) => [p, new Set<Piece>()]))
+  const highest = (f: Factory) => Math.max(0, ...f.belts.flatMap((b) => b.levels))
+  const score = (f: Factory) => [f.crossings.length, highest(f), f.width * f.height, f.lifts.length]
+  let best: Factory | null = null
+  const rounds = quick ? 1 : ROUNDS
+  for (let round = 0; round <= rounds; round++) {
+    const f = build()
+    if (!best || less(score(f), score(best))) best = f
+    if (!f.crossings.length || round === rounds) break
+    for (const [a, b] of pairs) {
+      crossed.get(a)?.add(b)
+      crossed.get(b)?.add(a)
     }
-    if (!fewer) break
+    for (const [p, l] of chooseLevels(crossed, (q) => used(q.r))) p.r.levels[p.part] = l
   }
-  return best
+  return best ?? build()
 }
 
 type Column = Factory['columns'][number]
@@ -419,52 +542,117 @@ export function nudge(f: Factory, id: string, way: 'up' | 'down' | 'left' | 'rig
 }
 
 /**
- * The splitters and mergers on the trunks: belts leaving one line for the same item turn
- * off its trunk at their lanes, a splitter at each but the farthest, where the trunk
- * itself turns; belts entering one line join its trunk, a merger at each but the first.
+ * The splitters and mergers on the trunks: belts leaving one line for the same item on one
+ * level turn off its trunk there at their lanes, a splitter at each but the farthest, where
+ * the trunk itself turns; belts entering one line join its trunk, a merger at each but the
+ * first. A line with trunks on several levels splits (or merges) at its row edge, on the
+ * floor, a splitter for each level but one.
  */
 function joints(belts: Belt[]): Joint[] {
-  const trunks = new Map<string, { itemId: string; split: boolean; at: Point[] }>()
-  const add = (key: string, itemId: string, split: boolean, at: Point | undefined) => {
-    const trunk = trunks.get(key) ?? { itemId, split, at: [] }
-    if (at) trunk.at.push(at)
-    trunks.set(key, trunk)
+  type Trunk = { itemId: string; split: boolean; level: number; at: Point[] }
+  const trunks = new Map<string, Trunk>()
+  const ends = new Map<string, Omit<Joint, 'level'> & { levels: Set<number> }>()
+  const add = (key: string, trunk: Omit<Trunk, 'at'>, at: Point | undefined, end: Point) => {
+    const got = trunks.get(`${key}|${trunk.level}`) ?? { ...trunk, at: [] }
+    if (at) got.at.push(at)
+    trunks.set(`${key}|${trunk.level}`, got)
+    const line = ends.get(key) ?? {
+      ...end,
+      itemId: trunk.itemId,
+      split: trunk.split,
+      levels: new Set(),
+    }
+    line.levels.add(trunk.level)
+    ends.set(key, line)
   }
-  for (const { edge, points } of belts) {
-    add(`out|${edge.source}|${edge.itemId}`, edge.itemId, true, points[1])
-    add(`in|${edge.target}|${edge.itemId}`, edge.itemId, false, points.at(-2))
+  for (const { edge, points, levels } of belts) {
+    const { itemId } = edge
+    const [first, last] = [points[0], points.at(-1)]
+    if (!first || !last) continue
+    const [out, into] = [levels[0] ?? 0, levels.at(-1) ?? 0]
+    add(`out|${edge.source}|${itemId}`, { itemId, split: true, level: out }, points[1], first)
+    add(`in|${edge.target}|${itemId}`, { itemId, split: false, level: into }, points.at(-2), last)
   }
-  return [...trunks.values()].flatMap(({ itemId, split, at }) => {
+  const onTrunks = [...trunks.values()].flatMap(({ at, ...trunk }) => {
     if (at.length < 2) return []
     const xs = at.map((p) => p.x)
-    const end = split ? Math.max(...xs) : Math.min(...xs)
-    return at.filter((p) => p.x !== end).map((p) => ({ ...p, itemId, split }))
+    const end = trunk.split ? Math.max(...xs) : Math.min(...xs)
+    return at.filter((p) => p.x !== end).map((p) => ({ ...p, ...trunk }))
   })
+  const atEdges = [...ends.values()].flatMap(({ levels, ...joint }) =>
+    Array.from({ length: levels.size - 1 }, () => ({ ...joint, level: 0 })),
+  )
+  return [...onTrunks, ...atEdges]
 }
 
 /**
- * Where a belt running across passes another's lane: strictly inside both stretches. Belts
- * sharing a trunk cross a lane there once.
+ * The lifts: at a row edge where a belt starts or ends above the floor, and where it changes
+ * level, turning onto a band or off it. Belts sharing a trunk share its lift.
  */
-function crossings(belts: Belt[]): Crossing[] {
-  const stretches = belts.flatMap((b) =>
-    b.points.flatMap((q, i) => {
-      const p = b.points[i - 1]
-      return p && (p.x !== q.x || p.y !== q.y) ? [{ edge: b.edge, p, q }] : []
-    }),
-  )
-  const across = stretches.filter((s) => s.p.y === s.q.y)
-  const along = stretches.filter((s) => s.p.x === s.q.x)
-  const inside = (v: number, a: number, b: number) => Math.min(a, b) < v && v < Math.max(a, b)
-  const found = new Map<string, Crossing>()
-  for (const h of across) {
-    for (const v of along) {
-      if (h.edge === v.edge || !inside(v.p.x, h.p.x, h.q.x) || !inside(h.p.y, v.p.y, v.q.y)) {
-        continue
-      }
-      const key = `${v.p.x},${h.p.y}`
-      if (!found.has(key)) found.set(key, { x: v.p.x, y: h.p.y, over: h.edge, under: v.edge })
-    }
+function lifts(belts: Belt[]): Lift[] {
+  const found = new Map<string, Lift>()
+  for (const { edge, points, levels } of belts) {
+    const at = [0, ...levels, 0]
+    points.forEach((p, i) => {
+      const [a = 0, b = 0] = [at[i], at[i + 1]]
+      const [low, high] = [Math.min(a, b), Math.max(a, b)]
+      if (low !== high)
+        found.set(`${p.x},${p.y},${low},${high}`, { ...p, itemId: edge.itemId, low, high })
+    })
   }
   return [...found.values()]
+}
+
+/**
+ * Where a belt running across passes another's lane on its level: strictly inside both
+ * stretches, `a` the one across and `b` the other. Two running along one height on one
+ * level, but for a trunk's, lie on top of each other: found halfway along. Belts sharing a
+ * trunk are found crossing a lane there once each.
+ */
+function crossings<T>(stretches: Stretch<T>[]) {
+  type Found = Crossing & { level: number; a: T; b: T }
+  const across = stretches.filter((s) => s.p.y === s.q.y && s.p.x !== s.q.x)
+  const along = stretches.filter((s) => s.p.x === s.q.x && s.p.y !== s.q.y)
+  const inside = (v: number, a: number, b: number) => Math.min(a, b) < v && v < Math.max(a, b)
+  const found: Found[] = []
+  for (const h of across) {
+    for (const v of along) {
+      if (
+        h.edge === v.edge ||
+        h.level !== v.level ||
+        !inside(v.p.x, h.p.x, h.q.x) ||
+        !inside(h.p.y, v.p.y, v.q.y)
+      ) {
+        continue
+      }
+      found.push({
+        x: v.p.x,
+        y: h.p.y,
+        level: h.level,
+        over: h.edge,
+        under: v.edge,
+        a: h.by,
+        b: v.by,
+      })
+    }
+  }
+  const heights = new Map<string, typeof across>()
+  for (const h of across) {
+    const key = `${h.p.y},${h.level}`
+    heights.set(key, [...(heights.get(key) ?? []), h])
+  }
+  const trunk = (a: ChainEdge, b: ChainEdge) =>
+    a.itemId === b.itemId && (a.source === b.source || a.target === b.target)
+  for (const along of heights.values()) {
+    along.forEach((h, i) => {
+      for (const g of along.slice(i + 1)) {
+        const lo = Math.max(Math.min(h.p.x, h.q.x), Math.min(g.p.x, g.q.x))
+        const hi = Math.min(Math.max(h.p.x, h.q.x), Math.max(g.p.x, g.q.x))
+        if (lo >= hi || h.edge === g.edge || trunk(h.edge, g.edge)) continue
+        const [x, y] = [(lo + hi) / 2, h.p.y]
+        found.push({ x, y, level: h.level, over: h.edge, under: g.edge, a: h.by, b: g.by })
+      }
+    })
+  }
+  return found
 }

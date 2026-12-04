@@ -82,8 +82,9 @@ no ports at all yet, it shows only a note to import the game folder
 
 - **Top:** the floor's size in m and in 8 m foundations, against the
   foundations all rows take if each stood on its own; how many belts and
-  pipes run between rows, with how many splitters and mergers, and in how
-  many places they cross.
+  pipes run between rows, how high they stack and with how many lifts,
+  with how many splitters and mergers, and in how many places they cross
+  on one level.
 - **Canvas,** a Svelte Flow one like the Graph's (`FactoryFloor.svelte`,
   each part a node of `nodes/PartNode.svelte`, the belts in one SVG behind
   them): drag the background to pan, the wheel or a pinch to zoom; zoom
@@ -100,10 +101,18 @@ no ports at all yet, it shows only a note to import the game folder
   along their lanes between rows, each in its item's colour
   ([Colours](#colours)); a 4 m square in `--panel`, edged in the item's
   colour, for each splitter, merger or pipe junction; a small hollow
-  ring, 3 m across but never under 6 px, where two cross. Hovering a row
-  gives recipe and building count (and why it isn't laid out); a box its
-  flows; a belt its item, rate and tier; a square "Splitter · Iron
-  Ingot"; a ring which goes over which.
+  ring, 3 m across but never under 6 px, where two cross on one level.
+  Hovering a row gives recipe and building count (and why it isn't laid
+  out); a box its flows; a belt its item, rate, tier and level ("level 2,
+  4 m up"); a square "Splitter · Iron Ingot"; a ring which goes over
+  which.
+- **Levels** ([floor-plan.md](floor-plan.md#levels)): a belt, splitter
+  or merger a level up is drawn 3 px up and right on screen per level,
+  over a dark edge, after the levels below it: where it crosses a lower
+  belt, it shows as a bridge over it, and a stack in one lane fans out. A
+  lift is a 2 m square filled in its item's colour, edged dark, where its
+  belt reaches its upper level ("Lift · Iron Ingot · from on the floor to
+  level 2, 4 m up"; a pipe's "Pipe up").
 - **Tiers** (`BeltLine.svelte`), placed by Mk among the pack's tiers of
   that kind, the first to the last: a belt 1.5 to 4.5 px wide with slats
   moving along it, a pipe a hollow tube 4 to 6 px wide with drops moving
@@ -113,10 +122,11 @@ no ports at all yet, it shows only a note to import the game folder
 - **Legend,** a panel top right (`FloorLegend.svelte`), open on a canvas
   at least 1000 px wide, folded on a narrower one: each item on a belt
   or pipe with its icon, a sample of its line, name and total rate;
-  below, each tier used, drawn as it looks. Hovering an item lights its
-  belts, pipes and squares and dims the rest, a click pins it (hovering a
-  belt lights its item the same way). "Pause" stops the dashes;
-  `prefers-reduced-motion` stops them too.
+  below, each tier used, drawn as it looks, and when belts stack, a
+  sample of a level up over a lower belt and of a lift. Hovering an item
+  lights its belts, pipes and squares and dims the rest, a click pins it
+  (hovering a belt lights its item the same way). "Pause" stops the
+  dashes; `prefers-reduced-motion` stops them too.
 - **Moving** a row or box ([floor-plan.md](floor-plan.md#moving-parts-by-hand)):
   drag it and it follows the pointer; the column under its centre lights
   up, a dashed accent outline shows where it will land, and the other

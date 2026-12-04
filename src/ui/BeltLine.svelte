@@ -17,7 +17,8 @@
   /**
    * A belt or pipe along `points`, in its item's `colour` (null: the plain one), as thick as
    * its Mk and with dashes moving along it as fast. A pipe is a tube with drops in it; two
-   * or more lines show as a belt split down the middle.
+   * or more lines show as a belt split down the middle. `cased`: over a dark edge, so it
+   * shows as a bridge over what it crosses.
    */
   type Props = {
     points: string
@@ -25,13 +26,15 @@
     lines: Lines | null
     top: number
     colour: string | null
+    cased?: boolean
   }
-  let { points, kind, lines, top, colour }: Props = $props()
+  let { points, kind, lines, top, colour, cased = false }: Props = $props()
 
   const drawn = $derived(look(kind, lines, top))
 </script>
 
 <g class={kind} style:--c={colour} style:--lw={drawn.width} style:--period="{drawn.period}s">
+  {#if cased}<polyline class="casing" {points} />{/if}
   <polyline class="body" {points} />
   {#if kind === 'pipe'}<polyline class="core" {points} />{/if}
   <polyline class="run" {points} />
@@ -44,6 +47,10 @@
     fill: none;
     stroke-linejoin: round;
     vector-effect: non-scaling-stroke;
+  }
+  .casing {
+    stroke: var(--bg);
+    stroke-width: calc((var(--lw) + 4) * var(--w, 1px));
   }
   .body {
     stroke: var(--c, var(--belt));

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { factoryLayout, nudge, placeAt, type Factory, type Floor, type Part } from './factory'
+import {
+  chooseLevels,
+  factoryLayout,
+  nudge,
+  placeAt,
+  type Factory,
+  type Floor,
+  type Part,
+} from './factory'
 import type { ChainEdge, ChainNode } from './graph'
 import { FOUNDATION, type Row, type RowLine } from './layout'
 
@@ -144,12 +152,14 @@ describe('factoryLayout', () => {
       rows,
       ids.map((id) => edge('resource:Ore', id, 'Ore')),
     )
-    const lanes = f.belts.map((b) => b.points[1]?.x)
+    const lanes = f.belts.map((b) => b.points[1]?.x ?? 0)
     expect(new Set(lanes).size).toBe(8)
-    // all off one trunk: a free lane beside each splitter makes 15 lanes, 2 m apart with
-    // 2 m to spare each side: four foundations
+    // all off one trunk: a free lane beside each splitter makes 15 lanes, three to a
+    // foundation at 2, 4 and 6 m into it: five foundations
     const o = part(f, 'resource:Ore')
-    expect(part(f, 'r1').x - (o.x + o.width)).toBe(3200)
+    const start = o.x + o.width
+    expect(part(f, 'r1').x - start).toBe(4000)
+    for (const x of lanes) expect([200, 400, 600]).toContain((x - start) % FOUNDATION)
     expect(through(f)).toEqual([])
   })
 
@@ -170,7 +180,7 @@ describe('factoryLayout', () => {
     expect(f.joints).toEqual(
       turns
         .filter((x) => x !== far)
-        .map((x) => ({ x, y: a.y + 1600, itemId: 'Ingot', split: true })),
+        .map((x) => ({ x, y: a.y + 1600, itemId: 'Ingot', split: true, level: 0 })),
     )
     // 4 m apart at least, so the splitters' boxes fit between the lanes
     const sorted = [...turns].sort((p, q) => p - q)
@@ -201,9 +211,9 @@ describe('factoryLayout', () => {
     expect(through(f)).toEqual([])
   })
 
-  it('tries connections skipping stages on the other side, kept where fewer belts cross', () => {
-    // a → c passes b, b → d passes c. Drafted both run under and cross twice; b → d over
-    // crosses once, where it meets c → d at d's lines in
+  it('runs connections skipping stages under the rows they pass, on levels where they cross', () => {
+    // a → c passes b, b → d passes c: both run under, nearer their ends, and cross twice on
+    // the floor
     const rows = {
       a: bar(['Ore'], ['Ingot']),
       b: bar([], [], [line('Ingot', 'in', -700), line('Coal', 'out', 700), line('X', 'out', 500)]),
@@ -223,8 +233,6 @@ describe('factoryLayout', () => {
       edge('c', 'd', 'Water'),
     ]
     const f = floor(rows, edges)
-    // a quick preview keeps the draft
-    expect(floor(rows, edges, null, [ore], true).crossings).toHaveLength(2)
     // over or under the one row it passes
     const side = (source: string, target: string, passed: string) => {
       const p = part(f, passed)
@@ -234,10 +242,28 @@ describe('factoryLayout', () => {
           ?.points.map((q) => q.y) ?? []
       return ys.some((y) => y < p.y) ? 'over' : ys.some((y) => y > p.y + p.height) ? 'under' : null
     }
-    expect([side('a', 'c', 'b'), side('b', 'd', 'c')]).toEqual(['under', 'over'])
-    expect(f.crossings.map((c) => `${c.over.itemId} over ${c.under.itemId}`)).toEqual([
-      'X over Water',
-    ])
+    expect([side('a', 'c', 'b'), side('b', 'd', 'c')]).toEqual(['under', 'under'])
+    expect(f.crossings).toEqual([])
+    expect(new Set(f.belts.flatMap((b) => b.levels)).size).toBeGreaterThan(1)
+    // a line whose belts leave on several levels splits at its row edge, on the floor
+    for (const line of new Set(f.belts.map((b) => `${b.edge.source}|${b.edge.itemId}`))) {
+      const out = f.belts.filter((b) => `${b.edge.source}|${b.edge.itemId}` === line)
+      const levels = new Set(out.map((b) => b.levels[0]))
+      const at = out[0]?.points[0]
+      const there = f.joints.filter((j) => j.split && j.x === at?.x && j.y === at.y)
+      expect(there).toHaveLength(levels.size - 1)
+    }
+    // a lift wherever a belt changes level, its row edges counting as the floor
+    for (const { edge, points, levels } of f.belts) {
+      const at = [0, ...levels, 0]
+      points.forEach((p, i) => {
+        const [a = 0, b = 0] = [at[i], at[i + 1]]
+        if (a !== b) {
+          const lift = { ...p, itemId: edge.itemId, low: Math.min(a, b), high: Math.max(a, b) }
+          expect(f.lifts).toContainEqual(lift)
+        }
+      })
+    }
     expect(through(f)).toEqual([])
   })
 
@@ -254,8 +280,8 @@ describe('factoryLayout', () => {
     expect(through(f)).toEqual([])
   })
 
-  it('counts where belts have to cross', () => {
-    // two rows each feeding two rows that take both their items: one crossing at least
+  it('takes belts that would cross to another level, stacked in the same lanes', () => {
+    // two rows each feeding two rows that take both their items: on one level they cross
     const t = () => bar([], [], [line('Ingot', 'in', -700), line('Coal', 'in', 700)])
     const f = floor({ a: bar(['Ore'], ['Ingot']), b: bar(['Ore'], ['Coal']), t1: t(), t2: t() }, [
       edge('resource:Ore', 'a', 'Ore'),
@@ -265,20 +291,60 @@ describe('factoryLayout', () => {
       edge('b', 't1', 'Coal'),
       edge('b', 't2', 'Coal'),
     ])
-    expect(f.crossings.length).toBeGreaterThan(0)
-    const s = stretches(f)
-    const on = (e: ChainEdge, x: number, y: number) =>
-      s.some(
-        ({ edge: se, p, q }) =>
-          se === e &&
-          Math.min(p.x, q.x) <= x &&
-          x <= Math.max(p.x, q.x) &&
-          Math.min(p.y, q.y) <= y &&
-          y <= Math.max(p.y, q.y),
-      )
-    for (const c of f.crossings)
-      expect([on(c.over, c.x, c.y), on(c.under, c.x, c.y)]).toEqual([true, true])
+    expect(f.crossings).toEqual([])
+    // none passes a column: one level each, from row edge to row edge
+    for (const b of f.belts) expect(new Set(b.levels).size).toBe(1)
+    const level = (b: Factory['belts'][number]) => b.levels[0] ?? 0
+    const up = f.belts.filter((b) => level(b) > 0)
+    expect(up.length).toBeGreaterThan(0)
+    // each level takes its lanes from the left: a lane holds one belt over another
+    const lanes = (l: number) => f.belts.filter((b) => level(b) === l).map((b) => b.points[1]?.x)
+    expect(lanes(1).some((x) => lanes(0).includes(x))).toBe(true)
+    // a lift at each row edge where a belt leaves or reaches its level
+    for (const b of up) {
+      for (const p of [b.points[0], b.points.at(-1)]) {
+        const lift = { ...p, itemId: b.edge.itemId, low: 0, high: level(b) }
+        expect(f.lifts).toContainEqual(lift)
+      }
+    }
+    expect(f.lifts.every((l) => f.parts.some((p) => l.x === p.x || l.x === p.x + p.width))).toBe(
+      true,
+    )
     expect(through(f)).toEqual([])
+  })
+})
+
+describe('chooseLevels', () => {
+  const crossing = (pairs: string[]) => {
+    const crossed = new Map<string, Set<string>>()
+    const add = (a: string, b: string) => crossed.set(a, (crossed.get(a) ?? new Set()).add(b))
+    for (const [a = '', b = ''] of pairs.map((p) => p.split(''))) {
+      add(a, b)
+      add(b, a)
+    }
+    return crossed
+  }
+
+  it('keeps on the floor what crosses nothing, and stacks what crosses', () => {
+    const levels = chooseLevels(crossing(['ab', 'bc']))
+    // b crosses most and goes first
+    expect([levels.get('b'), levels.get('a'), levels.get('c')]).toEqual([0, 1, 1])
+  })
+
+  it('goes to level 3 only when 0 to 2 are taken', () => {
+    const three = chooseLevels(crossing(['ab', 'bc', 'ca']))
+    expect(Math.max(...three.values())).toBe(2)
+    const four = chooseLevels(crossing(['ab', 'ac', 'ad', 'bc', 'bd', 'cd']))
+    expect([...four.values()].sort()).toEqual([0, 1, 2, 3])
+  })
+
+  it('puts parts of one connection on one level where it can, saving a lift', () => {
+    const crossed = crossing(['ab'])
+    crossed.set('c', new Set())
+    // c goes with b: on b's level, though the floor is free
+    const withs = (t: string) => (t === 'c' ? ['b'] : t === 'b' ? ['c'] : [])
+    const levels = chooseLevels(crossed, withs)
+    expect([levels.get('a'), levels.get('b'), levels.get('c')]).toEqual([0, 1, 1])
   })
 })
 

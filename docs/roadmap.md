@@ -227,10 +227,13 @@ blueprint anyway.
 - Done (2026-12-04): belts and pipes in their item's colour, read from
   its icon; tiers drawn by width and moving dashes; a legend that lights
   one item's lines.
+- Done (2026-12-04): belts stacked on levels 2 m apart, in lanes on the
+  foundation grid, lifted at row edges and band ends: 350 crossings down
+  to 2 and the floor 14 % smaller on the Modular Engine plan
+  ([floor-plan.md](floor-plan.md#levels)).
 - Decided (2026-12-04): **no floors.** The floor plan stays one floor;
   stacking parts of it is left to the user.
-- Next: fewer crossings still (lane order, lifts drawn), choosing ports,
-  power lines.
+- Next: the last crossings (lane order), choosing ports, power lines.
 
 **Done when:** a solved chain can be built from its floor plan.
 

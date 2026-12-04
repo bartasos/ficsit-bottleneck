@@ -15,6 +15,8 @@
   import {
     nudge,
     placeAt,
+    STACK,
+    type Belt,
     type Factory,
     type Joint,
     type Part,
@@ -26,7 +28,7 @@
   import BeltLine from './BeltLine.svelte'
   import { itemColour } from './colours.svelte'
   import FloorLegend from './FloorLegend.svelte'
-  import { linesLabel, rate } from './format'
+  import { linesLabel, metres, rate } from './format'
   import PartNode, { CM } from './nodes/PartNode.svelte'
 
   /**
@@ -75,8 +77,25 @@
   const named = (e: ChainEdge) => item(e.itemId)?.name ?? e.itemId
   const kind = (j: Joint) =>
     form(j.itemId) !== 'solid' ? 'Pipe junction' : j.split ? 'Splitter' : 'Merger'
-  // a splitter's or merger's box
+  const height = (level: number) =>
+    level ? `level ${level}, ${metres(level * STACK)} up` : 'on the floor'
+  // a splitter's or merger's box; a lift's
   const JOINT = 400
+  const LIFT = 200
+  /** A belt in pieces, each a run of stretches on one level. */
+  function pieces(b: Belt) {
+    const out: { level: number; points: Point[] }[] = []
+    b.levels.forEach((level, i) => {
+      const [p, q] = [b.points[i], b.points[i + 1]]
+      if (!p || !q) return
+      const last = out.at(-1)
+      if (last?.level === level) last.points.push(q)
+      else out.push({ level, points: [p, q] })
+    })
+    return out.map((piece, i) => ({ ...piece, belt: b, key: `${b.edge.id}|${i}` }))
+  }
+  // low levels drawn first, so a higher belt bridges over a lower one
+  const drawn = $derived(factory.belts.flatMap(pieces).sort((a, b) => a.level - b.level))
   const lineKind = (e: ChainEdge) =>
     e.lines?.kind ?? (form(e.itemId) === 'solid' ? ('belt' as const) : ('pipe' as const))
   // the last Mk of belts and of pipes in the game data: the widest and fastest drawn
@@ -216,35 +235,56 @@
           />
         {/if}
         <g class="lines" class:focus={lit !== null}>
-          {#each factory.belts as b (b.edge.id)}
+          {#each drawn as { belt: { edge }, level, points, key } (key)}
             <g
-              class="edge"
-              class:lit={lit === b.edge.itemId}
+              class="edge up"
+              class:lit={lit === edge.itemId}
+              style:--level={level}
               role="presentation"
-              onpointerenter={() => (hovered = b.edge.itemId)}
+              onpointerenter={() => (hovered = edge.itemId)}
               onpointerleave={() => (hovered = null)}
             >
-              <title>{carries(b.edge)}</title>
+              <title>{carries(edge)} · {height(level)}</title>
               <BeltLine
-                points={b.points.map((q) => `${q.x},${q.y}`).join(' ')}
-                kind={lineKind(b.edge)}
-                lines={b.edge.lines}
-                top={top[lineKind(b.edge)]}
-                colour={itemColour(b.edge.itemId)}
+                points={points.map((q) => `${q.x},${q.y}`).join(' ')}
+                kind={lineKind(edge)}
+                lines={edge.lines}
+                top={top[lineKind(edge)]}
+                colour={itemColour(edge.itemId)}
+                cased={level > 0}
               />
             </g>
           {/each}
           {#each factory.joints as j, i (i)}
             <rect
-              class="joint {form(j.itemId) === 'solid' ? 'solid' : 'fluid'}"
+              class="joint up {form(j.itemId) === 'solid' ? 'solid' : 'fluid'}"
               class:lit={lit === j.itemId}
               style:--c={itemColour(j.itemId)}
+              style:--level={j.level}
               x={j.x - JOINT / 2}
               y={j.y - JOINT / 2}
               width={JOINT}
               height={JOINT}
             >
-              <title>{kind(j)} · {item(j.itemId)?.name ?? j.itemId}</title>
+              <title>{kind(j)} · {item(j.itemId)?.name ?? j.itemId} · {height(j.level)}</title>
+            </rect>
+          {/each}
+          {#each factory.lifts as l, i (i)}
+            <rect
+              class="lift up {form(l.itemId) === 'solid' ? 'solid' : 'fluid'}"
+              class:lit={lit === l.itemId}
+              style:--c={itemColour(l.itemId)}
+              style:--level={l.high}
+              x={l.x - LIFT / 2}
+              y={l.y - LIFT / 2}
+              width={LIFT}
+              height={LIFT}
+            >
+              <title>
+                {form(l.itemId) === 'solid' ? 'Lift' : 'Pipe up'} · {item(l.itemId)?.name ??
+                  l.itemId}
+                · from {height(l.low)} to {height(l.high)}
+              </title>
             </rect>
           {/each}
           {#each factory.crossings as c, i (i)}
@@ -319,23 +359,35 @@
   }
   .edge,
   .joint,
+  .lift,
   .crossing {
     pointer-events: visiblePainted;
   }
+  /* a level up drawn 3 px up and right on screen (in the belts' cm: 30 × --w) */
+  .up {
+    --rise: calc(30 * var(--w) * var(--level, 0));
+    transform: translate(var(--rise), calc(-1 * var(--rise)));
+  }
   /* one item lit: the other lines step back */
   .focus .edge:not(.lit),
-  .focus .joint:not(.lit) {
+  .focus .joint:not(.lit),
+  .focus .lift:not(.lit) {
     opacity: 0.12;
   }
-  .joint {
+  .joint,
+  .lift {
     fill: var(--panel);
     stroke-width: var(--w);
   }
-  .joint.solid {
+  .solid {
     stroke: var(--c, var(--belt));
   }
-  .joint.fluid {
+  .fluid {
     stroke: var(--c, var(--pipe));
+  }
+  .lift {
+    fill: var(--c, var(--belt));
+    stroke: var(--bg);
   }
   /* a ring 3 m across, at least 6 px on screen */
   .crossing {

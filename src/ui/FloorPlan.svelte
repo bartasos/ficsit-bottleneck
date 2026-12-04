@@ -59,11 +59,16 @@
   const foundations = $derived(`${factory.width / FOUNDATION} × ${factory.height / FOUNDATION}`)
   const crossings = $derived(
     {
-      0: 'none cross',
-      1: 'they cross in one place, marked with a ring, where one goes over the other',
+      0: 'none cross on one level',
+      1: 'two cross on one level in one place, marked with a ring',
     }[factory.crossings.length] ??
-      `they cross in ${factory.crossings.length} places, each marked with a ring, where one goes over the other`,
+      `on one level they cross in ${factory.crossings.length} places, each marked with a ring`,
   )
+  const stacked = $derived.by(() => {
+    const high = Math.max(0, ...factory.belts.flatMap((b) => b.levels)) + 1
+    const lifts = factory.lifts.length === 1 ? 'one lift' : `${factory.lifts.length} lifts`
+    return high > 1 ? `stacked up to ${high} high, 2 m apart (${lifts})` : 'all on the floor'
+  })
   const joints = $derived(
     factory.joints.length === 1
       ? 'with one splitter or merger where a line feeds or takes several'
@@ -125,7 +130,7 @@
       <p class="muted">
         The whole chain on one floor, stages left to right: {size}, {foundations} foundations ({alone}
         if every row stood on its own). {factory.belts.length} belts and pipes run in lanes around the
-        rows, {joints}; {crossings}.
+        rows, {stacked}, {joints}; {crossings}.
       </p>
       <FactoryFloor
         {factory}

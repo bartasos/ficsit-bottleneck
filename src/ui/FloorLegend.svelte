@@ -58,6 +58,7 @@
       ).values(),
     ].sort((a, b) => a.kind.localeCompare(b.kind) || a.mk - b.mk),
   )
+  const stacked = $derived(belts.some((b) => b.levels.some((l) => l > 0)))
   let open = $state(true)
   let root: HTMLElement | undefined = $state()
   // folded on a narrow canvas, where it would cover much of the floor
@@ -116,6 +117,32 @@
         </li>
       {/each}
     </ul>
+    {#if stacked}
+      <ul class="tiers levels">
+        <li>
+          <svg width="30" height="16" aria-hidden="true">
+            <BeltLine points="2,10 28,10" kind="belt" lines={null} top={1} colour="var(--muted)" />
+            <g transform="translate(3 -3)">
+              <BeltLine
+                points="12,2 12,18"
+                kind="belt"
+                lines={null}
+                top={1}
+                colour="var(--text)"
+                cased
+              />
+            </g>
+          </svg>
+          A level up, 2 m: drawn up and right, over the lower
+        </li>
+        <li>
+          <svg width="30" height="16" aria-hidden="true">
+            <rect class="lift" x="10" y="3" width="10" height="10" />
+          </svg>
+          Lift, where a belt changes level
+        </li>
+      </ul>
+    {/if}
   {/if}
 </div>
 
@@ -192,6 +219,13 @@
     display: flex;
     align-items: center;
     gap: 4px;
+  }
+  .levels {
+    grid-template-columns: 1fr;
+  }
+  .lift {
+    fill: var(--text);
+    stroke: var(--bg);
   }
   svg {
     flex: none;

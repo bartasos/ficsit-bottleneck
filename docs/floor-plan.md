@@ -115,28 +115,31 @@ marker and lane stands on the 8 m foundation grid.
   recipes not laid out. A marker with several items gives each its own
   height, spread evenly down its side.
 - **Channels** between columns, two foundations wide at least. Belts and
-  pipes run in **lanes** 2 m apart (a lift or a splitter is 2 m across),
-  with a lane's room on either side; a channel that needs more widens by
-  whole foundations.
+  pipes run in **lanes**, three to a foundation at 2, 4 and 6 m into it:
+  the way the user builds them, one down a foundation's middle and one
+  2 m to either side. A channel that needs more widens by whole
+  foundations. Each level ([Levels](#levels)) takes the lanes from the
+  left on its own, so a lane holds a stack of belts.
 - **A connection** leaves its source's line to the right, runs up or down
   a lane in the next channel and enters its target's line. The space right
   of a short row is free: rows of a column never share a y range.
-- **Splitters and mergers:** connections leaving the same line share a
-  trunk from its end, at the line's height, and each turns off at its own
-  lane through a splitter; the farthest has none, the trunk itself turns
-  there. Connections into the same line join one trunk into it through
-  mergers, but for the leftmost lane, where the trunk starts. A splitter's
-  or merger's box is 4 m across, two lanes, so its lane keeps a free lane
-  on either side wherever another belt passes within 2 m of the box. Pipes
-  get pipe junctions by the same rule.
+- **Splitters and mergers:** connections leaving the same line on the
+  same level share a trunk from its end, at the line's height, and each
+  turns off at its own lane through a splitter; the farthest has none, the
+  trunk itself turns there. Connections into the same line join one trunk
+  into it through mergers, but for the leftmost lane, where the trunk
+  starts. A splitter's or merger's box is 4 m across, two lanes, so its
+  lane keeps a free lane on either side wherever another belt on its
+  level passes within 2 m of the box. A line with trunks on several levels
+  splits at its row edge, on the floor: a splitter for each level but one,
+  then a lift. Pipes get pipe junctions by the same rule.
 - **Skipping stages,** it climbs to lanes over all the columns it passes,
   or drops to lanes under the whole floor. The longest run outermost, so
   none climbs through the lane of one it lies inside; a column's first row
   moves down to make room for the lanes over it.
-- **Which side:** first the one nearer its ends. Then each connection
-  skipping stages, the longest first, tries the other side and keeps it
-  where fewer belts cross; up to three passes over all of them, stopping
-  when one changes nothing.
+- **Which side:** the one nearer its ends. Until levels (2026-12-04) each
+  connection then tried the other side, kept where fewer belts crossed;
+  with crossings taken by levels that search is gone.
 - **Running back** (a loop in the chain), it climbs to a band above
   everything, runs left along it and comes down the channel before its
   target.
@@ -144,24 +147,72 @@ marker and lane stands on the 8 m foundation grid.
   at most once: going down, the one starting lower takes the left lane
   (from the same start, the one going farther); going up, the one starting
   higher. Belts whose spans don't overlap share a lane.
-- **Crossings:** where a belt running across meets another's lane, one has
-  to go over the other. They are counted, once where belts share a trunk,
-  and marked; the choice of side above is the only thing that avoids them.
+- **Crossings:** where a belt running across meets another's lane on its
+  level, or two run along each other at one height on one level (but for
+  a shared trunk), one has to go over the other. Levels take almost all of
+  them; the few left are counted, once where belts share a trunk, and
+  marked.
 - **Size:** the floor's bounds, in m and foundations, against the sum of
   the rows on their own.
 
+## Levels
+
+Belts and pipes stack on **levels** 2 m apart, a stackable pole's step
+([game-data.md](game-data.md#building-geometry)): 0 on the floor up to 4,
+5 high at most, as the user builds them (decided 2026-12-04: up to 5
+high, 3 preferred). Belts on different levels pass over each other and
+share lanes; on one level they must not cross.
+
+- **Parts of a connection,** each on one level: one between two columns
+  has one part. One skipping stages or running back has three: from its
+  row edge up its first channel, the band over or under the columns (or
+  above them, running back), and down its last channel to its row edge.
+  A band only ever runs across and the channels' runs only along, so most
+  of the crossings that are left once each connection keeps one level
+  (passing belts whose spans overlap without nesting cross once, where one
+  climbs through the other's band) go when band and channels choose
+  apart.
+- **Lifts** where a part changes level: at a row edge, from the line on
+  the floor to its part's level, and at a band's ends, where a belt turns
+  onto it or off it. A line's belts on one level share a lift.
+- **Choosing levels:** the floor is laid out with every part on the floor;
+  where belts cross gives a graph of parts that must not share a level.
+  It is coloured one part at a time (DSatur, `chooseLevels`): next, the
+  part whose crossed neighbours already take the most levels, then the
+  most crossed; it takes the level where it crosses fewest of them, when
+  even up to 2 before 3 and 4, then its connection's other parts' level
+  (one lift fewer), then the lowest. Lanes are then packed level by level,
+  which moves belts, so the crossings found on that floor join the graph
+  and it is coloured again: up to six rounds, stopping at none left. The
+  floor kept is the one with fewest crossings, then the lowest stacks,
+  the smallest area, the fewest lifts. The drag preview colours once.
+
 The Modular Engine plan of 2026-12-04: 54 rows over 22 stages and 119
-connections. On 1,248 × 304 m (156 × 38 foundations), with 49 splitters
-and mergers and 350 crossings. Dagre's stages take about 40 ms, once per
-chain (`floorStages`); routing once 0.7 ms, the side search's tries about
-80 ms in all, so a part moved by hand takes ~80 ms and the preview while
-it is dragged, routed once (`quick`), under a millisecond. Before the
-side search it crossed 568 times on 1,296 × 296 m; before splitters and
-their room, with belts drawn over each other at shared line ends, 604
-times on 1,144 × 296 m. Taking the corridor between rows nearest each
-belt's height, in lanes in no particular order, crossed 1,070 times, most
-of them on connections skipping 8 to 16 stages. The stage-by-stage floor
-with straight belts before it was 1,152 × 704 m.
+connections. On 1,104 × 296 m (138 × 37 foundations), 2 crossings left;
+195 lifts, 58 of them at band ends; of the 119 belts 33 stay on the floor
+and 96 within 3 high, 17 reach level 3 and 6 level 4; 49 splitters and
+mergers, 22 of them where a line splits between levels. Dagre's stages
+take about 40 ms, once per chain (`floorStages`); the rounds of levels
+about 35 ms, so a part moved by hand takes ~35 ms and the preview while
+it is dragged ~5 ms. Moved by hand as the user had it, 1,120 × 296 m and
+2 crossings.
+
+- **Before levels,** every belt on the floor in lanes 2 m apart: 1,248 ×
+  304 m (156 × 38) and 350 crossings, after a search of which side each
+  passing connection takes (568 without it).
+- **One level per connection,** row edge to row edge: 1,088 × 272 m but
+  36 crossings and 27 belts on levels 3 and 4: the passing belts' graph
+  needs more than five levels.
+- **Spreading parts over levels** to balance lanes, as a tie-break, made
+  the floor no smaller (±5 % between runs) and cost lifts: dropped.
+- **Channels one foundation wide at least** instead of two would take the
+  floor to 1,016 × 296 m: 15 of the 21 inner channels sit at the two
+  foundations now. Decided (2026-12-04): two stays the minimum, for belt
+  room between rows.
+- Earlier still: before splitters and their room, with belts drawn over
+  each other at shared line ends, 604 crossings on 1,144 × 296 m; the
+  corridor between rows nearest each belt's height, 1,070; the
+  stage-by-stage floor with straight belts, 1,152 × 704 m.
 
 ## Moving parts by hand
 
@@ -197,9 +248,12 @@ band, as loops do. Placing parts freely would need a general router.
 
 - **Floors are left to the user** (decided 2026-12-04): the plan is one
   floor; stacking parts of it is theirs to do.
-- **Fewer crossings** still: the order of lanes in a channel is not
-  searched, only each skipping connection's side; lifts where belts cross
-  are drawn as rings.
+- **The last crossings:** a few are left on one level (2 on the Modular
+  Engine plan), marked with rings; the order of lanes in a channel is not
+  searched.
+- **Lift sizes and room:** a lift is drawn 2 m square at its point; that
+  a lift at a row edge or a band's end leaves the lanes beside it free is
+  not checked.
 - **Choosing ports** to keep lines from crossing; name order is used.
 - Power lines and poles, foundations' own height and ramps.
 - Blueprint files: not planned before the floor plan is complete.
