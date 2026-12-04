@@ -55,7 +55,7 @@ What the first paint doesn't need loads with `import()` when first used,
 each in its own chunk: the HiGHS solver (`src/solver.ts`), Yjs with the
 sync code (`src/sync.svelte.ts`, on the first shared plan), the
 `.kdata` importer with fflate, and the game-folder reader with its Oodle
-decoder (`src/core/import/game-files/`). That keeps the main chunk at about 430 kB,
+decoder (`src/core/import/game-files/`). That keeps the main chunk at about 440 kB,
 under Vite's 500 kB warning; Svelte Flow, its d3 parts and dagre are the
 bulk of it. Don't raise `chunkSizeWarningLimit` to hide the warning:
 split off the next thing instead.

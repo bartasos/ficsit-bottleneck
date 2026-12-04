@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { ChainEdge } from '../core/graph'
-  import { FOUNDATION, type Factory, type Part } from '../core/layout'
+  import type { Factory, Part } from '../core/factory'
+  import { FOUNDATION } from '../core/layout'
   import type { LoadedPack } from '../state.svelte'
   import { linesLabel, rate } from './format'
   import RowShape from './RowShape.svelte'
@@ -44,6 +45,9 @@
   const form = (itemId: string) => item(itemId)?.form
   const carries = (e: ChainEdge) =>
     `${item(e.itemId)?.name ?? e.itemId} · ${rate(e.ratePerMin, form(e.itemId))}${linesLabel(e.lines)}`
+  const named = (e: ChainEdge) => item(e.itemId)?.name ?? e.itemId
+  // a crossing ring 3 m across, at least 6 px on screen
+  const ring = $derived(Math.max(150, 3 / scale))
 </script>
 
 <div class="tools">
@@ -88,6 +92,11 @@
       >
         <title>{carries(b.edge)}</title>
       </polyline>
+    {/each}
+    {#each factory.crossings as c, i (i)}
+      <circle class="crossing" cx={c.x} cy={c.y} r={ring}>
+        <title>{named(c.over)} over {named(c.under)}</title>
+      </circle>
     {/each}
   </svg>
 </div>
@@ -137,6 +146,11 @@
   }
   .fluid {
     stroke: var(--pipe);
+  }
+  .crossing {
+    fill: none;
+    stroke: var(--text);
+    stroke-width: 1;
   }
   text {
     fill: var(--text);

@@ -216,8 +216,10 @@ blueprint anyway.
 - Done (2026-12-04): side ports fed through notches or gaps, so every row
   can be built; the whole chain on one floor, stages left to right, with
   straight belts and pipes between rows.
-- Next: routing belts and pipes around rows, with lifts where they cross;
-  floors, to shorten deep chains; mirrored double rows.
+- Done (2026-12-04): long rows folded in two; belts and pipes routed in
+  lanes around the rows, crossings counted and marked.
+- Next: floors, to shorten deep chains; fewer crossings; splitters where
+  one line feeds several rows.
 
 **Done when:** a solved chain can be built from its floor plan.
 

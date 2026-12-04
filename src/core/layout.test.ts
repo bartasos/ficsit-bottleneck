@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ChainGraph, ChainNode, Lines } from './graph'
-import { factoryLayout, FOUNDATION, rowLayout, type Row } from './layout'
+import type { Lines } from './graph'
+import { rowLayout, type Row } from './layout'
 import type { Box, Item, Machine, Port, Recipe } from './pack'
 
 const item = (id: string, form: Item['form'] = 'solid'): Item => ({
@@ -204,6 +204,33 @@ describe('rowLayout', () => {
     ])
   })
 
+  it('folds a row longer than 48 m in two across its input line', () => {
+    const r = row(run(['Ore'], ['Ingot'], 8), constructor, items, linesOf)
+    expect(r.origins).toEqual([400, 1200, 2000, 2800])
+    // the other four turned 180° beyond the Ore line, their input on it
+    expect(r.fold).toEqual({ y: -1400, origins: [400, 1200, 2000, 2800] })
+    expect(r.lines.map((l) => [l.itemId, l.y])).toEqual([
+      ['Ore', -700],
+      ['Ingot', 700],
+    ])
+    expect(r.bounds).toEqual({ x0: 0, x1: 3200, y0: -2300, y1: 900 })
+    expect(r.foundations).toEqual({ x: 4, y: 4 })
+    // 6 Constructors are 48 m: one row
+    expect(row(run(['Ore'], ['Ingot'], 6), constructor, items, linesOf).fold).toBeNull()
+  })
+
+  it('leaves a row with lines in on both sides in one piece', () => {
+    const both = machine(
+      [
+        port('Input0', 'belt', 'in', [0, -300, 0, -1]),
+        port('Input1', 'belt', 'in', [-200, 300, 0, 1]),
+        port('Output0', 'belt', 'out', [200, 300, 0, 1]),
+      ],
+      constructor.footprint,
+    )
+    expect(row(run(['Ore', 'Coal'], ['Ingot'], 8), both, items, linesOf).fold).toBeNull()
+  })
+
   it('says why a card is not laid out', () => {
     const reason = (m: Machine, inputs = ['Ore']) =>
       rowLayout(run(inputs, ['Ingot']), m, items, linesOf)
@@ -216,71 +243,5 @@ describe('rowLayout', () => {
     expect(reason(constructor, ['Ore', 'Coal'])).toEqual({
       reason: 'Test has too few belt inputs for Test recipe.',
     })
-  })
-})
-
-describe('factoryLayout', () => {
-  // Ore → a → Ingot → b → Coal → c → Ore, each a row of 4 Constructors (4 × 3 foundations)
-  const steps = [
-    ['a', 'Ore', 'Ingot'],
-    ['b', 'Ingot', 'Coal'],
-    ['c', 'Coal', 'Ore'],
-  ] as const
-  const flow = (itemId: string) => [{ itemId, ratePerMin: 120 }]
-  const nodes: ChainNode[] = [
-    { id: 'resource:Ore', kind: 'resource', inputs: [], outputs: flow('Ore') },
-    ...steps.map(
-      ([id, input, output]) =>
-        ({ id, kind: 'recipe', inputs: flow(input), outputs: flow(output) }) as ChainNode,
-    ),
-    { id: 'product:Ore', kind: 'product', inputs: flow('Ore'), outputs: [] },
-  ]
-  const edge = (source: string, target: string, itemId: string) => ({
-    id: `${source}>${target}`,
-    source,
-    target,
-    itemId,
-    ratePerMin: 120,
-    lines: null,
-  })
-  const graph: ChainGraph = {
-    nodes,
-    edges: [
-      edge('resource:Ore', 'a', 'Ore'),
-      edge('a', 'b', 'Ingot'),
-      edge('b', 'c', 'Coal'),
-      edge('c', 'product:Ore', 'Ore'),
-    ],
-  }
-  const rows = new Map(
-    steps.map(([id, input, output]) => [
-      id,
-      row(run([input], [output]), constructor, items, linesOf),
-    ]),
-  )
-
-  it('places the rows left to right in chain order, on the foundation grid', () => {
-    const f = factoryLayout(graph, rows)
-    const at = new Map(f.parts.map((p) => [p.node.id, p]))
-    for (const p of f.parts) expect([p.x % FOUNDATION, p.y % FOUNDATION]).toEqual([0, 0])
-    const [a, b, c] = ['a', 'b', 'c'].map((id) => at.get(id)!)
-    expect([a?.width, a?.height, at.get('resource:Ore')?.width]).toEqual([3200, 2400, 800])
-    // two foundations between stages
-    expect(b!.x - (a!.x + a!.width)).toBe(1600)
-    expect(c!.x - (b!.x + b!.width)).toBe(1600)
-    expect(f.width).toBe(Math.max(...f.parts.map((p) => p.x + p.width)))
-  })
-
-  it("runs each belt from a line out at a row's right end to a line in at the next's left", () => {
-    const f = factoryLayout(graph, rows)
-    const at = new Map(f.parts.map((p) => [p.node.id, p]))
-    const [a, b] = ['a', 'b'].map((id) => at.get(id)!)
-    const belt = f.belts.find((x) => x.edge.itemId === 'Ingot')!
-    // the Ingot line is 7 m ahead of the buildings, the Ore line 7 m behind; rows reach 9 m each way
-    expect(belt.points.at(0)).toEqual({ x: a!.x + 3200, y: a!.y + 1600 })
-    expect(belt.points.at(-1)).toEqual({ x: b!.x, y: b!.y + 200 })
-    // a marker's side, halfway down
-    const ore = at.get('resource:Ore')!
-    expect(f.belts[0]?.points[0]).toEqual({ x: ore.x + 800, y: ore.y + 400 })
   })
 })

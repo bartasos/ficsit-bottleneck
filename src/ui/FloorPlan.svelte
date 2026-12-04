@@ -1,14 +1,7 @@
 <script lang="ts">
   import { linesAt, type ChainGraph, type ChainNode } from '../core/graph'
-  import {
-    ATTACHMENT,
-    factoryLayout,
-    FOUNDATION,
-    LEVEL,
-    rowLayout,
-    type Row,
-    type RowLine,
-  } from '../core/layout'
+  import { factoryLayout } from '../core/factory'
+  import { ATTACHMENT, FOUNDATION, LEVEL, rowLayout, type Row, type RowLine } from '../core/layout'
   import type { LoadedPack } from '../state.svelte'
   import FactoryFloor from './FactoryFloor.svelte'
   import { linesLabel, metres, percent, rate } from './format'
@@ -46,6 +39,13 @@
   const factory = $derived(factoryLayout(graph, laidOut, drawnY))
   const size = $derived(`${metres(factory.width)} × ${metres(factory.height)}`)
   const foundations = $derived(`${factory.width / FOUNDATION} × ${factory.height / FOUNDATION}`)
+  const crossings = $derived(
+    {
+      0: 'none cross',
+      1: 'they cross in one place, marked with a ring, where one goes over the other',
+    }[factory.crossings.length] ??
+      `they cross in ${factory.crossings.length} places, each marked with a ring, where one goes over the other`,
+  )
   const embeds = $derived(graph.nodes.flatMap((n) => (n.kind === 'plan' ? [n.run.embed.name] : [])))
   const alone = $derived(
     [...laidOut.values()].reduce((n, r) => n + r.foundations.x * r.foundations.y, 0),
@@ -57,7 +57,8 @@
   // room for the line letters
   const MARGIN = px(18)
   function view(row: Row) {
-    const ys = row.lines.map((l) => drawnY(l) + Math.sign(l.y) * ATTACHMENT[l.kind])
+    const out = row.lines.map((l) => drawnY(l) + Math.sign(l.y) * ATTACHMENT[l.kind])
+    const ys = row.fold ? [...out, ...out.map((y) => (row.fold?.y ?? 0) - y)] : out
     const y0 = Math.min(row.bounds.y0, ...ys) - px(6)
     const y1 = Math.max(row.bounds.y1, ...ys) + px(6)
     const x0 = -MARGIN
@@ -66,8 +67,12 @@
   }
 
   const itemName = (id: string) => data.index.items.get(id)?.name ?? id
-  function describe(line: RowLine) {
+  function describe(row: Row, line: RowLine) {
     const form = data.index.items.get(line.itemId)?.form
+    const halves =
+      row.fold && Math.sign(line.y) !== Math.sign(row.fold.y)
+        ? ' · one along each half, joined at the row’s end'
+        : ''
     const feeder =
       line.feeder && line.lines && line.feeder.mk !== line.lines.mk
         ? `, Mk.${line.feeder.mk} to each`
@@ -77,7 +82,7 @@
       : line.kind === 'pipe'
         ? ' · stacked above the line below, at its ports’ height'
         : ` · ${metres(line.level * LEVEL)} up, fed down by lifts`
-    return `${line.direction === 'in' ? 'in' : 'out'} · ${rate(line.ratePerMin, form)}${linesLabel(line.lines)}${feeder}${up}`
+    return `${line.direction === 'in' ? 'in' : 'out'} · ${rate(line.ratePerMin, form)}${linesLabel(line.lines)}${feeder}${up}${halves}`
   }
 </script>
 
@@ -96,8 +101,8 @@
     {#if tab === 'factory'}
       <p class="muted">
         The whole chain on one floor, stages left to right: {size}, {foundations} foundations ({alone}
-        if every row stood on its own). Belts and pipes between rows run straight, not yet around what
-        stands in their way.
+        if every row stood on its own). {factory.belts.length} belts and pipes run in lanes around the
+        rows; {crossings}.
       </p>
       <FactoryFloor {factory} {reasons} {data} />
     {:else}
@@ -114,6 +119,7 @@
               {#if !('reason' in row)}
                 · {metres(row.bounds.x1 - row.bounds.x0)} × {metres(row.bounds.y1 - row.bounds.y0)}
                 · {row.foundations.x} × {row.foundations.y} foundations
+                {#if row.fold}· folded in two, the halves facing across their lines in{/if}
               {/if}
             </p>
             {#if 'reason' in row}
@@ -133,7 +139,7 @@
               </div>
               <ul class="lines">
                 {#each row.lines as l (l)}
-                  <li><b>{code(row, l)}</b> {itemName(l.itemId)} · {describe(l)}</li>
+                  <li><b>{code(row, l)}</b> {itemName(l.itemId)} · {describe(row, l)}</li>
                 {/each}
               </ul>
             {/if}

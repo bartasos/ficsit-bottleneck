@@ -81,8 +81,8 @@ no ports at all yet, it shows only a note to import the game folder
 **Factory** (the default): the whole chain on one floor.
 
 - **Top:** the floor's size in m and in 8 m foundations, against the
-  foundations all rows take if each stood on its own, and that belts and
-  pipes between rows run straight.
+  foundations all rows take if each stood on its own; how many belts and
+  pipes run between rows, and in how many places they cross.
 - **Zoom:** −, + and Fit (fits the width; the default). The drawing
   scrolls both ways when larger than the view.
 - **Drawing:** each row drawn as in the Rows tab, without line letters,
@@ -90,9 +90,10 @@ no ports at all yet, it shows only a note to import the game folder
   60 px wide; a one-foundation box for each resource, material to supply
   (accent border), product, byproduct and plan used as a building, and a
   dashed accent box for a recipe that can't be laid out. Belts in
-  `--belt`, pipes in `--pipe`, between rows. Hovering a row gives recipe
-  and building count (and why it isn't laid out); a box its flows; a belt
-  its item, rate and tier.
+  `--belt`, pipes in `--pipe`, along their lanes between rows; a small
+  hollow ring, 3 m across but never under 6 px, where two cross. Hovering
+  a row gives recipe and building count (and why it isn't laid out); a box
+  its flows; a belt its item, rate and tier; a ring which goes over which.
 
 **Rows:** each recipe of the chain as a row of its buildings, sorted by
 building, then recipe.
@@ -106,7 +107,9 @@ building, then recipe.
   its splitters, mergers or junctions to scale and the feeder to every
   port, bent where a side port's feeder turns to its line, each line
   lettered at its start. Belts in `--belt`, pipes in `--pipe`; a line a
-  level up is dashed and drawn a little further out, so both show.
+  level up is dashed and drawn a little further out, so both show. A
+  folded row draws its second half turned, beyond the shared lines, and
+  the belt or pipe joining the two lines out at the row's end.
 - **Lines list:** letter, item, in or out, the whole row's rate with the
   belt or pipe for it ("2× Mk.5" when one isn't enough), the tier each
   building's share needs when slower, and for a line a level up "4 m up,

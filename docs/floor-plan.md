@@ -3,8 +3,8 @@
 Roadmap M9: each recipe of the chain laid out as a **row** of its
 buildings, the way players build a manifold, and the rows placed together
 on **one floor** for the whole chain. Drawn in the app to build from by
-hand ([ui.md](ui.md#floor-plan)). `src/core/layout.ts`: `rowLayout` for a
-row, `factoryLayout` for the floor.
+hand ([ui.md](ui.md#floor-plan)). `rowLayout` in `src/core/layout.ts` for
+a row, `factoryLayout` in `src/core/factory.ts` for the floor.
 
 The rules come from the game's own boxes (the footprints, the solid boxes
 and the splitters' clearance, [game-data.md](game-data.md#building-geometry))
@@ -63,9 +63,10 @@ and from the user's blueprints, read in the research of 2026-12-03/04.
     Blast Furnace (one 10 m box) gets 12 m with one pipe input in a gap,
     14 m with both.
   - "4Blast furnace all inputs output" stands its furnaces 12 m apart with
-    both pipe inputs used: two mirrored rows share one belt line, and one
-    pipe column feeds the furnaces on both sides of it. A column per
-    feeder is the simpler rule; mirrored rows are not laid out yet.
+    both pipe inputs used: two rows facing each other share one belt line,
+    and one pipe column feeds the furnaces on both sides of it. A column
+    per feeder is the simpler rule; a column shared across rows is not
+    laid out yet.
 - **Size:** the buildings, the lines and their attachments; in 8 m
   foundations, rounded up.
 
@@ -75,28 +76,73 @@ the recipe card ([planner.md](planner.md)).
 Across the whole SF+ pack (2026-12-04), only Flexible Blast Furnace rows
 need gaps; every Reformer recipe fits its notches.
 
+## Double rows
+
+A row longer than 6 foundations (48 m) **folds in two**: the second half
+turned 180° (buildings can't be mirrored in the game, only turned) and
+facing the first across their lines in, the way "4Blast furnace all
+inputs output" stands its furnaces at yaw 90 and −90.
+
+- **When:** two buildings at least, and one side's lines all inputs, the
+  other side's all outputs. A row with lines in on both sides stays in
+  one piece.
+- **The first half** keeps ⌈n/2⌉ buildings, the second the rest, at the
+  same pitch from the same end.
+- **The lines in are shared:** they run between the halves, half an
+  attachment from each (the larger, when belts and pipes mix), and their
+  splitters feed both sides.
+- **Each half has its own lines out** along its outer side, joined at the
+  row's right end by a belt or pipe across it; the floor's connections
+  leave from the first half's line.
+
+Eight Constructors fold into 4 + 4: 32 m long and 4 × 4 foundations
+instead of 64 m and 8 × 3.
+
 ## The floor
 
-The whole chain, recipe by recipe (no modules), on one floor:
+The whole chain, recipe by recipe (no modules), on one floor. Every row,
+marker and lane stands on the 8 m foundation grid.
 
-- **Stages left to right** in chain order, as dagre lays out the graph
-  (`layoutGraph` in `graph.ts`, with the spacing in cm): one foundation
-  between rows of a stage, two between stages. Every row and marker
-  stands on the 8 m foundation grid.
+- **A column per stage,** left to right in chain order. Dagre
+  (`layoutGraph` in `graph.ts`) gives each node only its stage and its
+  order within it. A column is as wide as its widest row; its rows stand
+  left-aligned, so every line in starts at the column's left edge, top to
+  bottom in dagre's order, a foundation apart.
 - **Rows run left to right:** lines in enter at a row's left end, lines
   out leave at its right end.
 - **Markers,** one foundation each, for what has no row: resources,
   materials to supply, products, byproducts, plans used as buildings, and
   recipes not laid out.
-- **Belts and pipes between rows,** one per connection of the graph, from
-  the source's line out to the target's line in (or a marker's side), as a
-  straight Z: right, across, right. They run over whatever stands between.
+- **Channels** between columns, two foundations wide at least. Belts and
+  pipes run in **lanes** 2 m apart (a lift or a splitter is 2 m across),
+  with a lane's room on either side; a channel that needs more widens by
+  whole foundations.
+- **A connection** leaves its source's line to the right, runs up or down
+  a lane in the next channel and enters its target's line. The space right
+  of a short row is free: rows of a column never share a y range.
+- **Skipping stages,** it climbs to lanes over all the columns it passes,
+  or drops to lanes under the whole floor, whichever is nearer its ends.
+  The longest run outermost, so none climbs through the lane of one it
+  lies inside; a column's first row moves down to make room for the lanes
+  over it.
+- **Running back** (a loop in the chain), it climbs to a band above
+  everything, runs left along it and comes down the channel before its
+  target.
+- **Lanes in a channel** are ordered so two belts going the same way cross
+  at most once: going down, the one starting lower takes the left lane
+  (from the same start, the one going farther); going up, the one starting
+  higher. Belts whose spans don't overlap share a lane.
+- **Crossings:** where a belt running across meets another's lane, one has
+  to go over the other. They are counted and marked, not avoided.
 - **Size:** the floor's bounds, in m and foundations, against the sum of
   the rows on their own.
 
-The Modular Engine plan of 2026-12-04 comes out at 1,152 × 704 m for
-54 rows over about 18 stages: chains this deep get long and mostly empty
-when laid out stage by stage.
+The Modular Engine plan of 2026-12-04: 54 rows over 22 stages and 119
+connections, on 1,144 × 296 m (143 × 37 foundations), with 604 crossings.
+Taking the corridor between rows nearest each belt's height, in lanes in
+no particular order, crossed 1,070 times, most of them on connections
+skipping 8 to 16 stages. The stage-by-stage floor with straight belts
+before it was 1,152 × 704 m.
 
 ## Not laid out
 
@@ -109,10 +155,11 @@ when laid out stage by stage.
 
 ## Not yet
 
-- **Routing** belts and pipes around rows, with lifts where they cross.
 - **Floors:** stages or rows stacked, to shorten deep chains.
-- **Mirrored double rows** sharing one input line, and splitting long
-  rows.
+- **Fewer crossings:** sides and lanes chosen together, not by the local
+  rules above; lifts drawn where belts cross.
+- **Splitters and mergers** where one line end feeds several connections:
+  their belts are drawn over each other up to their lanes.
 - **Moving rows by hand.**
 - **Choosing ports** to keep lines from crossing; name order is used.
 - Power lines and poles, foundations' own height and ramps.

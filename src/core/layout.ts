@@ -1,9 +1,9 @@
 /**
- * The floor plan: one recipe card as a row of its buildings, side by side, fed and
- * emptied by one line per item along the row (a manifold); and the rows of a chain placed
- * together on one floor. Rules in docs/floor-plan.md.
+ * The floor plan's rows: one recipe card as a row of its buildings, side by side, fed and
+ * emptied by one line per item along the row (a manifold). The floor that places them
+ * together is factory.ts. Rules in docs/floor-plan.md.
  */
-import { layoutGraph, type ChainEdge, type ChainGraph, type ChainNode, type Lines } from './graph'
+import type { Lines } from './graph'
 import type { RecipeRun } from './planner'
 import type { Box, Item, Machine, Port } from './pack'
 
@@ -40,6 +40,12 @@ export type Row = {
   pitch: number
   /** Along the row, where each building's origin stands; the row starts at 0. */
   origins: number[]
+  /**
+   * A long row folded in two: the rest of its buildings, each turned 180° about its
+   * origin, the origins at `origins` along the line `y`, so their shared lines fall on
+   * the first half's. Null when the row doesn't fold.
+   */
+  fold: { y: number; origins: number[] } | null
   lines: RowLine[]
   /** The buildings, the lines and their splitters: x from 0, y as the lines. */
   bounds: { x0: number; x1: number; y0: number; y1: number }
@@ -210,9 +216,12 @@ export function rowLayout(
       return { ...port, itemId: use.itemId, line, bend: route.bend }
     })
 
-    const reach = (side: 1 | -1) =>
-      Math.max(side * edgeY(side), ...lines.map((l) => side * l.y + HALF_ATTACHMENT[l.kind]))
-    const bounds = { x0: 0, x1: count * pitch, y0: -reach(-1), y1: reach(1) }
+    const bounds = {
+      x0: 0,
+      x1: count * pitch,
+      y0: -reach(footprint, lines, -1),
+      y1: reach(footprint, lines, 1),
+    }
     return {
       count,
       turn,
@@ -221,12 +230,10 @@ export function rowLayout(
       ports,
       pitch,
       origins,
+      fold: null,
       lines,
       bounds,
-      foundations: {
-        x: Math.ceil(bounds.x1 / FOUNDATION - 1e-9),
-        y: Math.ceil((bounds.y1 - bounds.y0) / FOUNDATION - 1e-9),
-      },
+      foundations: inFoundations(bounds),
     }
   }
   // both ways round; the row that takes less room wins, then the one with fewer belts
@@ -235,80 +242,69 @@ export function rowLayout(
   const squeezed = (r: Row) => r.ports.filter((p) => p.bend !== null && p.kind === 'belt').length
   const [plain, sideways] = [place(0), place(90)]
   const better = area(sideways) - area(plain) || squeezed(sideways) - squeezed(plain)
-  return better < 0 ? sideways : plain
+  return folded(better < 0 ? sideways : plain)
 }
 
-/**
- * A node of the chain on the factory floor, top left in cm on the foundation grid: a row,
- * its top left at its bounds' (`x0`, `y0`), or a one-foundation marker for anything else.
- */
-export type Part = {
-  node: ChainNode
-  row: Row | null
-  x: number
-  y: number
-  width: number
-  height: number
-}
-/** A connection between parts, as the points it runs through, cm. */
-export type Belt = { edge: ChainEdge; points: { x: number; y: number }[] }
-export type Factory = { parts: Part[]; belts: Belt[]; width: number; height: number }
+/** How far a row reaches across to side `s`: its buildings, its lines and their attachments. */
+const reach = (footprint: Box, lines: RowLine[], s: 1 | -1) =>
+  Math.max(
+    s * (s > 0 ? footprint.max.y : footprint.min.y),
+    ...lines.map((l) => s * l.y + HALF_ATTACHMENT[l.kind]),
+  )
+const inFoundations = (b: Row['bounds']) => ({
+  x: Math.ceil((b.x1 - b.x0) / FOUNDATION - 1e-9),
+  y: Math.ceil((b.y1 - b.y0) / FOUNDATION - 1e-9),
+})
+
+/** A row longer than this folds in two, if it can. */
+const FOLD = 6 * FOUNDATION
 
 /**
- * The chain's rows placed on one floor, stages left to right in chain order like the
- * graph's, rows running left to right: lines in enter at a row's left end, lines out
- * leave at its right end. `rows` by node id; nodes without one get a marker. `lineY`:
- * where a line is drawn across its row, for the belts to meet it.
+ * A long row folded in two across its input lines: the second half of its buildings
+ * turned 180° on the far side of them, so each splitter feeds a building on both sides,
+ * as "4Blast furnace all inputs output" does. Only a row with nothing but lines in on one
+ * side and lines out on the other folds; each half keeps its own lines out.
  */
-export function factoryLayout(
-  graph: ChainGraph,
-  rows: Map<string, Row>,
-  lineY = (line: RowLine) => line.y,
-): Factory {
-  const size = (n: ChainNode) => {
-    const r = rows.get(n.id)
-    const [x, y] = r ? [r.foundations.x, r.foundations.y] : [1, 1]
-    return { width: x * FOUNDATION, height: y * FOUNDATION }
+function folded(row: Row): Row {
+  const on = (s: number) => row.lines.filter((l) => Math.sign(l.y) === s)
+  const s = ([1, -1] as const).find(
+    (s) =>
+      on(s).length &&
+      on(s).every((l) => l.direction === 'in') &&
+      on(-s).every((l) => l.direction === 'out'),
+  )
+  if (!s || row.count < 2 || row.bounds.x1 <= FOLD) return row
+  // the shared lines all run where a splitter (or junction) touches the buildings on both sides
+  const edge = s > 0 ? row.footprint.max.y : row.footprint.min.y
+  const y = edge + s * Math.max(...on(s).map((l) => HALF_ATTACHMENT[l.kind]))
+  const moved = new Map(on(s).map((l) => [l, { ...l, y }]))
+  const lines = row.lines.map((l) => moved.get(l) ?? l)
+  const ports = row.ports.map((p) => ({ ...p, line: (p.line && moved.get(p.line)) ?? p.line }))
+  const half = Math.ceil(row.count / 2)
+  // turned, a building's side gaps swap sides
+  const before = (row.origins[0] ?? 0) + row.footprint.min.x
+  const after = row.pitch - (row.footprint.max.x - row.footprint.min.x) - before
+  const y0 = -reach(row.footprint, lines, -1)
+  const y1 = reach(row.footprint, lines, 1)
+  const bounds = {
+    x0: 0,
+    x1: half * row.pitch,
+    y0: Math.min(y0, 2 * y - y1),
+    y1: Math.max(y1, 2 * y - y0),
   }
-  // a foundation between rows, two between stages
-  const at = layoutGraph(graph, size, { node: FOUNDATION, rank: 2 * FOUNDATION })
-  const snap = (n: number) => Math.round(n / FOUNDATION) * FOUNDATION
-  const parts: Part[] = graph.nodes.map((node) => ({
-    node,
-    row: rows.get(node.id) ?? null,
-    x: snap(at.get(node.id)?.x ?? 0),
-    y: snap(at.get(node.id)?.y ?? 0),
-    ...size(node),
-  }))
-  const x0 = Math.min(...parts.map((p) => p.x))
-  const y0 = Math.min(...parts.map((p) => p.y))
-  for (const p of parts) {
-    p.x -= x0
-    p.y -= y0
-  }
-
-  const byId = new Map(parts.map((p) => [p.node.id, p]))
-  const end = (p: Part, itemId: string, direction: 'in' | 'out') => {
-    const line = p.row?.lines.find((l) => l.itemId === itemId && l.direction === direction)
-    const x = p.x + (direction === 'in' ? 0 : (p.row?.bounds.x1 ?? p.width))
-    const y = p.row && line ? p.y + lineY(line) - p.row.bounds.y0 : p.y + p.height / 2
-    return { x, y }
-  }
-  // ponytail: straight Z paths through whatever stands between; routing around rows, with
-  // lifts where belts cross, comes later
-  const belts = graph.edges.flatMap((edge): Belt[] => {
-    const from = byId.get(edge.source)
-    const to = byId.get(edge.target)
-    if (!from || !to) return []
-    const a = end(from, edge.itemId, 'out')
-    const b = end(to, edge.itemId, 'in')
-    const mid = (a.x + b.x) / 2
-    return [{ edge, points: [a, { x: mid, y: a.y }, { x: mid, y: b.y }, b] }]
-  })
   return {
-    parts,
-    belts,
-    width: Math.max(0, ...parts.map((p) => p.x + p.width)),
-    height: Math.max(0, ...parts.map((p) => p.y + p.height)),
+    ...row,
+    ports,
+    origins: row.origins.slice(0, half),
+    fold: {
+      y: 2 * y,
+      origins: Array.from(
+        { length: row.count - half },
+        (_, i) => i * row.pitch + after + row.footprint.max.x,
+      ),
+    },
+    lines,
+    bounds,
+    foundations: inFoundations(bounds),
   }
 }
