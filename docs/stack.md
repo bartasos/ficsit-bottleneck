@@ -7,28 +7,33 @@ The only server code is the relay that passes shared plans' edits along
 
 ## In use
 
-| Tool                                    | Role              | Why                                                                                                                                     |
-| --------------------------------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| **TypeScript** (strict)                 | Language          | Types for the internal schema catch importer and calculator mistakes at compile time                                                    |
-| **Svelte 5**                            | UI framework      | Compiles to small, direct DOM updates. Runes (`$state`, `$derived`) recompute "graph changed → rates → node labels" without memo tuning |
-| **Svelte Flow** (`@xyflow/svelte`)      | Node canvas       | Same team and model as React Flow; pan/zoom, handles, edges, minimap. Nodes are plain HTML + CSS, so they are easy to style             |
-| **Vite**                                | Dev server, build | Instant dev reload, Rolldown-based production build                                                                                     |
-| **Vitest**                              | Tests             | Shares Vite's config and transforms; runs `src/core` tests in Node                                                                      |
-| **svelte-check**                        | Type check        | Type-checks `.ts` and `.svelte` files together, plus Svelte's a11y warnings                                                             |
-| **Prettier** + `prettier-plugin-svelte` | Formatting        | One formatter for TS, Svelte, Markdown, JSON                                                                                            |
-| **pnpm**                                | Package manager   | Fast, strict `node_modules` (no undeclared dependencies)                                                                                |
-| **fflate**                              | Zip reading       | Small; reads only the needed entries of the 184 MB `.kdata`                                                                             |
-| **Valibot**                             | Import validation | Small, tree-shakeable schemas that check imported files at the trust boundary and name the failing path                                 |
-| **IndexedDB** (native, no wrapper)      | Persistence       | Holds data packs and icons, too big for `localStorage`, and plans; a few lines of promise wrapping in `src/storage.ts` cover it         |
-| **dagre** (`@dagrejs/dagre`)            | Graph layout      | Layered left-to-right layout for the chain; handles loops                                                                               |
-| **HiGHS** (`highs`, WebAssembly)        | LP solver         | The planner is a sequence of linear programs ([planner.md](planner.md)); fast and exact                                                 |
-| **Cloudflare Workers** (static assets)  | Hosting           | Free, deploys from GitHub on push ([build.md](build.md#deploy)); a Durable Object in the same Worker relays shared plans                |
-| **Yjs**                                 | Shared plans      | A CRDT: edits from several people merge in every browser alike, so the relay only stores and passes on updates                          |
-| **Wrangler**                            | Worker tooling    | Runs the relay locally (`wrangler dev`) and deploys the Worker; pinned so local and Cloudflare builds use the same version              |
+| Tool                                    | Role              | Why                                                                                                                                      |
+| --------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| **TypeScript** (strict)                 | Language          | Types for the internal schema catch importer and calculator mistakes at compile time                                                     |
+| **Svelte 5**                            | UI framework      | Compiles to small, direct DOM updates. Runes (`$state`, `$derived`) recompute "graph changed → rates → node labels" without memo tuning  |
+| **Svelte Flow** (`@xyflow/svelte`)      | Node canvas       | Same team and model as React Flow; pan/zoom, handles, edges, minimap. Nodes are plain HTML + CSS, so they are easy to style              |
+| **Vite**                                | Dev server, build | Instant dev reload, Rolldown-based production build                                                                                      |
+| **Vitest**                              | Tests             | Shares Vite's config and transforms; runs `src/core` tests in Node                                                                       |
+| **svelte-check**                        | Type check        | Type-checks `.ts` and `.svelte` files together, plus Svelte's a11y warnings                                                              |
+| **Prettier** + `prettier-plugin-svelte` | Formatting        | One formatter for TS, Svelte, Markdown, JSON                                                                                             |
+| **pnpm**                                | Package manager   | Fast, strict `node_modules` (no undeclared dependencies)                                                                                 |
+| **fflate**                              | Zip reading       | Small; reads only the needed entries of the 184 MB `.kdata`                                                                              |
+| **Valibot**                             | Import validation | Small, tree-shakeable schemas that check imported files at the trust boundary and name the failing path                                  |
+| **IndexedDB** (native, no wrapper)      | Persistence       | Holds data packs and icons, too big for `localStorage`, and plans; a few lines of promise wrapping in `src/storage.ts` cover it          |
+| **dagre** (`@dagrejs/dagre`)            | Graph layout      | Layered left-to-right layout for the chain; handles loops                                                                                |
+| **HiGHS** (`highs`, WebAssembly)        | LP solver         | The planner is a sequence of linear programs ([planner.md](planner.md)); fast and exact                                                  |
+| **oozextract** (Rust, WebAssembly)      | Oodle decoder     | The game's files are Oodle Kraken; a Rust port of ooz, wrapped in `tools/kraken-wasm/`. The built `.wasm` is committed: no Rust to build |
+| **Cloudflare Workers** (static assets)  | Hosting           | Free, deploys from GitHub on push ([build.md](build.md#deploy)); a Durable Object in the same Worker relays shared plans                 |
+| **Yjs**                                 | Shared plans      | A CRDT: edits from several people merge in every browser alike, so the relay only stores and passes on updates                           |
+| **Wrangler**                            | Worker tooling    | Runs the relay locally (`wrangler dev`) and deploys the Worker; pinned so local and Cloudflare builds use the same version               |
 
 Plain Vite + Svelte, **not SvelteKit**: one page, no routing, no server
 rendering. Styling is **plain CSS** — Svelte's component-scoped `<style>` plus
 custom properties; Svelte Flow themes itself with CSS `light-dark()`.
+
+Every free Kraken decoder comes from **ooz**, which is GPL-3.0-or-later,
+so the app is GPL-3.0-or-later too ([LICENSE](../LICENSE)). oozextract
+0.5.7 says MIT but calls itself a port of ooz.
 
 TypeScript is pinned to `~6.0` because svelte-check does not support the
 TypeScript 7 native compiler yet. Revisit when it does.

@@ -8,6 +8,15 @@
   scripts nobody approved; the approved ones (esbuild, and workerd for
   Wrangler) are listed under `allowBuilds` in `pnpm-workspace.yaml`.
 - VS Code: install the recommended Svelte extension (`.vscode/extensions.json`).
+- **Rust**, only to rebuild the Oodle decoder
+  (`src/core/import/game-files/kraken.wasm`, committed) after changing
+  `tools/kraken-wasm/`. Once: `rustup target add wasm32-unknown-unknown`.
+  Then:
+
+```powershell
+cargo build --release --target wasm32-unknown-unknown --manifest-path tools/kraken-wasm/Cargo.toml
+Copy-Item tools/kraken-wasm/target/wasm32-unknown-unknown/release/kraken_wasm.wasm src/core/import/game-files/kraken.wasm
+```
 
 ## Scripts
 
@@ -44,8 +53,9 @@ runtime types instead of the DOM.
 
 What the first paint doesn't need loads with `import()` when first used,
 each in its own chunk: the HiGHS solver (`src/solver.ts`), Yjs with the
-sync code (`src/sync.svelte.ts`, on the first shared plan) and the
-`.kdata` importer with fflate. That keeps the main chunk at about 390 kB,
+sync code (`src/sync.svelte.ts`, on the first shared plan), the
+`.kdata` importer with fflate, and the game-folder reader with its Oodle
+decoder (`src/core/import/game-files/`). That keeps the main chunk at about 415 kB,
 under Vite's 500 kB warning; Svelte Flow, its d3 parts and dagre are the
 bulk of it. Don't raise `chunkSizeWarningLimit` to hide the warning:
 split off the next thing instead.
@@ -76,3 +86,6 @@ connection.
 - Core logic gets tests; UI components don't, until a component holds logic
   worth testing (which usually means the logic belongs in core).
 - `pnpm vitest` runs Vitest in watch mode while working.
+- `*.local.test.ts` read a real game install and skip unless
+  `SATISFACTORY_DIR` points at one
+  ([game-data.md](game-data.md#test-data)).

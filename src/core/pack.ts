@@ -60,6 +60,21 @@ export type Machine = {
   /** With every somersloop slot filled: output × `multiplier`, power × `multiplier ** powerExponent`. Null without slots. */
   amplifier: { slots: number; multiplier: number; powerExponent: number } | null
   mod: string
+  /** Read from the game folder, not the export; absent until it is read. */
+  ports?: Port[]
+}
+
+export type Vec3 = { x: number; y: number; z: number }
+
+/** A belt or pipe connection, in the building's frame. Lengths in cm, as the game has them. */
+export type Port = {
+  kind: 'belt' | 'pipe'
+  direction: 'in' | 'out' | 'any'
+  /** The game's component name, e.g. `Input0`. */
+  name: string
+  position: Vec3
+  /** Unit vector the connection faces. */
+  facing: Vec3
 }
 
 /** A belt or pipe tier; lifts and cosmetic variants share its entry. */

@@ -29,3 +29,6 @@ dist-ssr
 
 # Real game exports for local testing (no license, never committed)
 local-data/
+
+# Rust build output of the Kraken decoder; the built kraken.wasm is committed in src/
+tools/kraken-wasm/target/

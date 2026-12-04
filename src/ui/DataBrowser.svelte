@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { availableAtTier, type Recipe } from '../core/pack'
+  import { availableAtTier, type Recipe, type Vec3 } from '../core/pack'
   import type { LoadedPack } from '../state.svelte'
   import Icon from './Icon.svelte'
   import RecipeCard from './RecipeCard.svelte'
@@ -38,6 +38,10 @@
   const recipe = $derived(
     selected?.kind === 'recipe' ? data.pack.recipes.find((r) => r.id === selected?.id) : undefined,
   )
+
+  /** Game units are cm; shown in m, as the game's build grid. */
+  const metres = (v: Vec3) => [v.x, v.y, v.z].map((n) => +(n / 100).toFixed(2)).join(', ')
+  const facing = (v: Vec3) => [v.x, v.y, v.z].map((n) => +n.toFixed(2)).join(', ')
 
   const selectItem = (id: string) => (selected = { kind: 'item', id })
   const selectRecipe = (id: string) => (selected = { kind: 'recipe', id })
@@ -122,6 +126,28 @@
       {@render recipeList('Used in', data.index.usedIn.get(item.id))}
     {:else if recipe}
       <RecipeCard {recipe} {data} onItem={selectItem} onRecipe={selectRecipe} />
+      {#each recipe.machineIds as id (id)}
+        {@const machine = data.index.machines.get(id)}
+        {#if machine?.ports}
+          <h3>{machine.name} ports <span class="count">{machine.ports.length}</span></h3>
+          <table>
+            <thead>
+              <tr><th>Kind</th><th>Way</th><th>Name</th><th>Position (m)</th><th>Facing</th></tr>
+            </thead>
+            <tbody>
+              {#each machine.ports as p (p.name)}
+                <tr>
+                  <td>{p.kind}</td>
+                  <td>{p.direction}</td>
+                  <td>{p.name}</td>
+                  <td>{metres(p.position)}</td>
+                  <td>{facing(p.facing)}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        {/if}
+      {/each}
     {:else}
       <p class="muted">Pick an item or recipe.</p>
     {/if}
@@ -202,6 +228,20 @@
   li button.on {
     background: var(--raised);
     box-shadow: inset 2px 0 var(--accent);
+  }
+  table {
+    border-collapse: collapse;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  th,
+  td {
+    padding: 2px 12px 2px 0;
+    text-align: left;
+  }
+  th {
+    color: var(--muted);
+    font-weight: normal;
   }
   li button span:first-of-type {
     flex: 1;

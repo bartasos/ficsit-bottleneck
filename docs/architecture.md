@@ -5,9 +5,10 @@
 - **`src/core/`** — the planner itself, plain TypeScript: internal schema,
   importers, rate calculation, the planner's linear programs, the chain
   graph and its layout (`graph.ts`), its modules (`modules.ts`), saved
-  plans and their file format (`plans.ts`). The HiGHS
-  solver is loaded by the UI
-  (`src/solver.ts`) and passed in. No Svelte imports, no DOM, no
+  plans and their file format (`plans.ts`), and the reader of building
+  ports from the game folder (`import/game-files/`). The HiGHS solver and
+  the Oodle decoder are WebAssembly, loaded by the UI (`src/solver.ts`,
+  `src/state.svelte.ts`) and passed in. No Svelte imports, no DOM, no
   `window`. Every function is testable with Vitest in Node.
 - **UI** — `src/App.svelte` and components in `src/ui/` render core data
   and turn user actions into core calls; `src/state.svelte.ts` holds app
@@ -31,10 +32,12 @@ game export file ──► importer ──► data pack ──► plan ──►
 ```
 
 1. The user exports data from their running game (see
-   [game-data.md](game-data.md)) and imports the file.
+   [game-data.md](game-data.md)) and imports the game folder that holds it.
 2. An **importer** validates the file and converts it into a **data pack**:
    items, recipes, machines, unlocks in the internal schema. One importer
-   per source format; nothing else reads an exporter's format.
+   per source format; nothing else reads an exporter's format. From the
+   same folder the machines' ports are added to the pack
+   ([game-data.md](game-data.md#the-games-files)).
 3. A **plan** (`src/core/plans.ts`) is what the user asked for —
    resources, products, tier, building rates, other plans used as
    buildings — and how they grouped the chain into modules; items and
@@ -62,7 +65,9 @@ plus the mod list and a source stamp.
   rates are an ideal case, and a `rateRange` when placement decides the
   rate (Air Collector).
 - **Machine:** clock range, average power at 100 %, power exponent, build
-  cost, somersloop amplifier (slots, output and power with all filled).
+  cost, somersloop amplifier (slots, output and power with all filled);
+  `ports` when imported from the game folder: belt or pipe, in, out or either,
+  the game's name, position and facing in the building's frame.
 - **Raw:** ids of the items extractors take from the map.
 - **Transport:** belt and pipe tiers: Mk., capacity, unlocks.
 
@@ -84,6 +89,7 @@ whether a recipe is unlocked at a tier.
 | Recipe duration | seconds               |                                                     |
 | Clock speed     | fraction, `1` = 100 % | Range 0.01–2.5 in the vanilla game                  |
 | Power           | MW                    | Also as a flow: the `power` item's rate is MW       |
+| Length          | cm                    | As the game; ports so far. The UI shows m           |
 
 A name carries its unit where it is not obvious: `durationSec`,
 `ratePerMin`.
@@ -92,8 +98,9 @@ A name carries its unit where it is not obvious: `durationSec`,
 
 A data pack carries `schemaVersion` (our schema), its source (format,
 format version and the export's `dataVersion`) and its mod list; storage
-adds the import time. A stored pack with an older `schemaVersion` is not
-loaded: the user imports the file again.
+adds the import time and what the import warned about, for the
+[import pin](ui.md#import). A stored pack with an older `schemaVersion` is
+not loaded: the user imports again.
 
 Plans are kept in IndexedDB (store `plans`) and saved on every change.
 

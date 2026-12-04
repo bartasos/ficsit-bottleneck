@@ -38,7 +38,8 @@ The `.kdata` export ([game-data.md](game-data.md)) becomes a data pack.
   version stamp.
 - `.kdata` importer: read the zip in the browser, validate, convert;
   readable errors.
-- Data packs and icons stored in IndexedDB; switch and delete packs.
+- Data packs and icons stored in IndexedDB; since M9 only the latest
+  import is kept.
 - Data browser: search items and recipes with icons, "made by" / "used in",
   filter by tier.
 
@@ -190,8 +191,23 @@ Later:
 
 ### M9 — Physical layout
 
-Building footprints and port positions are in no export yet: research how
-to get them, then place buildings on a grid. Scope set after the research.
+Buildings and belts placed on 8 m foundations. Research and a test run
+(2026-12-03): footprints and foundation sizes are in the `.kdata` export;
+port positions are not, but they are in the game's own files, for vanilla
+and mods alike, and they matched belts in real blueprints to the
+centimetre ([game-data.md](game-data.md#building-geometry)).
+
+Decided (2026-12-03): the `.kdata` stays the source of game data; the
+app reads only ports from the game folder the user points it at, in the
+browser. No SF+ patch touches a port, so ports don't depend on how mods
+change their numbers; recipes and unlocks do, which is why they stay with
+the export ([game-data.md](game-data.md#the-games-files)). Built
+(2026-12-04): "Import game folder…" imports the export and the ports of
+its buildings in one go ([game-data.md](game-data.md#how-the-app-reads-them)).
+The layout itself isn't started.
+
+The game's Blueprint Designer holds only a few foundations a side, so a
+whole factory doesn't fit one blueprint. Scope still to be set.
 
 ## Later / ideas
 

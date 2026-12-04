@@ -1,7 +1,7 @@
 # Game data
 
 **No game data is bundled.** The user exports from their own running game
-and imports the file, so data matches their game version, SF+ version and
+and imports the game folder that holds the export, so data matches their game version, SF+ version and
 mod list. Each source format gets one importer in `src/core/import/` that
 converts it into the internal schema ([architecture.md](architecture.md)).
 
@@ -12,6 +12,14 @@ converts it into the internal schema ([architecture.md](architecture.md)).
 | `ProductionModeler.kdata` from the **KModelerExporter** mod | In-game chat command `/modeler-generate`; written to `<game>/FactoryGame/KMods/ModelerExport/` | **Primary.** Structure below verified on a real SF+ export (2026-12-03) |
 | `game_data.json` from the **Modeler Mod Recipes** mod       | In-game chat command `/mmr "<path>"`                                                           | Not needed while `.kdata` covers everything                             |
 | Vanilla `Docs.json`                                         | `<game>/CommunityResources/Docs/`                                                              | Not needed; `.kdata` covers vanilla too                                 |
+| The game folder itself                                      | "Import game folder…" in the top bar                                                           | **Ports only:** [The game's files](#the-games-files)                    |
+
+The user imports both from one place, the game folder: the app takes the
+`.kdata` from `FactoryGame/KMods/ModelerExport/`, then reads the ports of
+that game data's buildings from the game's files. Without an export in the
+folder, the ports go to the game data already open, with a warning; with
+neither, the import is refused. A `.kdata` dropped on the window imports
+alone, without ports ([ui.md](ui.md#import)).
 
 The `.kdata` format belongs to K-Mods and is undocumented. The importer
 checks `kind` and `schemaVersion` and refuses versions it doesn't know,
@@ -122,16 +130,159 @@ takes under 0.1 s in Node and gives:
   270, 480, 780, 1200/min at milestones T0, T1, T3, T5, T7, T9; pipes 150,
   300, 450 m³/min at T2, T4, T6.
 
-The pack's id is the export's `dataVersion`, so importing the same export
-again replaces it.
+The pack's id is the export's `dataVersion`. The app keeps only the
+latest import: each one replaces the stored pack before it.
+
+## Building geometry
+
+Not imported yet; for roadmap M9. `wiki/records/building.json` holds one
+record per buildable (630 in the SF+ export) with the class defaults as
+`classData`. Checked on that export (2026-12-03):
+
+- **Footprints:** `classData.mClearanceData[]`, boxes in centimetres
+  (`ClearanceBox.Min` / `Max`), each moved by `RelativeTransform.Translation`.
+  `Type` is `CT_Default` for the body or `CT_Soft` for small extras on top
+  (poles, chimneys). 23 of the 28 buildings the planner uses have boxes —
+  the turbines and farming plots have none, SF+ buildings do. The union of
+  `CT_Default` boxes gives Constructor 8 × 10 m, Manufacturer 18 × 20 m.
+  Partial picture: not checked in game; a plain union overstates buildings
+  with many boxes (Particle Accelerator 53 × 27 m), and some boxes have
+  `Min` above `Max`.
+- **Foundations:** `mWidth` × `mDepth` × `mHeight`: 800 × 800 × 100, 200
+  or 400 cm; ramps add `mElevation`.
+- **Belts and pipes:** splines between two connections, `mConnection0` and
+  `mConnection1`, named (`…:ConveyorAny0`) but without a position.
+- **Port positions are not in the export:** a production building's
+  `classData` names none of its belt or pipe connections. They are in the
+  game's own files (below).
+
+## The game's files
+
+The app reads building ports from the game folder the user picks, and
+nothing else ([Recipes and unlocks](#recipes-and-unlocks) says why). The
+research (2026-12-03, game 1.2.4.1 on Unreal Engine 5.6.1, SF+ and the
+mods above) used a throwaway CUE4Parse script, not in the repo; the app's
+reader was checked against its output (2026-12-04).
+
+- **Packages:** IoStore (`.utoc` / `.ucas`), every block Oodle Kraken, in
+  `FactoryGame/Content/Paks/` and each mod's
+  `Mods/GameFeatures/<mod>/Content/Paks/Windows/`. The open-source
+  `oozextract` decompresses them ([stack.md](stack.md)); no Epic DLL
+  needed.
+- **Properties are tagged:** each carries its name, type and size, in the
+  game's packages and the mods' alike, so no property map (`.usmap`) is
+  needed.
+- **SF+ patches** are YAML files on disk, not in the packages (below).
+
+### Ports
+
+- **Where ports live:** components of the building's Blueprint class, as
+  `SCS_Node` templates in its `SimpleConstructionScript`:
+  `FGFactoryConnectionComponent` (belt; `mDirection` `FCD_OUTPUT`, else
+  input), `FGPipeConnectionFactory` / `FGPipeConnectionComponent` (pipe;
+  `mPipeConnectionType` `PCT_CONSUMER` / `PCT_PRODUCER`),
+  `FGPowerConnectionComponent`. `RelativeLocation` (cm) and
+  `RelativeRotation` (degrees) are relative to the parent node
+  (`ChildNodes`), else to the building's origin. A parent Blueprint class
+  adds its own nodes, which the child's `InheritableComponentHandler`
+  overrides; ports a C++ class creates are subobjects of the class default
+  object. Example, Constructor: input at (0, −300, 100) facing −Y, output
+  at (0, 300, 100) facing +Y.
+- **Coverage:** all 222 classes read (208 buildings and their parents,
+  vanilla and every mod). 25 of the 28 buildings the planner uses have
+  belt or pipe ports; the three FicsitFarming plots have only power.
+- **Checked against the game:** in 20 of the user's blueprints, 552 of 582
+  belt and pipe ends that plug into a building sit exactly (0 cm) on the
+  computed port, vanilla, SF+ / KLib and RefinedPower alike. The other 30
+  are expected: a lift's top end moves with its height, and a pump, valve
+  or junction placed onto an existing pipe ends both halves at its centre.
+- No SF+ patch touches a port; one moves a footprint (the Mini Water
+  Extractor's `mClearanceData`).
+
+### How the app reads them
+
+`src/core/import/game-files/`, in the browser, from the files of the
+picked folder (`<input webkitdirectory>`). A `.ucas` (the game's is
+7.7 GB) is read only in the ranges a package needs.
+
+1. **Mount:** the folder holding `FactoryGame/Content/Paks/global.utoc`
+   is the game's root. Every `.utoc` under `FactoryGame/Content` and
+   `FactoryGame/Mods` is read with the package names of its directory
+   index; the folder's mods are its `.uplugin` files. Names compare
+   without case, as in Unreal: the Water Pump's id and the Mk.2 pump's
+   class name differ in case from the files.
+2. **Packages** (Zen): a 52-byte summary; versioning info if the package
+   has it (the game's don't, the mods' do: Zen version 3, UE5 version
+   1017); the offsets of the Verse cell maps; then the names. An export's
+   data starts at the header size plus its cooked serial offset. An import
+   leads to a native class (the script objects in `global.utoc`) or to an
+   export of another package, by its public export hash.
+3. **Properties:** tags as Unreal Engine 5.4 and later write them: name,
+   full type name, size, flags. Only what the walk needs is decoded
+   (objects, names, enums, bools, arrays, vectors, rotators, plain
+   structs); anything else is skipped by its size.
+4. **The walk** above for each of the pack's machines (ids are package
+   names), with full rotation: ports facing up or down get their real
+   facing.
+
+Result on the install above: all 208 buildings in 0.6 s (Node, local
+disk), every belt and pipe port as the script found it (position to
+0.1 cm, same direction). Picked in the browser (2026-12-04), the folder
+gave the SF+ game data's 28 machines their ports, 25 with belt or pipe
+ports, the same as in Node; not timed there. The ports go into the pack's
+machines (`Machine.ports`).
+
+### SF+ patches
+
+SF+ changes vanilla and other mods' classes when the game starts, from
+YAML files ("DataForge"): `Mods/GameFeatures/SatisfactoryPlus/DataForge/**`
+(849 files) and cross-mod packs in `Mods/KPatchwork/DataForge/**` (220),
+which also name mods that are not installed (AB_CableMod).
+
+- **Kinds,** by `type`: `cdo` (709, class default properties), `schematic`
+  (32, recipes added to a schematic), `dataasset`, `sound`, `resourcenode`,
+  `research`.
+- **A `cdo` patch** names a `target` class (or a list), or picks classes
+  with `ofClass`, `where`, `matchName` and `excludeClasses`. Each property
+  has a `path` and a `value`; `op` is `append`, `append_unique`, `clear` or
+  `remove_at`, else the value replaces. Example: Iron Plate becomes 6 Iron
+  Ingot → 4 Iron Plate in 12 s.
+- Partial picture: the order patches apply in, and what wins when two
+  touch one property, are not known.
+
+### Recipes and unlocks
+
+Why game data stays with the `.kdata`: read from the files, it needs SF+'s
+patches redone and still misses rules in compiled code, while
+KModelerExporter takes the merged state inside the game and comes from
+Kyrium, who also makes SF+, KLib and KDataForge. Compared with the SF+
+export above:
+
+- **Recipes:** 591 of its 603 usable recipes are classes in the files; the
+  other 12 are SF+ data assets (plots, turbines) and Air Collector ids the
+  exporter makes up. As the files stand, 519 have the export's
+  ingredients, products, duration and buildings; with the `cdo` patches
+  applied, 531.
+- **The other 60 are all packaging:** the export has 1 container for 1 m³
+  of a liquid or 2 m³ of a gas, in 1 s; neither the files nor the patches
+  say so. Partial picture: where that rule comes from (compiled code of SF+
+  or of the exporter) is not known.
+- **Unlocks:** 588 of 617 schematics unlock the export's recipes, from the
+  files plus the `schematic` patches for installed mods. The rest: cosmetic
+  recipes the export leaves out, and `cdo` patches that replace a
+  schematic's `mUnlocks` (Research_Alien_ActiveSAM unlocks SF+'s
+  Recipe_Constructor_RSAM), which the check didn't apply.
+- Not checked: items, buildings' power, clock and costs, `special.json`,
+  icons, translations.
 
 ## Known gaps
 
 - **SF+ special buildings without rates:** boilers, heaters, slug
   hatcheries, Modular Miner rates (roadmap _Waiting on export data_). Their
   products count as materials to supply.
-- **Building footprints and port positions** (roadmap M9) are not in the
-  export.
+- **Ports** (roadmap M9) are not in the export: game data has them only
+  when imported from the game folder. Footprints are in the export, though the
+  importer doesn't read them yet ([Building geometry](#building-geometry)).
 - SF+ is in alpha and changes often — expect frequent re-imports, which is
   why plans carry version stamps.
 
@@ -141,6 +292,10 @@ again replaces it.
   fixtures in the `.kdata` shape.
 - For manual checks, copy an export into `local-data/` (gitignored). The
   dev server serves it at `/local-data/ProductionModeler.kdata`.
+- `ports.local.test.ts` reads a real install when `SATISFACTORY_DIR` is set
+  and compares it with `local-data/ports.json`, the CUE4Parse script's
+  output; skipped otherwise. The game-files tests that always run use
+  hand-built bytes.
 - The old KMods wiki dumps from the original brief
   (`Satisfactory-KMods/SatisfactoryPlusWiki`,
   `Satisfactory-KMods/contentlib_compare_tool`) have no license and are

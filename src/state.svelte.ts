@@ -27,15 +27,18 @@ import {
   loadPlan,
   savePack,
   savePlan,
-  type PackSummary,
+  type ImportWarnings,
   type PlanSummary,
   type StoredPack,
 } from './storage'
 import { COLORS, type Presence } from './core/presence'
+import krakenUrl from './core/import/game-files/kraken.wasm?url'
 import type { Identity, Peer, Room } from './sync.svelte'
 
 export type LoadedPack = {
   id: string
+  importedAt: number
+  warnings: ImportWarnings
   pack: DataPack
   index: PackIndex
   /** Object URL per icon path. */
@@ -85,12 +88,45 @@ function legacyPlan(id: string): PlanDoc | null {
   }
 }
 
+/** Where KModelerExporter writes its export, inside the game folder. */
+const EXPORT = 'FactoryGame/KMods/ModelerExport/ProductionModeler.kdata'
+const MAKE_EXPORT =
+  'In Satisfactory with KModelerExporter installed, type /modeler-generate in chat, then import the folder again.'
+
+async function readExport(file: File): Promise<StoredPack> {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  const { importKdata } = await import('./core/import/kdata')
+  const { pack, icons, warnings } = importKdata(bytes)
+  return {
+    id: pack.source.dataVersion,
+    importedAt: Date.now(),
+    pack,
+    icons: new Map(
+      [...icons].map(([path, png]) => [path, new Blob([png as BlobPart], { type: 'image/png' })]),
+    ),
+    warnings: { export: warnings, folder: [] },
+  }
+}
+
+async function readFolderPorts(picked: File[], machineIds: string[]) {
+  const [{ readPorts }, { loadKraken }, wasm] = await Promise.all([
+    import('./core/import/game-files/ports'),
+    import('./core/import/game-files/kraken'),
+    fetch(krakenUrl).then((r) => r.arrayBuffer()),
+  ])
+  const files = picked.map((f) => ({
+    path: f.webkitRelativePath || f.name,
+    size: f.size,
+    read: async (offset: number, length: number) =>
+      new Uint8Array(await f.slice(offset, offset + length).arrayBuffer()),
+  }))
+  return readPorts(files, await loadKraken(wasm), machineIds)
+}
+
 class AppState {
-  packs = $state.raw<PackSummary[]>([])
   current = $state.raw<LoadedPack | null>(null)
   busy = $state(false)
   error = $state<string | null>(null)
-  warnings = $state.raw<string[]>([])
   plans = $state.raw<PlanSummary[]>([])
   /** The open plan; the planner edits it in place and saves it. */
   plan = $state<PlanDoc | null>(null)
@@ -116,9 +152,9 @@ class AppState {
 
   async init() {
     await this.guard(async () => {
-      this.packs = await listPacks()
-      const id = localStorage.getItem(CURRENT_KEY) ?? this.packs[0]?.id
-      if (id) await this.select(id)
+      // packs stored before imports replaced each other: the open one, else the newest
+      const id = localStorage.getItem(CURRENT_KEY) ?? (await listPacks())[0]?.id
+      if (id) await this.open(id)
       await this.openPlans()
       await this.joinLink()
     })
@@ -363,30 +399,63 @@ class AppState {
     await this.openPlan(plan.id)
   }
 
+  /** A `.kdata` dropped on the window: game data without building ports. */
   importFile(file: File) {
+    return this.guard(async () => this.keepPack(await readExport(file)))
+  }
+
+  /**
+   * The game folder the user picked: KModelerExporter's export in it, then the building
+   * ports of that game data. Without an export, the ports go to the current game data.
+   */
+  importFolder(list: FileList) {
+    // copied now: a FileList is live, and clearing the input that gave it empties it
+    const picked = [...list]
     return this.guard(async () => {
-      const bytes = new Uint8Array(await file.arrayBuffer())
-      const { importKdata } = await import('./core/import/kdata')
-      const { pack, icons, warnings } = importKdata(bytes)
-      const stored: StoredPack = {
-        id: pack.source.dataVersion,
-        importedAt: Date.now(),
-        pack,
-        icons: new Map(
-          [...icons].map(([path, png]) => [
-            path,
-            new Blob([png as BlobPart], { type: 'image/png' }),
-          ]),
-        ),
+      const exported = picked.find((f) => f.webkitRelativePath.endsWith(EXPORT))
+      const notes: string[] = []
+      let stored = exported
+        ? await readExport(exported)
+        : this.current && (await loadPack(this.current.id))
+      if (!stored)
+        throw new Error(`No game data in this folder: ${EXPORT} is missing. ${MAKE_EXPORT}`)
+      if (!exported) {
+        const when = new Date(stored.importedAt).toLocaleString()
+        notes.push(
+          `No export in this folder: ports read for the game data imported ${when}. ${MAKE_EXPORT}`,
+        )
       }
-      await savePack(stored)
-      this.packs = await listPacks()
-      this.warnings = warnings
-      this.show(stored)
+      const pack = stored.pack
+      try {
+        const { ports, mods, warnings } = await readFolderPorts(
+          picked,
+          pack.machines.map((m) => m.id),
+        )
+        const missing = pack.mods.filter((m) => m !== 'FactoryGame' && !mods.includes(m))
+        if (missing.length)
+          notes.push(`The folder lacks mods this game data uses: ${missing.join(', ')}`)
+        notes.push(...warnings)
+        const machines = pack.machines.map((m) => ({ ...m, ports: ports.get(m.id) }))
+        stored = { ...stored, pack: { ...pack, machines } }
+      } catch (e) {
+        if (!exported) throw e
+        notes.push(`Ports not read: ${e instanceof Error ? e.message : String(e)}`)
+      }
+      await this.keepPack({
+        ...stored,
+        warnings: { export: stored.warnings?.export ?? [], folder: notes },
+      })
     })
   }
 
-  async select(id: string) {
+  /** Saves an import as the only game data: each import replaces the last. */
+  private async keepPack(stored: StoredPack) {
+    await savePack(stored)
+    for (const p of await listPacks()) if (p.id !== stored.id) await deletePack(p.id)
+    this.show(stored)
+  }
+
+  private async open(id: string) {
     const stored = await loadPack(id)
     if (stored && stored.pack.schemaVersion !== PACK_SCHEMA_VERSION) {
       this.show(null)
@@ -395,21 +464,12 @@ class AppState {
     else localStorage.removeItem(CURRENT_KEY)
   }
 
-  remove(id: string) {
-    return this.guard(async () => {
-      await deletePack(id)
-      this.packs = await listPacks()
-      if (this.current?.id === id) {
-        this.show(null)
-        if (this.packs[0]) await this.select(this.packs[0].id)
-      }
-    })
-  }
-
   private show(stored: StoredPack | null) {
     this.current?.iconUrls.forEach((url) => URL.revokeObjectURL(url))
     this.current = stored && {
       id: stored.id,
+      importedAt: stored.importedAt,
+      warnings: stored.warnings ?? { export: [], folder: [] },
       pack: stored.pack,
       index: indexPack(stored.pack),
       iconUrls: new Map([...stored.icons].map(([path, blob]) => [path, URL.createObjectURL(blob)])),

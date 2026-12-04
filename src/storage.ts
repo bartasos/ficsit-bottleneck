@@ -1,15 +1,20 @@
 import type { DataPack } from './core/pack'
 import type { PlanDoc } from './core/plans'
 
-/** An imported data pack as kept in IndexedDB. Re-importing the same export replaces it. */
+/** What the last import had to say about the export and about the game folder. */
+export type ImportWarnings = { export: string[]; folder: string[] }
+
+/** An imported data pack as kept in IndexedDB. Only the latest import is kept. */
 export type StoredPack = {
   id: string
   importedAt: number
   pack: DataPack
   icons: Map<string, Blob>
+  /** Absent in packs stored before it was kept. */
+  warnings?: ImportWarnings
 }
 
-export type PackSummary = Omit<StoredPack, 'pack' | 'icons'> & { mods: string[] }
+export type PackSummary = Pick<StoredPack, 'id' | 'importedAt'>
 export type PlanSummary = Pick<PlanDoc, 'id' | 'name' | 'room'>
 
 type Store = 'packs' | 'plans'
@@ -47,7 +52,7 @@ async function run<T>(
 export async function listPacks(): Promise<PackSummary[]> {
   const all = await run<StoredPack[]>('packs', 'readonly', (s) => s.getAll())
   return all
-    .map(({ id, importedAt, pack }) => ({ id, importedAt, mods: pack.mods }))
+    .map(({ id, importedAt }) => ({ id, importedAt }))
     .sort((a, b) => b.importedAt - a.importedAt)
 }
 

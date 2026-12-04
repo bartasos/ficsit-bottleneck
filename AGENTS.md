@@ -2,7 +2,7 @@
 
 Factory / production planner for **Satisfactory**, built to work with modded
 games, first of all **Satisfactory Plus (SF+)**. No game data is bundled: the
-user exports it from their own running game and imports the file, so the app
+user exports it from their own running game and imports the game folder, so the app
 always matches their game version, SF+ version and mod list.
 
 One repo, one app: a static, local-first web app (Svelte 5 + TypeScript +
@@ -92,6 +92,7 @@ src/
   core/            framework-free TypeScript: schema, importers, solver
     pack.ts        internal schema (data pack) and its helpers
     import/        one importer per export format
+      game-files/  ports from the game folder: IoStore, packages, the walk
     planner.ts     builds a production chain (linear programs)
     graph.ts       the chain as nodes and connections, and its layout
     modules.ts     groups of recipes shown as one node
@@ -104,6 +105,7 @@ src/
   sync.svelte.ts   live connection of a shared plan (Yjs)
   solver.ts        loads the HiGHS solver
   main.ts          entry point
+tools/kraken-wasm/ Rust source of the Oodle decoder (game-files/kraken.wasm)
 worker/            Cloudflare Worker: the relay for shared plans
 index.html
 vite.config.ts

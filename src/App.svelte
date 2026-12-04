@@ -2,17 +2,13 @@
   import { app } from './state.svelte'
   import DataBrowser from './ui/DataBrowser.svelte'
   import Planner from './ui/Planner.svelte'
+  import GameImport from './ui/GameImport.svelte'
   import PlanStatus from './ui/PlanStatus.svelte'
   import { flash } from './ui/flash'
 
   app.init()
 
   let view = $state<'planner' | 'data'>('planner')
-
-  const label = (p: { importedAt: number; mods: string[] }) => {
-    const mods = p.mods.filter((m) => m !== 'FactoryGame' && m !== 'KLib')
-    return `${mods.join(', ') || 'Vanilla'} · ${new Date(p.importedAt).toLocaleString()}`
-  }
 
   function importFiles(files: FileList | null | undefined) {
     const file = files?.[0]
@@ -54,12 +50,6 @@
   function removePlan() {
     if (confirm(`Delete the plan "${app.plan?.name}"? Export it first to keep a copy.`)) {
       app.removePlan()
-    }
-  }
-
-  function remove() {
-    if (app.current && confirm('Remove this game data? Import the file again to restore it.')) {
-      app.remove(app.current.id)
     }
   }
 </script>
@@ -167,29 +157,7 @@
       </div>
     {/if}
     <span class="spacer"></span>
-    {#if app.packs.length}
-      <select
-        aria-label="Game data"
-        value={app.current?.id}
-        onchange={(e) => app.select(e.currentTarget.value)}
-      >
-        {#each app.packs as p (p.id)}<option value={p.id}>{label(p)}</option>{/each}
-      </select>
-      <button onclick={remove} disabled={!app.current}>Remove</button>
-    {/if}
-    <label class="button primary">
-      {app.busy ? 'Importing…' : 'Import .kdata'}
-      <input
-        type="file"
-        accept=".kdata"
-        hidden
-        disabled={app.busy}
-        onchange={(e) => {
-          importFiles(e.currentTarget.files)
-          e.currentTarget.value = ''
-        }}
-      />
-    </label>
+    <GameImport />
   </header>
 
   {#if app.error}
@@ -197,14 +165,6 @@
       <pre>{app.error}</pre>
       <button onclick={() => (app.error = null)}>Dismiss</button>
     </div>
-  {/if}
-  {#if app.warnings.length}
-    <details class="banner">
-      <summary>{app.warnings.length} import warnings</summary>
-      <ul>
-        {#each app.warnings as w, i (i)}<li>{w}</li>{/each}
-      </ul>
-    </details>
   {/if}
 
   <main>
@@ -224,8 +184,12 @@
           In Satisfactory with KModelerExporter installed, type <code>/modeler-generate</code> in chat.
         </p>
         <p>
-          Then import <code>ProductionModeler.kdata</code> from
-          <code>&lt;game folder&gt;/FactoryGame/KMods/ModelerExport/</code>, or drop it here.
+          Then import your game folder, the one Satisfactory is installed in (Steam: Manage → Browse
+          local files). The app takes the export and the buildings' ports from it, here in the
+          browser: nothing is uploaded.
+        </p>
+        <p>
+          A <code>ProductionModeler.kdata</code> dropped here works too, without the ports.
         </p>
       </div>
     {/if}
@@ -265,7 +229,7 @@
   header :is(button, .button) {
     white-space: nowrap;
   }
-  /* the plan and its status stay whole; the game data picker gives way first */
+  /* the plan and its status stay whole */
   .plan {
     display: flex;
     flex-shrink: 0;
@@ -335,9 +299,6 @@
     padding: 8px 14px;
     border-bottom: 1px solid var(--border);
     background: var(--raised);
-  }
-  details.banner {
-    display: block;
   }
   .error pre {
     flex: 1;

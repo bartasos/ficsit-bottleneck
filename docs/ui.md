@@ -16,7 +16,7 @@ which the user is happy with — but **dark**.
 
 | Area                          | Content                                                                                |
 | ----------------------------- | -------------------------------------------------------------------------------------- |
-| Top bar                       | Plan name, plans, plan menu, undo, redo, save status, people, share; game data, import |
+| Top bar                       | Plan name, plans, plan menu, undo, redo, save status, people, share; [import](#import) |
 | Floating toolbar (top centre) | Edit by hand, add a node, copy, paste, delete, back to solved; find, arrange (planned) |
 | Canvas                        | Node graph, dotted background                                                          |
 | Right side panel              | Summary (inputs, outputs, to supply, power, unlocks), inspector, messages              |
@@ -40,7 +40,33 @@ pages:
   kept in `localStorage`.
 - **Game data:** a list on the left (search, items / recipes, tier filter),
   the selected item's "made by" / "used in" or the selected recipe on the
-  right.
+  right. A selected recipe lists its buildings' ports: kind, way, name,
+  position in m, facing.
+
+## Import
+
+"Import game folder…" is a folder picker: the user picks the folder
+Satisfactory is installed in. The app imports KModelerExporter's export
+from it, then reads the ports of that game data's buildings
+([game-data.md](game-data.md#sources)); the files are read in the
+browser, nothing is uploaded. A `.kdata` dropped on the window still
+imports, without ports. The app keeps only the latest import: each one
+replaces the game data before it, so there is no game data picker.
+
+- **Without game data,** the top right holds the import button, primary.
+- **With game data,** it holds only the **import pin**: "Import ✓" (green
+  tick) while nothing is missing; "Import · No ports" or "Import · n
+  warnings" in accent when something is. Hovering it, or focusing it,
+  opens what was imported: the game data (items, recipes, buildings,
+  import time, mods) and its warnings; the building ports (n of m
+  buildings with belt or pipe ports, or "Not read") and what the folder
+  read warned about (no export in the folder, mods the folder lacks,
+  buildings it couldn't read). At the bottom, the import button again,
+  with when to use it (after a new export, or another install) and how to
+  make the export. The warnings are kept with the game data, so they
+  survive a reload.
+- **Errors** (nothing usable in the folder) still come up in the red
+  banner under the top bar.
 
 ## Node card
 

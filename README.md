@@ -20,3 +20,10 @@ pnpm dev
 
 [AGENTS.md](AGENTS.md) is the entry point: workflow, conventions and an index
 of the topic docs in [docs/](docs/).
+
+## License
+
+GPL-3.0-or-later, see [LICENSE](LICENSE). The Oodle decoder is built from
+[oozextract](https://crates.io/crates/oozextract), a Rust port of
+[ooz](https://github.com/powzix/ooz) (GPL-3.0-or-later); its build is in
+[tools/kraken-wasm/](tools/kraken-wasm/).
