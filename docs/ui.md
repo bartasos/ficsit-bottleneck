@@ -113,9 +113,11 @@ no ports at all yet, it shows only a note to import the game folder
   and a stack in one lane fans out. At 3 px a pipe (4–6 px wide) still
   covers the one under it: zoomed in, the 40 cm parts them, so each can be
   seen and hovered on its own. A
-  lift is a 2 m square filled in its item's colour, edged dark, where its
-  belt reaches its upper level ("Lift · Iron Ingot · from the floor to
-  level 2, 4 m up"; a pipe's "Pipe up").
+  lift is a 2 m square filled in its item's colour, edged dark, on each
+  level from its bottom to its top, so the squares reach from where its
+  belt ends below to where it goes on above, and nothing seems to run past
+  the turn ("Lift · Iron Ingot · from the floor to level 2, 4 m up"; a
+  pipe's "Pipe up").
   - **A stack:** where a line's belts or pipes leave it (or enter it) on
     several levels, one over another, a badge above the row edge in the
     item's colour says how many: "×3", 24 × 14 px at any zoom ("Crushed

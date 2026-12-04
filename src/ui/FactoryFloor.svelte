@@ -289,24 +289,30 @@
               <title>{kind(j)} · {item(j.itemId)?.name ?? j.itemId} · {height(j.level)}</title>
             </rect>
           {/each}
+          <!-- a square on each level it passes, so it reaches from the line below to the one above -->
           {#each factory.lifts as l, i (i)}
-            <rect
-              class="lift up {form(l.itemId) === 'solid' ? 'solid' : 'fluid'}"
+            <g
+              class="lift {form(l.itemId) === 'solid' ? 'solid' : 'fluid'}"
               class:lit={lit === l.itemId}
               class:off={off(l.low, l.high)}
               style:--c={itemColour(l.itemId)}
-              style:--level={l.high}
-              x={l.x - LIFT / 2}
-              y={l.y - LIFT / 2}
-              width={LIFT}
-              height={LIFT}
             >
               <title>
                 {form(l.itemId) === 'solid' ? 'Lift' : 'Pipe up'} · {item(l.itemId)?.name ??
                   l.itemId}
                 · from {to(l.low)} to {to(l.high)}
               </title>
-            </rect>
+              {#each { length: l.high - l.low + 1 }, k (k)}
+                <rect
+                  class="up"
+                  style:--level={l.low + k}
+                  x={l.x - LIFT / 2}
+                  y={l.y - LIFT / 2}
+                  width={LIFT}
+                  height={LIFT}
+                />
+              {/each}
+            </g>
           {/each}
           {#each factory.crossings as c, i (i)}
             <circle class="crossing" class:off={off(c.level)} cx={c.x} cy={c.y}>
