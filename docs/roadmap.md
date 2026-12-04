@@ -222,6 +222,8 @@ blueprint anyway.
   several connections; each skipping connection's side searched for fewer
   crossings (568 → 350 on the Modular Engine plan); rows moved by hand
   between slots, saved in the plan.
+- Done (2026-12-04): the Factory tab as a canvas like the Graph's (pan,
+  zoom, minimap); a dragged part shows where it will land.
 - Decided (2026-12-04): **no floors.** The floor plan stays one floor;
   stacking parts of it is left to the user.
 - Next: fewer crossings still (lane order, lifts drawn), choosing ports,

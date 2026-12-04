@@ -277,21 +277,6 @@
     position: relative;
     height: 100%;
     container-type: inline-size;
-    --xy-background-color: var(--bg);
-    --xy-background-pattern-dots-color: var(--border);
-    --xy-edge-stroke: var(--muted);
-    --xy-edge-stroke-selected: var(--accent);
-    --xy-edge-label-background-color: var(--raised);
-    --xy-edge-label-color: var(--text);
-    --xy-handle-background-color: var(--bg);
-    --xy-handle-border-color: var(--muted);
-    --xy-minimap-background-color: var(--panel);
-    --xy-minimap-node-background-color: var(--raised);
-    --xy-controls-button-background-color: var(--raised);
-    --xy-controls-button-background-color-hover: var(--border);
-    --xy-controls-button-color: var(--text);
-    --xy-controls-button-border-color: var(--border);
-    --xy-attribution-background-color: transparent;
   }
   /* a narrow chain canvas: the middle toolbar moves left, after the graph / table switch,
      and the corner toolbar goes below it */

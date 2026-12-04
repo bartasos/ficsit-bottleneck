@@ -39,7 +39,8 @@ Svelte 5 only — no legacy syntax.
 
 - Import its stylesheet once, in the component that renders `<SvelteFlow>`.
 - Theme it by overriding its `--xy-*` custom properties, not by targeting
-  its internal class names.
+  its internal class names: once, on `.svelte-flow` in `src/app.css`, for
+  every canvas.
 - Custom node types get their own component under `src/ui/nodes/` once they
   exist; node `data` holds ids into the plan and data pack, not copies of
   game data.

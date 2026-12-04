@@ -84,9 +84,14 @@ no ports at all yet, it shows only a note to import the game folder
   foundations all rows take if each stood on its own; how many belts and
   pipes run between rows, with how many splitters and mergers, and in how
   many places they cross.
-- **Zoom:** −, + and Fit (fits the width; the default). The drawing
-  scrolls both ways when larger than the view. "Reset layout" beside them
-  while any part is moved by hand puts every part back.
+- **Canvas,** a Svelte Flow one like the Graph's (`FactoryFloor.svelte`,
+  each part a node of `nodes/PartNode.svelte`, the belts in one SVG behind
+  them): drag the background to pan, the wheel or a pinch to zoom; zoom
+  and fit buttons bottom left, a minimap bottom right. It opens fitted to
+  the view. Dots mark the foundation corners; zoomed out until a
+  foundation is under 6 px, the rows' own foundation grids go. Strokes
+  keep their width on screen at any zoom. "Reset layout" top left while
+  any part is moved by hand puts every part back.
 - **Drawing:** each row drawn as in the Rows tab, without line letters,
   its recipe name above it at a constant 11 px when the row is at least
   60 px wide; a one-foundation box for each resource, material to supply
@@ -100,12 +105,15 @@ no ports at all yet, it shows only a note to import the game folder
   item, rate and tier; a square "Splitter · Iron Ingot"; a ring which goes
   over which.
 - **Moving** a row or box ([floor-plan.md](floor-plan.md#moving-parts-by-hand)):
-  drag it, and a dashed accent outline follows the pointer; on release it
-  goes to the column and slot under the outline's centre. Escape cancels;
-  a move under 4 px is none. Each part is focusable: the arrow keys move
-  it past its neighbour (↑ ↓) or to the next column (← →). Undo takes a
-  move back like any edit. The drawing is an `application` for screen
-  readers, each part a button "Move …".
+  drag it and it follows the pointer; the column under its centre lights
+  up, a dashed accent outline shows where it will land, and the other
+  parts slide to where they would go (200 ms). The columns keep their x
+  while dragging, so the lit column stays under the pointer; the belts
+  fade until the drop and come back once the parts have slid. Escape
+  calls the drag off and puts the part back. Each part is focusable: the
+  arrow keys move it past its neighbour (↑ ↓) or to the next column
+  (← →). Undo takes a move back like any edit. The canvas is an
+  `application` for screen readers, each part a button "Move …".
 
 **Rows:** each recipe of the chain as a row of its buildings, sorted by
 building, then recipe.

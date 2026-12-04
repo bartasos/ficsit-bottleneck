@@ -108,27 +108,29 @@
 </g>
 
 <style>
+  /* strokes a constant width on screen; --zoom: the canvas's, when drawn on one */
   * {
     vector-effect: non-scaling-stroke;
+    --w: calc(1px / var(--zoom, 1));
   }
   .grid rect {
     fill: none;
     stroke: var(--muted);
     stroke-opacity: 0.4;
-    stroke-width: 1;
-    stroke-dasharray: 2 3;
+    stroke-width: var(--w);
+    stroke-dasharray: calc(2 * var(--w)) calc(3 * var(--w));
   }
   .building {
     fill: var(--raised);
     stroke: var(--muted);
-    stroke-width: 1;
+    stroke-width: var(--w);
   }
   .line {
-    stroke-width: 3;
+    stroke-width: calc(3 * var(--w));
   }
   .feeder {
     fill: none;
-    stroke-width: 1.5;
+    stroke-width: calc(1.5 * var(--w));
   }
   .belt {
     stroke: var(--belt);
@@ -137,16 +139,16 @@
     stroke: var(--pipe);
   }
   .lifted {
-    stroke-dasharray: 6 4;
+    stroke-dasharray: calc(6 * var(--w)) calc(4 * var(--w));
   }
   .attachment {
     fill: var(--panel);
-    stroke-width: 1;
+    stroke-width: var(--w);
   }
   .port {
     fill: none;
     stroke: var(--muted);
-    stroke-width: 1;
+    stroke-width: var(--w);
   }
   .port.used {
     fill: var(--text);

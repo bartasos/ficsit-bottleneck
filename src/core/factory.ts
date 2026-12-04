@@ -97,29 +97,18 @@ function channelLanes(runs: { from: number; to: number; joints: number[] }[]) {
   return { lane, count: Math.max(-1, ...lane) + 1 }
 }
 
-/**
- * The chain's rows on one floor. A column per stage, as dagre ranks the graph, its parts
- * left-aligned and stacked in dagre's order a foundation apart, and channels between the
- * columns. A connection leaves its row's line to the right and enters its target's line at
- * the column's left edge, along a lane in the channel between; one passing columns climbs
- * or drops to lanes over or under them all, one running back to a band above everything.
- * `rows` by node id; nodes without one get a marker. `lineY`: where a line is drawn across
- * its row, for the belts to meet it. `floor`: the parts moved by hand, each in its column
- * (the last, if there are fewer now) by its rank; ids not in the chain are passed over.
- */
-export function factoryLayout(
-  graph: ChainGraph,
-  rows: Map<string, Row>,
-  lineY = (line: RowLine) => line.y,
-  floor: Floor | null = null,
-): Factory {
-  const size = (n: ChainNode) => {
-    const r = rows.get(n.id)
-    return {
-      width: (r?.foundations.x ?? 1) * FOUNDATION,
-      height: (r?.foundations.y ?? 1) * FOUNDATION,
-    }
+/** A node's size on the floor: its row's foundations, or one for a marker. */
+const sizeIn = (rows: Map<string, Row>) => (n: ChainNode) => {
+  const r = rows.get(n.id)
+  return {
+    width: (r?.foundations.x ?? 1) * FOUNDATION,
+    height: (r?.foundations.y ?? 1) * FOUNDATION,
   }
+}
+
+/** The chain's stages left to right, each in its order top to bottom, as dagre ranks it. */
+export function floorStages(graph: ChainGraph, rows: Map<string, Row>): ChainNode[][] {
+  const size = sizeIn(rows)
   // dagre picks each node's stage (one centre x per stage) and its order in the stage
   const at = layoutGraph(graph, size)
   const centre = (n: ChainNode) => {
@@ -127,9 +116,42 @@ export function factoryLayout(
     return { x: Math.round(p.x + size(n).width / 2), y: p.y + size(n).height / 2 }
   }
   const xs = [...new Set(graph.nodes.map((n) => centre(n).x))].sort((a, b) => a - b)
-  const stages = xs.map((x) =>
+  return xs.map((x) =>
     graph.nodes.filter((n) => centre(n).x === x).sort((a, b) => centre(a).y - centre(b).y),
   )
+}
+
+export type FloorOptions = {
+  /** Where a line is drawn across its row, for the belts to meet it. */
+  lineY?: (line: RowLine) => number
+  /** The parts moved by hand. */
+  floor?: Floor | null
+  /** `floorStages` of the same graph and rows, when already worked out. */
+  stages?: ChainNode[][]
+  /** Without the search for fewer crossings: for a preview while a part is dragged. */
+  quick?: boolean
+}
+
+/**
+ * The chain's rows on one floor. A column per stage, its parts left-aligned and stacked in
+ * dagre's order a foundation apart, and channels between the columns. A connection leaves
+ * its row's line to the right and enters its target's line at the column's left edge, along
+ * a lane in the channel between; one passing columns climbs or drops to lanes over or under
+ * them all, one running back to a band above everything. `rows` by node id; nodes without
+ * one get a marker. A part moved by hand goes in its column (the last, if there are fewer
+ * now) by its rank; ids not in the chain are passed over.
+ */
+export function factoryLayout(
+  graph: ChainGraph,
+  rows: Map<string, Row>,
+  {
+    lineY = (line) => line.y,
+    floor = null,
+    stages = floorStages(graph, rows),
+    quick = false,
+  }: FloorOptions = {},
+): Factory {
+  const size = sizeIn(rows)
   const last = stages.length - 1
   const places = new Map(
     stages.flatMap((stage, c) =>
@@ -335,7 +357,7 @@ export function factoryLayout(
   // means fewer crossings
   // ponytail: one flip at a time, at most 3 sweeps; lane order is not searched
   let best = build()
-  for (let sweep = 0; sweep < 3; sweep++) {
+  for (let sweep = 0; sweep < (quick ? 0 : 3); sweep++) {
     let fewer = false
     for (const r of passing) {
       r.under = !r.under

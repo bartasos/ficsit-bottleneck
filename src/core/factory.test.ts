@@ -56,9 +56,10 @@ function floor(
   edges: ChainEdge[],
   moved: Floor | null = null,
   markers: ChainNode[] = [ore],
+  quick = false,
 ) {
   const nodes = [...markers, ...Object.entries(rows).map(([id, r]) => recipe(id, r))]
-  return factoryLayout({ nodes, edges }, new Map(Object.entries(rows)), undefined, moved)
+  return factoryLayout({ nodes, edges }, new Map(Object.entries(rows)), { floor: moved, quick })
 }
 function part(f: Factory, id: string): Part {
   const p = f.parts.find((q) => q.node.id === id)
@@ -203,30 +204,27 @@ describe('factoryLayout', () => {
   it('tries connections skipping stages on the other side, kept where fewer belts cross', () => {
     // a → c passes b, b → d passes c. Drafted both run under and cross twice; b → d over
     // crosses once, where it meets c → d at d's lines in
-    const f = floor(
-      {
-        a: bar(['Ore'], ['Ingot']),
-        b: bar(
-          [],
-          [],
-          [line('Ingot', 'in', -700), line('Coal', 'out', 700), line('X', 'out', 500)],
-        ),
-        c: bar(
-          [],
-          [],
-          [line('Coal', 'in', -700), line('Ingot', 'in', -500), line('Water', 'out', 700)],
-        ),
-        d: bar([], [], [line('Water', 'in', -700), line('X', 'in', -500), line('Oil', 'out', 700)]),
-      },
-      [
-        edge('resource:Ore', 'a', 'Ore'),
-        edge('a', 'b', 'Ingot'),
-        edge('a', 'c', 'Ingot'),
-        edge('b', 'c', 'Coal'),
-        edge('b', 'd', 'X'),
-        edge('c', 'd', 'Water'),
-      ],
-    )
+    const rows = {
+      a: bar(['Ore'], ['Ingot']),
+      b: bar([], [], [line('Ingot', 'in', -700), line('Coal', 'out', 700), line('X', 'out', 500)]),
+      c: bar(
+        [],
+        [],
+        [line('Coal', 'in', -700), line('Ingot', 'in', -500), line('Water', 'out', 700)],
+      ),
+      d: bar([], [], [line('Water', 'in', -700), line('X', 'in', -500), line('Oil', 'out', 700)]),
+    }
+    const edges = [
+      edge('resource:Ore', 'a', 'Ore'),
+      edge('a', 'b', 'Ingot'),
+      edge('a', 'c', 'Ingot'),
+      edge('b', 'c', 'Coal'),
+      edge('b', 'd', 'X'),
+      edge('c', 'd', 'Water'),
+    ]
+    const f = floor(rows, edges)
+    // a quick preview keeps the draft
+    expect(floor(rows, edges, null, [ore], true).crossings).toHaveLength(2)
     // over or under the one row it passes
     const side = (source: string, target: string, passed: string) => {
       const p = part(f, passed)

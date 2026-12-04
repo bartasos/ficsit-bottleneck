@@ -1,6 +1,6 @@
 <script lang="ts">
   import { linesAt, type ChainGraph, type ChainNode } from '../core/graph'
-  import { factoryLayout, type Floor } from '../core/factory'
+  import { factoryLayout, floorStages, type Floor, type Place } from '../core/factory'
   import { ATTACHMENT, FOUNDATION, LEVEL, rowLayout, type Row, type RowLine } from '../core/layout'
   import type { LoadedPack } from '../state.svelte'
   import FactoryFloor from './FactoryFloor.svelte'
@@ -45,7 +45,16 @@
       rows.flatMap(({ node, row }) => ('reason' in row ? [[node.id, row.reason] as const] : [])),
     ),
   )
-  const factory = $derived(factoryLayout(graph, laidOut, drawnY, floor))
+  // dagre's stages once per chain: a part moved by hand only routes the belts again
+  const stages = $derived(floorStages(graph, laidOut))
+  const factory = $derived(factoryLayout(graph, laidOut, { lineY: drawnY, floor, stages }))
+  const preview = (id: string, place: Place) =>
+    factoryLayout(graph, laidOut, {
+      lineY: drawnY,
+      floor: { ...floor, [id]: place },
+      stages,
+      quick: true,
+    })
   const size = $derived(`${metres(factory.width)} × ${metres(factory.height)}`)
   const foundations = $derived(`${factory.width / FOUNDATION} × ${factory.height / FOUNDATION}`)
   const crossings = $derived(
@@ -120,6 +129,7 @@
       </p>
       <FactoryFloor
         {factory}
+        {preview}
         {reasons}
         {data}
         moved={Object.keys(floor ?? {}).length > 0}

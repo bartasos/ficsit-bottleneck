@@ -152,7 +152,10 @@ marker and lane stands on the 8 m foundation grid.
 
 The Modular Engine plan of 2026-12-04: 54 rows over 22 stages and 119
 connections. On 1,248 × 304 m (156 × 38 foundations), with 49 splitters
-and mergers and 350 crossings; one layout takes about 110 ms. Before the
+and mergers and 350 crossings. Dagre's stages take about 40 ms, once per
+chain (`floorStages`); routing once 0.7 ms, the side search's tries about
+80 ms in all, so a part moved by hand takes ~80 ms and the preview while
+it is dragged, routed once (`quick`), under a millisecond. Before the
 side search it crossed 568 times on 1,296 × 296 m; before splitters and
 their room, with belts drawn over each other at shared line ends, 604
 times on 1,144 × 296 m. Taking the corridor between rows nearest each

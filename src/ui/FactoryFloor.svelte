@@ -1,39 +1,54 @@
 <script lang="ts">
+  import {
+    Background,
+    BackgroundVariant,
+    Controls,
+    MiniMap,
+    Panel,
+    SvelteFlow,
+    ViewportPortal,
+    type Node,
+    type Viewport,
+  } from '@xyflow/svelte'
+  import '@xyflow/svelte/dist/style.css'
   import type { ChainEdge } from '../core/graph'
-  import { nudge, placeAt, type Factory, type Joint, type Part, type Place } from '../core/factory'
+  import {
+    nudge,
+    placeAt,
+    type Factory,
+    type Joint,
+    type Part,
+    type Place,
+    type Point,
+  } from '../core/factory'
   import { FOUNDATION } from '../core/layout'
   import type { LoadedPack } from '../state.svelte'
   import { linesLabel, rate } from './format'
-  import RowShape from './RowShape.svelte'
+  import PartNode, { CM } from './nodes/PartNode.svelte'
 
   /**
-   * `reasons`: why a recipe drawn as a marker has no row. `moved`: whether any part was
-   * moved by hand; `onmove` moves one, `onreset` puts all back.
+   * `reasons`: why a recipe drawn as a marker has no row. `preview`: the floor with one part
+   * moved, quickly, while it is dragged. `moved`: whether any part was moved by hand;
+   * `onmove` moves one, `onreset` puts all back.
    */
   type Props = {
     factory: Factory
+    preview: (id: string, place: Place) => Factory
     reasons: Map<string, string>
     data: LoadedPack
     moved: boolean
     onmove: (id: string, place: Place) => void
     onreset: () => void
   }
-  let { factory, reasons, data, moved, onmove, onreset }: Props = $props()
+  let { factory, preview, reasons, data, moved, onmove, onreset }: Props = $props()
 
-  const MARGIN = FOUNDATION
-  const full = $derived({ width: factory.width + 2 * MARGIN, height: factory.height + 2 * MARGIN })
-  // px per cm; null fits the width
-  let zoom = $state<number | null>(null)
-  let width = $state(0)
-  const scale = $derived(zoom ?? (width ? width / full.width : 0.02))
-  // a label at a constant size on screen, over a part wide enough for it
-  const FONT = 11
-  const labelled = (p: Part) => p.width * scale >= 60
+  const nodeTypes = { part: PartNode }
 
   const item = (id: string) => data.index.items.get(id)
+  const form = (itemId: string) => item(itemId)?.form
   const flows = (p: Part) =>
     [...p.node.inputs, ...p.node.outputs]
-      .map((f) => `${item(f.itemId)?.name ?? f.itemId} ${rate(f.ratePerMin, item(f.itemId)?.form)}`)
+      .map((f) => `${item(f.itemId)?.name ?? f.itemId} ${rate(f.ratePerMin, form(f.itemId))}`)
       .join(', ')
   function name(p: Part) {
     const n = p.node
@@ -52,7 +67,6 @@
     if (n.kind === 'plan') return `${n.run.embed.name}: a plan used as a building`
     return `${n.kind}: ${flows(p)}`
   }
-  const form = (itemId: string) => item(itemId)?.form
   const carries = (e: ChainEdge) =>
     `${item(e.itemId)?.name ?? e.itemId} · ${rate(e.ratePerMin, form(e.itemId))}${linesLabel(e.lines)}`
   const named = (e: ChainEdge) => item(e.itemId)?.name ?? e.itemId
@@ -60,195 +74,226 @@
     form(j.itemId) !== 'solid' ? 'Pipe junction' : j.split ? 'Splitter' : 'Merger'
   // a splitter's or merger's box
   const JOINT = 400
-  // a crossing ring 3 m across, at least 6 px on screen
-  const ring = $derived(Math.max(150, 3 / scale))
 
-  // a part being dragged: its outline follows the pointer, cm, from where it was grabbed
-  type Drag = { part: Part; start: { x: number; y: number }; dx: number; dy: number }
-  let drag = $state.raw<(Drag & { x: number; y: number; moved: boolean }) | null>(null)
-  let svg = $state<SVGSVGElement>()
-  function cm(e: PointerEvent) {
-    const box = svg?.getBoundingClientRect()
-    return {
-      x: (e.clientX - (box?.left ?? 0)) / scale - MARGIN,
-      y: (e.clientY - (box?.top ?? 0)) / scale - MARGIN,
-    }
+  // the part being dragged and the slot it would go to; where Svelte Flow holds it is kept
+  // out of the state, so the nodes are not made again at every step of the pointer
+  let dragged = $state<string | null>(null)
+  let slot = $state.raw<Place | null>(null)
+  let held: Point | null = null
+  const ahead = $derived(dragged && slot ? preview(dragged, slot) : null)
+  // the columns stay where they are while a part is dragged, so the one under the pointer
+  // is the one lit: only the parts in them move
+  const columns = $derived(new Map(factory.columns.map((c) => [c.column, c])))
+  const xOf = (p: Part) => columns.get(p.column)?.x ?? p.x
+  const landing = $derived(ahead?.parts.find((p) => p.node.id === dragged))
+  const band = $derived(slot && columns.get(slot.column))
+
+  // Svelte Flow writes a dropped node's last position in a microtask after the drop: the
+  // nodes are made again after it
+  let drops = $state(0)
+  let nodes = $derived.by(() => {
+    void drops
+    return (ahead ?? factory).parts.map((p): Node => ({
+      id: p.node.id,
+      type: 'part',
+      position: p.node.id === dragged && held ? held : { x: xOf(p) * CM, y: p.y * CM },
+      width: p.width * CM,
+      height: p.height * CM,
+      data: { part: p, name: name(p), title: title(p) },
+      ariaRole: 'button',
+      ariaLabel: `Move ${name(p)}`,
+    }))
+  })
+
+  // where a dragged node's centre is, cm
+  const centre = (n: Node) => ({
+    x: (n.position.x + (n.width ?? 0) / 2) / CM,
+    y: (n.position.y + (n.height ?? 0) / 2) / CM,
+  })
+  const same = (a: Place | null, b: Place | null) =>
+    a === b || (!!a && !!b && a.column === b.column && a.rank === b.rank)
+  function pull({ targetNode }: { targetNode: Node | null }) {
+    if (!targetNode || dragged === null) return
+    held = targetNode.position
+    const next = placeAt(factory, targetNode.id, centre(targetNode))
+    if (!same(next, slot)) slot = next
   }
-  function grab(e: PointerEvent, part: Part) {
-    if (e.button !== 0) return
-    const at = cm(e)
-    const start = { x: e.clientX, y: e.clientY }
-    drag = { part, start, dx: at.x - part.x, dy: at.y - part.y, x: part.x, y: part.y, moved: false }
-    svg?.setPointerCapture(e.pointerId)
+  let cancelled = false
+  function drop({ targetNode }: { targetNode: Node | null }) {
+    const place =
+      cancelled || !targetNode ? null : placeAt(factory, targetNode.id, centre(targetNode))
+    const id = dragged
+    dragged = null
+    slot = null
+    held = null
+    cancelled = false
+    queueMicrotask(() => drops++)
+    if (place && id) onmove(id, place)
   }
-  function pull(e: PointerEvent) {
-    if (!drag) return
-    const at = cm(e)
-    const far = Math.hypot(e.clientX - drag.start.x, e.clientY - drag.start.y) > 4
-    drag = { ...drag, x: at.x - drag.dx, y: at.y - drag.dy, moved: drag.moved || far }
-  }
-  function drop() {
-    const d = drag
-    drag = null
-    if (!d?.moved) return
-    const { part } = d
-    const centre = { x: d.x + part.width / 2, y: d.y + part.height / 2 }
-    const place = placeAt(factory, part.node.id, centre)
-    if (place) onmove(part.node.id, place)
-  }
+  // the arrow keys move the focused part (Svelte Flow's own keyboard moves are off); Escape
+  // calls a drag off, as Svelte Flow's drag ends on a mouse up anywhere
   const ways = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' } as const
-  function key(e: KeyboardEvent, part: Part) {
+  let el = $state<HTMLElement>()
+  function key(e: KeyboardEvent) {
+    if (e.key === 'Escape' && dragged !== null) {
+      cancelled = true
+      // on an element: Svelte Flow asks whether the node holds the event's target
+      document.body.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, view: window }))
+      return
+    }
     const way = ways[e.key as keyof typeof ways]
-    if (!way) return
+    const node = (e.target as HTMLElement | null)?.closest<HTMLElement>('.svelte-flow__node')
+    const id = node && el?.contains(node) ? node.dataset.id : undefined
+    if (!way || !id) return
     e.preventDefault()
-    const place = nudge(factory, part.node.id, way)
-    if (place) onmove(part.node.id, place)
+    const place = nudge(factory, id, way)
+    if (place) onmove(id, place)
   }
+
+  // bound with a value from the start, or Svelte Flow keeps its viewport to itself
+  let viewport = $state<Viewport>({ x: 0, y: 0, zoom: 1 })
+  // zoomed out so far that a foundation is a few px: the rows' own grids go
+  const far = $derived(FOUNDATION * CM * viewport.zoom < 6)
 </script>
 
-<svelte:window onkeydown={(e) => e.key === 'Escape' && (drag = null)} />
+<svelte:window onkeydown={key} />
 
-<div class="tools">
-  <button onclick={() => (zoom = scale / 1.25)} aria-label="Zoom out">−</button>
-  <button onclick={() => (zoom = scale * 1.25)} aria-label="Zoom in">+</button>
-  <button class:active={zoom === null} onclick={() => (zoom = null)}>Fit</button>
-  {#if moved}<button onclick={onreset}>Reset layout</button>{/if}
-</div>
-<div class="scroll" bind:clientWidth={width}>
-  <svg
-    bind:this={svg}
-    class:dragging={drag?.moved}
-    role="application"
-    aria-label="Floor plan of the whole chain: drag a row or press the arrow keys to move it"
-    width={full.width * scale}
-    height={full.height * scale}
-    viewBox="{-MARGIN} {-MARGIN} {full.width} {full.height}"
-    onpointermove={pull}
-    onpointerup={drop}
-    onpointercancel={() => (drag = null)}
+<div
+  bind:this={el}
+  class="flow"
+  class:far
+  role="application"
+  aria-label="Floor plan of the whole chain: drag a row or press the arrow keys to move it"
+  style:--zoom={viewport.zoom}
+>
+  <SvelteFlow
+    bind:nodes
+    bind:viewport
+    {nodeTypes}
+    fitView
+    minZoom={0.01}
+    maxZoom={8}
+    nodesConnectable={false}
+    elementsSelectable={false}
+    disableKeyboardA11y
+    deleteKey={null}
+    onnodedragstart={({ targetNode }) => (dragged = targetNode?.id ?? null)}
+    onnodedrag={pull}
+    onnodedragstop={drop}
   >
-    {#each factory.parts as p (p.node.id)}
-      <g
-        class="part"
-        role="button"
-        tabindex="0"
-        aria-label="Move {name(p)}"
-        onpointerdown={(e) => grab(e, p)}
-        onkeydown={(e) => key(e, p)}
+    <ViewportPortal target="back">
+      <svg
+        class="belts"
+        class:faded={dragged !== null}
+        width={factory.width * CM}
+        height={factory.height * CM}
+        viewBox="0 0 {factory.width} {factory.height}"
+        aria-hidden="true"
       >
-        <title>{title(p)}</title>
-        <rect class="hit" x={p.x} y={p.y} width={p.width} height={p.height} />
-        {#if p.row}
-          <g transform="translate({p.x} {p.y - p.row.bounds.y0})">
-            <RowShape row={p.row} letters={false} />
-          </g>
-        {:else}
+        {#if band}
           <rect
-            class="marker {p.node.kind}"
-            x={p.x + FOUNDATION / 8}
-            y={p.y + FOUNDATION / 8}
-            width={p.width - FOUNDATION / 4}
-            height={p.height - FOUNDATION / 4}
-            rx={FOUNDATION / 8}
+            class="band"
+            x={band.x}
+            y={0}
+            width={band.width}
+            height={Math.max(factory.height, ahead?.height ?? 0)}
           />
         {/if}
-      </g>
-      {#if labelled(p)}
-        <text x={p.x} y={p.y - 4 / scale} font-size={FONT / scale}>{name(p)}</text>
-      {/if}
-    {/each}
-    {#each factory.belts as b (b.edge.id)}
-      <polyline
-        class="belt {form(b.edge.itemId) === 'solid' ? 'solid' : 'fluid'}"
-        points={b.points.map((q) => `${q.x},${q.y}`).join(' ')}
-      >
-        <title>{carries(b.edge)}</title>
-      </polyline>
-    {/each}
-    {#each factory.joints as j, i (i)}
-      <rect
-        class="joint {form(j.itemId) === 'solid' ? 'solid' : 'fluid'}"
-        x={j.x - JOINT / 2}
-        y={j.y - JOINT / 2}
-        width={JOINT}
-        height={JOINT}
-      >
-        <title>{kind(j)} · {item(j.itemId)?.name ?? j.itemId}</title>
-      </rect>
-    {/each}
-    {#each factory.crossings as c, i (i)}
-      <circle class="crossing" cx={c.x} cy={c.y} r={ring}>
-        <title>{named(c.over)} over {named(c.under)}</title>
-      </circle>
-    {/each}
-    {#if drag?.moved}
-      <rect class="ghost" x={drag.x} y={drag.y} width={drag.part.width} height={drag.part.height} />
+        <g class="lines">
+          {#each factory.belts as b (b.edge.id)}
+            <polyline
+              class="belt {form(b.edge.itemId) === 'solid' ? 'solid' : 'fluid'}"
+              points={b.points.map((q) => `${q.x},${q.y}`).join(' ')}
+            >
+              <title>{carries(b.edge)}</title>
+            </polyline>
+          {/each}
+          {#each factory.joints as j, i (i)}
+            <rect
+              class="joint {form(j.itemId) === 'solid' ? 'solid' : 'fluid'}"
+              x={j.x - JOINT / 2}
+              y={j.y - JOINT / 2}
+              width={JOINT}
+              height={JOINT}
+            >
+              <title>{kind(j)} · {item(j.itemId)?.name ?? j.itemId}</title>
+            </rect>
+          {/each}
+          {#each factory.crossings as c, i (i)}
+            <circle class="crossing" cx={c.x} cy={c.y}>
+              <title>{named(c.over)} over {named(c.under)}</title>
+            </circle>
+          {/each}
+        </g>
+        {#if landing}
+          <rect
+            class="landing"
+            x={xOf(landing)}
+            y={landing.y}
+            width={landing.width}
+            height={landing.height}
+          />
+        {/if}
+      </svg>
+    </ViewportPortal>
+    <Background variant={BackgroundVariant.Dots} gap={FOUNDATION * CM} />
+    <Controls showLock={false} />
+    <MiniMap pannable zoomable />
+    {#if moved}
+      <Panel position="top-left">
+        <button onclick={onreset}>Reset layout</button>
+      </Panel>
     {/if}
-  </svg>
+  </SvelteFlow>
 </div>
 
 <style>
-  .tools {
-    display: flex;
-    gap: 4px;
-    margin: 8px 0;
-  }
-  .tools .active {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-  .scroll {
+  .flow {
+    position: relative;
     flex: 1;
     min-height: 0;
-    overflow: auto;
+    margin-top: 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    --w: calc(1px / var(--zoom, 1));
   }
-  svg {
-    display: block;
+  /* parts slide to where they go; the one held follows the pointer */
+  .flow :global(.svelte-flow__node:not(.dragging)) {
+    transition: transform 200ms ease;
   }
-  svg * {
+  .flow :global(.svelte-flow__node:focus-visible) {
+    outline: calc(2 * var(--w)) solid var(--accent);
+    outline-offset: calc(2 * var(--w));
+  }
+  .far :global(.grid) {
+    display: none;
+  }
+  .belts {
+    position: absolute;
+    overflow: visible;
+    pointer-events: none;
+    transition: opacity 150ms 200ms;
+  }
+  .belts * {
     vector-effect: non-scaling-stroke;
   }
-  .part {
-    cursor: grab;
-    outline: none;
+  /* the belts fade while a part is dragged, and come back once the parts have slid */
+  .belts.faded .lines {
+    opacity: 0.2;
+    transition: opacity 150ms;
   }
-  .dragging,
-  .dragging .part {
-    cursor: grabbing;
+  .lines {
+    transition: opacity 150ms 200ms;
   }
-  /* catches the pointer over the whole part, and shows keyboard focus */
-  .hit {
-    fill: transparent;
-    stroke: none;
-  }
-  .part:focus-visible .hit {
-    stroke: var(--accent);
-    stroke-width: 2;
-  }
-  .ghost {
-    fill: none;
-    stroke: var(--accent);
-    stroke-width: 1.5;
-    stroke-dasharray: 5 4;
-    pointer-events: none;
-  }
-  .marker {
-    fill: var(--raised);
-    stroke: var(--muted);
-    stroke-width: 1;
-  }
-  .marker.supply {
-    stroke: var(--accent);
-  }
-  /* a recipe that could not be laid out */
-  .marker.recipe {
-    fill: none;
-    stroke: var(--accent);
-    stroke-dasharray: 4 3;
+  .belt,
+  .joint,
+  .crossing {
+    pointer-events: visiblePainted;
   }
   .belt {
     fill: none;
-    stroke-width: 1.5;
+    stroke-width: calc(1.5 * var(--w));
     stroke-opacity: 0.8;
   }
   .solid {
@@ -259,14 +304,24 @@
   }
   .joint {
     fill: var(--panel);
-    stroke-width: 1;
+    stroke-width: var(--w);
   }
+  /* a ring 3 m across, at least 6 px on screen */
   .crossing {
+    r: max(150px, calc(30px / var(--zoom, 1)));
     fill: none;
     stroke: var(--text);
-    stroke-width: 1;
+    stroke-width: var(--w);
   }
-  text {
-    fill: var(--text);
+  .band {
+    fill: var(--accent);
+    fill-opacity: 0.06;
+  }
+  .landing {
+    fill: var(--accent);
+    fill-opacity: 0.08;
+    stroke: var(--accent);
+    stroke-width: calc(1.5 * var(--w));
+    stroke-dasharray: calc(6 * var(--w)) calc(4 * var(--w));
   }
 </style>
