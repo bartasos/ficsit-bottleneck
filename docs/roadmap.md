@@ -213,7 +213,11 @@ blueprint anyway.
 - Done (2026-12-04): footprints from the export, and each recipe of the
   chain as a row of its buildings with a line per item, in a Floor plan
   view ([floor-plan.md](floor-plan.md)).
-- Next: the rows placed together with the belts between them; floors.
+- Done (2026-12-04): side ports fed through notches or gaps, so every row
+  can be built; the whole chain on one floor, stages left to right, with
+  straight belts and pipes between rows.
+- Next: routing belts and pipes around rows, with lifts where they cross;
+  floors, to shorten deep chains; mirrored double rows.
 
 **Done when:** a solved chain can be built from its floor plan.
 

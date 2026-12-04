@@ -72,25 +72,45 @@ replaces the game data before it, so there is no game data picker.
 
 ## Floor plan
 
-"Floor plan", the third view next to Graph and Table, draws each recipe
-of the chain as a row of its buildings, seen from above, in the table's
-order. The rules are in [floor-plan.md](floor-plan.md).
+"Floor plan", the third view next to Graph and Table, draws the chain
+seen from above, in two tabs. The rules are in
+[floor-plan.md](floor-plan.md). When the game data has no footprints or
+no ports at all yet, it shows only a note to import the game folder
+(again).
 
-- **Top:** the foundations all rows take if each stood on its own. When
-  the game data has no footprints or no ports at all yet, only a note to
-  import the game folder (again).
+**Factory** (the default): the whole chain on one floor.
+
+- **Top:** the floor's size in m and in 8 m foundations, against the
+  foundations all rows take if each stood on its own, and that belts and
+  pipes between rows run straight.
+- **Zoom:** −, + and Fit (fits the width; the default). The drawing
+  scrolls both ways when larger than the view.
+- **Drawing:** each row drawn as in the Rows tab, without line letters,
+  its recipe name above it at a constant 11 px when the row is at least
+  60 px wide; a one-foundation box for each resource, material to supply
+  (accent border), product, byproduct and plan used as a building, and a
+  dashed accent box for a recipe that can't be laid out. Belts in
+  `--belt`, pipes in `--pipe`, between rows. Hovering a row gives recipe
+  and building count (and why it isn't laid out); a box its flows; a belt
+  its item, rate and tier.
+
+**Rows:** each recipe of the chain as a row of its buildings, sorted by
+building, then recipe.
+
+- **Top:** the foundations all rows take if each stood on its own.
 - **Per recipe:** its name; "4 × Constructor at 100 %", the row's size in
   m and in 8 m foundations; the drawing; one line per item below it.
 - **Drawing,** to one scale for every row (7 px a metre), scrolling
-  sideways when wide: the foundation grid, the buildings' footprints,
-  their ports (filled when used, accent when they face along the row),
-  each line with its splitters, mergers or junctions to scale and the
-  feeder to every port, each line lettered at its start. Belts in
-  `--belt`, pipes in `--pipe`; a line a level up is dashed and drawn a
-  little further out, so both show.
+  sideways when wide: the foundation grid, the buildings' solid boxes
+  (the Reformer's T shows), their ports (filled when used), each line with
+  its splitters, mergers or junctions to scale and the feeder to every
+  port, bent where a side port's feeder turns to its line, each line
+  lettered at its start. Belts in `--belt`, pipes in `--pipe`; a line a
+  level up is dashed and drawn a little further out, so both show.
 - **Lines list:** letter, item, in or out, the whole row's rate with the
   belt or pipe for it ("2× Mk.5" when one isn't enough), the tier each
-  building's share needs when slower, and "4 m up, fed down by lifts".
+  building's share needs when slower, and for a line a level up "4 m up,
+  fed down by lifts" (a belt) or "stacked above the line below" (a pipe).
 - A recipe that can't be laid out says why: no footprint in the export
   for its building, no ports read, or too few ports for the recipe. A
   plan used as a building points to its own floor plan.

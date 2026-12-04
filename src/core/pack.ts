@@ -64,6 +64,8 @@ export type Machine = {
   ports?: Port[]
   /** What the building keeps clear, in its own frame, cm; absent when the export has none. */
   footprint?: Box
+  /** The solid boxes the footprint bounds, each on its own; absent in data imported before they were read. */
+  boxes?: Box[]
 }
 
 export type Vec3 = { x: number; y: number; z: number }

@@ -274,13 +274,18 @@ export function handGraph(
 
 export type Size = { width: number; height: number }
 
-/** Lays the chain out in layers from left to right (dagre); returns top-left positions. */
+/**
+ * Lays the chain out in layers from left to right (dagre); returns top-left positions.
+ * `spacing`: between nodes in a layer, and between layers; by default, the canvas's px.
+ */
 export function layoutGraph(
   graph: ChainGraph,
   size: (node: ChainNode) => Size,
+  // room for an edge label between layers
+  spacing = { node: 24, rank: 160 },
 ): Map<string, { x: number; y: number }> {
   const g = new Graph({ multigraph: true })
-  g.setGraph({ rankdir: 'LR', nodesep: 24, ranksep: 160 }) // room for an edge label between layers
+  g.setGraph({ rankdir: 'LR', nodesep: spacing.node, ranksep: spacing.rank })
   g.setDefaultEdgeLabel(() => ({}))
   for (const n of graph.nodes) g.setNode(n.id, size(n))
   for (const e of graph.edges) g.setEdge(e.source, e.target, {}, e.id)

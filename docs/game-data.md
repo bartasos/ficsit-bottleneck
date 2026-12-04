@@ -143,9 +143,16 @@ export) with the class defaults as `classData`, matched to a machine by
   centimetres (`ClearanceBox.Min` / `Max`), each put through its
   `RelativeTransform` (rotation, scale, translation). `Type` is
   `CT_Default` for the body or `CT_Soft` for small extras on top (poles,
-  chimneys). The importer keeps the bounds of the `CT_Default` boxes as
-  `Machine.footprint`; some boxes have `Min` above `Max`, read either way
-  round.
+  chimneys). The importer keeps each `CT_Default` box as its bounds after
+  its transform (`Machine.boxes`) and the bounds of them all
+  (`Machine.footprint`); some boxes have `Min` above `Max`, read either
+  way round.
+  - The boxes show a building's shape where the footprint hides it. The
+    Reformer has two: a 14 m wide body (y −5 to 3 m, 12 m high) and a 10 m
+    wide back part (y 3 to 13 m, 9 m high), with its side belt outputs in
+    the back part. The Assembler and Smelter have a smaller upper box on a
+    full-size lower one; the Manufacturer's front 8 m are 3.8 m high, the
+    rest 11 m.
   - 22 of the 28 buildings the planner uses have boxes; the three turbines
     and the three farming plots have none.
   - Sizes: Constructor 8 × 10 m, Smelter 5 × 10 m, Foundry 10 × 10 m,

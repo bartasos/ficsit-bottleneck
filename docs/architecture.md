@@ -5,8 +5,8 @@
 - **`src/core/`** — the planner itself, plain TypeScript: internal schema,
   importers, rate calculation, the planner's linear programs, the chain
   graph and its layout (`graph.ts`), its modules (`modules.ts`), saved
-  plans and their file format (`plans.ts`), the floor plan's rows
-  (`layout.ts`), and the reader of building
+  plans and their file format (`plans.ts`), the floor plan's rows and
+  floor (`layout.ts`), and the reader of building
   ports from the game folder (`import/game-files/`). The HiGHS solver and
   the Oodle decoder are WebAssembly, loaded by the UI (`src/solver.ts`,
   `src/state.svelte.ts`) and passed in. No Svelte imports, no DOM, no
@@ -53,7 +53,8 @@ game export file ──► importer ──► data pack ──► plan ──►
    solver only balances the flows (`balanceHand`,
    [planner.md](planner.md#hand-drawn-chains)).
 5. The **floor plan** lays out each recipe of the chain as a row of its
-   buildings, from their footprints and ports (`rowLayout`,
+   buildings, from their footprints, boxes and ports (`rowLayout`), and
+   places the rows together on one floor (`factoryLayout`,
    [floor-plan.md](floor-plan.md)).
 
 ## Internal schema
@@ -71,8 +72,9 @@ plus the mod list and a source stamp.
 - **Machine:** clock range, average power at 100 %, power exponent, build
   cost, somersloop amplifier (slots, output and power with all filled);
   `ports` when imported from the game folder: belt or pipe, in, out or either,
-  the game's name, position and facing in the building's frame; a
-  `footprint` box from the export, in the same frame.
+  the game's name, position and facing in the building's frame; from the
+  export, in the same frame, its solid `boxes` and the `footprint` that
+  bounds them.
 - **Raw:** ids of the items extractors take from the map.
 - **Transport:** belt and pipe tiers: Mk., capacity, unlocks.
 

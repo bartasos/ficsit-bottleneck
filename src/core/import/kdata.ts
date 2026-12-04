@@ -15,6 +15,7 @@ import {
   type Transport,
   type Unlock,
   type UnlockKind,
+  type Vec3,
 } from '../pack'
 
 /** Result of an import: the pack, icon PNGs keyed by icon path, and non-fatal problems. */
@@ -316,7 +317,7 @@ export function importKdata(zip: Uint8Array): KdataImport {
   const machines: Machine[] = [...rawMachines.values()]
     .filter((m) => machineIds.has(m.id))
     .map((m) => ({
-      ...(boxes.has(m.id) && { footprint: boxes.get(m.id) }),
+      ...boxes.get(m.id),
       id: m.id,
       name: m.name,
       icon: m.icon ?? null,
@@ -403,9 +404,9 @@ function amplifier(
     : null
 }
 
-/** Footprints of the buildings `ids`, from the export's building records. */
+/** Footprints and solid boxes of the buildings `ids`, from the export's building records. */
 function footprints(bytes: Uint8Array | undefined, ids: Set<string>, warnings: string[]) {
-  const out = new Map<string, Box>()
+  const out = new Map<string, { footprint: Box; boxes: Box[] }>()
   let json: unknown = null
   try {
     if (bytes) json = JSON.parse(new TextDecoder().decode(bytes))
@@ -426,42 +427,46 @@ function footprints(bytes: Uint8Array | undefined, ids: Set<string>, warnings: s
       )
       continue
     }
-    const box = clearance(record.output.classData?.mClearanceData ?? [])
-    if (box) out.set(raw.classPath, box)
+    const boxes = solidBoxes(record.output.classData?.mClearanceData ?? [])
+    if (boxes.length)
+      out.set(raw.classPath, { footprint: bounds(boxes.flatMap((b) => [b.min, b.max])), boxes })
   }
   return out
 }
 
+const bounds = (points: Vec3[]): Box => {
+  const along = (k: keyof Vec3) => points.map((p) => p[k])
+  const at = (pick: (...n: number[]) => number) =>
+    tidy({ x: pick(...along('x')), y: pick(...along('y')), z: pick(...along('z')) })
+  return { min: at(Math.min), max: at(Math.max) }
+}
+
 /**
- * The bounds of a building's solid clearance boxes, each corner put through its box's
+ * A building's solid clearance boxes, each as the bounds of its corners put through its
  * transform. Soft boxes (poles and chimneys on top) are left out; a box with `Min`
  * above `Max` on an axis is read either way round.
  */
-function clearance(boxes: v.InferOutput<typeof Clearance>[]): Box | undefined {
-  const min = { x: Infinity, y: Infinity, z: Infinity }
-  const max = { x: -Infinity, y: -Infinity, z: -Infinity }
-  for (const b of boxes) {
-    if (b.Type === 'CT_Soft') continue
-    const { Min: a, Max: c } = b.ClearanceBox
-    const t = b.RelativeTransform ?? {
-      Rotation: { X: 0, Y: 0, Z: 0, W: 1 },
-      Translation: { x: 0, y: 0, z: 0 },
-      Scale3D: { x: 1, y: 1, z: 1 },
-    }
-    const q = { x: t.Rotation.X, y: t.Rotation.Y, z: t.Rotation.Z, w: t.Rotation.W }
-    for (const x of [a.x, c.x]) {
-      for (const y of [a.y, c.y]) {
-        for (const z of [a.z, c.z]) {
-          const p = rotate(q, { x: x * t.Scale3D.x, y: y * t.Scale3D.y, z: z * t.Scale3D.z })
-          for (const k of ['x', 'y', 'z'] as const) {
-            min[k] = Math.min(min[k], p[k] + t.Translation[k])
-            max[k] = Math.max(max[k], p[k] + t.Translation[k])
-          }
-        }
+function solidBoxes(boxes: v.InferOutput<typeof Clearance>[]): Box[] {
+  return boxes
+    .filter((b) => b.Type !== 'CT_Soft')
+    .map((b) => {
+      const { Min: a, Max: c } = b.ClearanceBox
+      const t = b.RelativeTransform ?? {
+        Rotation: { X: 0, Y: 0, Z: 0, W: 1 },
+        Translation: { x: 0, y: 0, z: 0 },
+        Scale3D: { x: 1, y: 1, z: 1 },
       }
-    }
-  }
-  return min.x <= max.x ? { min: tidy(min), max: tidy(max) } : undefined
+      const q = { x: t.Rotation.X, y: t.Rotation.Y, z: t.Rotation.Z, w: t.Rotation.W }
+      const corners = [a.x, c.x].flatMap((x) =>
+        [a.y, c.y].flatMap((y) =>
+          [a.z, c.z].map((z) => {
+            const p = rotate(q, { x: x * t.Scale3D.x, y: y * t.Scale3D.y, z: z * t.Scale3D.z })
+            return { x: p.x + t.Translation.x, y: p.y + t.Translation.y, z: p.z + t.Translation.z }
+          }),
+        ),
+      )
+      return bounds(corners)
+    })
 }
 
 function unzip(zip: Uint8Array, want: (name: string) => boolean) {

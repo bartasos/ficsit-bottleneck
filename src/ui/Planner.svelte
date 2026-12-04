@@ -593,12 +593,7 @@
           />
         {/key}
       {:else if mode === 'floor'}
-        <FloorPlan
-          {runs}
-          embeds={result.plan?.embeds.map((e) => e.embed.name) ?? []}
-          {data}
-          tier={input.tier}
-        />
+        <FloorPlan graph={full ?? graph} {data} tier={input.tier} />
       {:else}
         <div class="table">
           <table>

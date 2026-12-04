@@ -55,7 +55,7 @@ documentation costs more than none.
 | [docs/game-data.md](docs/game-data.md)         | Export sources and importers, SF+ gaps, test data (never shipped)          |
 | [docs/roadmap.md](docs/roadmap.md)             | The planner goal, milestones M0–M10 with status and done-when checks       |
 | [docs/planner.md](docs/planner.md)             | The planner's linear programs: supply rules, solve steps, known limits     |
-| [docs/floor-plan.md](docs/floor-plan.md)       | Floor plan: a recipe as a row of buildings and lines; rule sources         |
+| [docs/floor-plan.md](docs/floor-plan.md)       | Floor plan: rows of buildings and lines, the chain on one floor; sources   |
 | [docs/ui.md](docs/ui.md)                       | Look and feel: dark, Production Modeler-style layout, node cards, colours  |
 | [docs/collaboration.md](docs/collaboration.md) | Shared plans: share links, what syncs, the relay Worker, limits            |
 | [docs/build.md](docs/build.md)                 | Toolchain setup, scripts, the gate before "done"                           |
@@ -96,7 +96,7 @@ src/
       game-files/  ports from the game folder: IoStore, packages, the walk
     planner.ts     builds a production chain (linear programs)
     graph.ts       the chain as nodes and connections, and its layout
-    layout.ts      the floor plan: a recipe as a row of buildings
+    layout.ts      the floor plan: rows of buildings, placed on one floor
     modules.ts     groups of recipes shown as one node
     plans.ts       saved plans: file format, game data stamp
   ui/              Svelte components
