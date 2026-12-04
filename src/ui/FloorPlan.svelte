@@ -1,15 +1,24 @@
 <script lang="ts">
   import { linesAt, type ChainGraph, type ChainNode } from '../core/graph'
-  import { factoryLayout } from '../core/factory'
+  import { factoryLayout, type Floor } from '../core/factory'
   import { ATTACHMENT, FOUNDATION, LEVEL, rowLayout, type Row, type RowLine } from '../core/layout'
   import type { LoadedPack } from '../state.svelte'
   import FactoryFloor from './FactoryFloor.svelte'
   import { linesLabel, metres, percent, rate } from './format'
   import RowShape, { code, drawnY, px, SCALE } from './RowShape.svelte'
 
-  /** `graph`: the chain recipe by recipe, without modules. */
-  type Props = { graph: ChainGraph; data: LoadedPack; tier: number }
-  let { graph, data, tier }: Props = $props()
+  /**
+   * `graph`: the chain recipe by recipe, without modules. `floor`: the parts moved by hand,
+   * changed through `onmove`.
+   */
+  type Props = {
+    graph: ChainGraph
+    data: LoadedPack
+    tier: number
+    floor: Floor | null
+    onmove: (floor: Floor | null) => void
+  }
+  let { graph, data, tier, floor, onmove }: Props = $props()
 
   type RecipeNode = Extract<ChainNode, { kind: 'recipe' }>
   const machineOf = (n: RecipeNode) => data.index.machines.get(n.recipe.machineIds[0] ?? '')
@@ -36,7 +45,7 @@
       rows.flatMap(({ node, row }) => ('reason' in row ? [[node.id, row.reason] as const] : [])),
     ),
   )
-  const factory = $derived(factoryLayout(graph, laidOut, drawnY))
+  const factory = $derived(factoryLayout(graph, laidOut, drawnY, floor))
   const size = $derived(`${metres(factory.width)} × ${metres(factory.height)}`)
   const foundations = $derived(`${factory.width / FOUNDATION} × ${factory.height / FOUNDATION}`)
   const crossings = $derived(
@@ -45,6 +54,11 @@
       1: 'they cross in one place, marked with a ring, where one goes over the other',
     }[factory.crossings.length] ??
       `they cross in ${factory.crossings.length} places, each marked with a ring, where one goes over the other`,
+  )
+  const joints = $derived(
+    factory.joints.length === 1
+      ? 'with one splitter or merger where a line feeds or takes several'
+      : `with ${factory.joints.length || 'no'} splitters and mergers where lines feed or take several`,
   )
   const embeds = $derived(graph.nodes.flatMap((n) => (n.kind === 'plan' ? [n.run.embed.name] : [])))
   const alone = $derived(
@@ -102,9 +116,16 @@
       <p class="muted">
         The whole chain on one floor, stages left to right: {size}, {foundations} foundations ({alone}
         if every row stood on its own). {factory.belts.length} belts and pipes run in lanes around the
-        rows; {crossings}.
+        rows, {joints}; {crossings}.
       </p>
-      <FactoryFloor {factory} {reasons} {data} />
+      <FactoryFloor
+        {factory}
+        {reasons}
+        {data}
+        moved={Object.keys(floor ?? {}).length > 0}
+        onmove={(id, place) => onmove({ ...$state.snapshot(floor), [id]: place })}
+        onreset={() => onmove(null)}
+      />
     {:else}
       <div class="rows">
         <p class="muted">

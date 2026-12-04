@@ -112,7 +112,8 @@ marker and lane stands on the 8 m foundation grid.
   out leave at its right end.
 - **Markers,** one foundation each, for what has no row: resources,
   materials to supply, products, byproducts, plans used as buildings, and
-  recipes not laid out.
+  recipes not laid out. A marker with several items gives each its own
+  height, spread evenly down its side.
 - **Channels** between columns, two foundations wide at least. Belts and
   pipes run in **lanes** 2 m apart (a lift or a splitter is 2 m across),
   with a lane's room on either side; a channel that needs more widens by
@@ -120,11 +121,22 @@ marker and lane stands on the 8 m foundation grid.
 - **A connection** leaves its source's line to the right, runs up or down
   a lane in the next channel and enters its target's line. The space right
   of a short row is free: rows of a column never share a y range.
+- **Splitters and mergers:** connections leaving the same line share a
+  trunk from its end, at the line's height, and each turns off at its own
+  lane through a splitter; the farthest has none, the trunk itself turns
+  there. Connections into the same line join one trunk into it through
+  mergers, but for the leftmost lane, where the trunk starts. A splitter's
+  or merger's box is 4 m across, two lanes, so its lane keeps a free lane
+  on either side wherever another belt passes within 2 m of the box. Pipes
+  get pipe junctions by the same rule.
 - **Skipping stages,** it climbs to lanes over all the columns it passes,
-  or drops to lanes under the whole floor, whichever is nearer its ends.
-  The longest run outermost, so none climbs through the lane of one it
-  lies inside; a column's first row moves down to make room for the lanes
-  over it.
+  or drops to lanes under the whole floor. The longest run outermost, so
+  none climbs through the lane of one it lies inside; a column's first row
+  moves down to make room for the lanes over it.
+- **Which side:** first the one nearer its ends. Then each connection
+  skipping stages, the longest first, tries the other side and keeps it
+  where fewer belts cross; up to three passes over all of them, stopping
+  when one changes nothing.
 - **Running back** (a loop in the chain), it climbs to a band above
   everything, runs left along it and comes down the channel before its
   target.
@@ -133,16 +145,41 @@ marker and lane stands on the 8 m foundation grid.
   (from the same start, the one going farther); going up, the one starting
   higher. Belts whose spans don't overlap share a lane.
 - **Crossings:** where a belt running across meets another's lane, one has
-  to go over the other. They are counted and marked, not avoided.
+  to go over the other. They are counted, once where belts share a trunk,
+  and marked; the choice of side above is the only thing that avoids them.
 - **Size:** the floor's bounds, in m and foundations, against the sum of
   the rows on their own.
 
 The Modular Engine plan of 2026-12-04: 54 rows over 22 stages and 119
-connections, on 1,144 × 296 m (143 × 37 foundations), with 604 crossings.
-Taking the corridor between rows nearest each belt's height, in lanes in
-no particular order, crossed 1,070 times, most of them on connections
-skipping 8 to 16 stages. The stage-by-stage floor with straight belts
-before it was 1,152 × 704 m.
+connections. On 1,248 × 304 m (156 × 38 foundations), with 49 splitters
+and mergers and 350 crossings; one layout takes about 110 ms. Before the
+side search it crossed 568 times on 1,296 × 296 m; before splitters and
+their room, with belts drawn over each other at shared line ends, 604
+times on 1,144 × 296 m. Taking the corridor between rows nearest each
+belt's height, in lanes in no particular order, crossed 1,070 times, most
+of them on connections skipping 8 to 16 stages. The stage-by-stage floor
+with straight belts before it was 1,152 × 704 m.
+
+## Moving parts by hand
+
+A row or marker moves between **slots**: into any column, above, between
+or below the parts there. Belts are routed again by the rules above; a
+connection whose target ends up left of its source runs back over the
+band, as loops do. Placing parts freely would need a general router.
+
+- **Saved in the plan** (`floor`, shared as one key,
+  [collaboration.md](collaboration.md#what-is-shared)): each moved part's
+  column, counted from 0 in stage order, and its rank there. Unmoved parts
+  rank by dagre's order (0, 1, 2, …); a moved part takes a rank between
+  its new neighbours, so it stays between them.
+- **Columns are indexes:** a chain that gains or loses a stage before a
+  moved part shifts it with the stages; a column past the last means the
+  last. A part no longer in the chain is ignored; a column left empty is
+  dropped.
+- `placeAt` finds the slot for a point (the column under it, else the
+  nearest; above the first part whose centre is lower); `nudge` the slot a
+  step away (past the next part in the column, or the next column at the
+  same height).
 
 ## Not laid out
 
@@ -155,12 +192,11 @@ before it was 1,152 × 704 m.
 
 ## Not yet
 
-- **Floors:** stages or rows stacked, to shorten deep chains.
-- **Fewer crossings:** sides and lanes chosen together, not by the local
-  rules above; lifts drawn where belts cross.
-- **Splitters and mergers** where one line end feeds several connections:
-  their belts are drawn over each other up to their lanes.
-- **Moving rows by hand.**
+- **Floors are left to the user** (decided 2026-12-04): the plan is one
+  floor; stacking parts of it is theirs to do.
+- **Fewer crossings** still: the order of lanes in a channel is not
+  searched, only each skipping connection's side; lifts where belts cross
+  are drawn as rings.
 - **Choosing ports** to keep lines from crossing; name order is used.
 - Power lines and poles, foundations' own height and ramps.
 - Blueprint files: not planned before the floor plan is complete.

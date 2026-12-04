@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { factoryLayout, type Factory, type Part } from './factory'
+import { factoryLayout, nudge, placeAt, type Factory, type Floor, type Part } from './factory'
 import type { ChainEdge, ChainNode } from './graph'
 import { FOUNDATION, type Row, type RowLine } from './layout'
 
@@ -51,9 +51,14 @@ const edge = (source: string, target: string, itemId: string): ChainEdge => ({
 const ore: ChainNode = { id: 'resource:Ore', kind: 'resource', inputs: [], outputs: [flow('Ore')] }
 
 /** The floor of rows `rows` (by id) and markers `markers`, joined by `edges`. */
-function floor(rows: Record<string, Row>, edges: ChainEdge[], markers: ChainNode[] = [ore]) {
+function floor(
+  rows: Record<string, Row>,
+  edges: ChainEdge[],
+  moved: Floor | null = null,
+  markers: ChainNode[] = [ore],
+) {
   const nodes = [...markers, ...Object.entries(rows).map(([id, r]) => recipe(id, r))]
-  return factoryLayout({ nodes, edges }, new Map(Object.entries(rows)))
+  return factoryLayout({ nodes, edges }, new Map(Object.entries(rows)), undefined, moved)
 }
 function part(f: Factory, id: string): Part {
   const p = f.parts.find((q) => q.node.id === id)
@@ -140,9 +145,10 @@ describe('factoryLayout', () => {
     )
     const lanes = f.belts.map((b) => b.points[1]?.x)
     expect(new Set(lanes).size).toBe(8)
-    // eight lanes 2 m apart with 2 m to spare each side: three foundations
+    // all off one trunk: a free lane beside each splitter makes 15 lanes, 2 m apart with
+    // 2 m to spare each side: four foundations
     const o = part(f, 'resource:Ore')
-    expect(part(f, 'r1').x - (o.x + o.width)).toBe(2400)
+    expect(part(f, 'r1').x - (o.x + o.width)).toBe(3200)
     expect(through(f)).toEqual([])
   })
 
@@ -155,6 +161,85 @@ describe('factoryLayout', () => {
       ...ts.map((id) => edge('a', id, 'Ingot')),
     ])
     expect(f.crossings).toEqual([])
+    expect(through(f)).toEqual([])
+    // the trunk out of a's line: a splitter where each belt turns off, but the farthest
+    const a = part(f, 'a')
+    const turns = f.belts.filter((b) => b.edge.source === 'a').map((b) => b.points[1]?.x ?? 0)
+    const far = Math.max(...turns)
+    expect(f.joints).toEqual(
+      turns
+        .filter((x) => x !== far)
+        .map((x) => ({ x, y: a.y + 1600, itemId: 'Ingot', split: true })),
+    )
+    // 4 m apart at least, so the splitters' boxes fit between the lanes
+    const sorted = [...turns].sort((p, q) => p - q)
+    for (const [i, x] of sorted.slice(1).entries()) {
+      expect(x - (sorted[i] ?? 0)).toBeGreaterThanOrEqual(400)
+    }
+  })
+
+  it('joins belts entering one line with mergers', () => {
+    const ids = ['r1', 'r2', 'r3']
+    const rows = Object.fromEntries(ids.map((id) => [id, bar(['Ore'], ['Ingot'])]))
+    const f = floor({ ...rows, t: bar(['Ingot'], ['Coal']) }, [
+      ...ids.map((id) => edge('resource:Ore', id, 'Ore')),
+      ...ids.map((id) => edge(id, 't', 'Ingot')),
+    ])
+    const t = part(f, 't')
+    const merged = f.joints.filter((j) => !j.split)
+    expect(merged.map((j) => [j.y, j.itemId])).toEqual([
+      [t.y + 200, 'Ingot'],
+      [t.y + 200, 'Ingot'],
+    ])
+    // none where the trunk starts, at the leftmost lane
+    const first = Math.min(
+      ...f.belts.filter((b) => b.edge.target === 't').map((b) => b.points.at(-2)?.x ?? 0),
+    )
+    expect(merged.every((j) => j.x > first)).toBe(true)
+    expect(f.joints.filter((j) => j.split)).toHaveLength(2)
+    expect(through(f)).toEqual([])
+  })
+
+  it('tries connections skipping stages on the other side, kept where fewer belts cross', () => {
+    // a → c passes b, b → d passes c. Drafted both run under and cross twice; b → d over
+    // crosses once, where it meets c → d at d's lines in
+    const f = floor(
+      {
+        a: bar(['Ore'], ['Ingot']),
+        b: bar(
+          [],
+          [],
+          [line('Ingot', 'in', -700), line('Coal', 'out', 700), line('X', 'out', 500)],
+        ),
+        c: bar(
+          [],
+          [],
+          [line('Coal', 'in', -700), line('Ingot', 'in', -500), line('Water', 'out', 700)],
+        ),
+        d: bar([], [], [line('Water', 'in', -700), line('X', 'in', -500), line('Oil', 'out', 700)]),
+      },
+      [
+        edge('resource:Ore', 'a', 'Ore'),
+        edge('a', 'b', 'Ingot'),
+        edge('a', 'c', 'Ingot'),
+        edge('b', 'c', 'Coal'),
+        edge('b', 'd', 'X'),
+        edge('c', 'd', 'Water'),
+      ],
+    )
+    // over or under the one row it passes
+    const side = (source: string, target: string, passed: string) => {
+      const p = part(f, passed)
+      const ys =
+        f.belts
+          .find((b) => b.edge.source === source && b.edge.target === target)
+          ?.points.map((q) => q.y) ?? []
+      return ys.some((y) => y < p.y) ? 'over' : ys.some((y) => y > p.y + p.height) ? 'under' : null
+    }
+    expect([side('a', 'c', 'b'), side('b', 'd', 'c')]).toEqual(['under', 'over'])
+    expect(f.crossings.map((c) => `${c.over.itemId} over ${c.under.itemId}`)).toEqual([
+      'X over Water',
+    ])
     expect(through(f)).toEqual([])
   })
 
@@ -196,5 +281,54 @@ describe('factoryLayout', () => {
     for (const c of f.crossings)
       expect([on(c.over, c.x, c.y), on(c.under, c.x, c.y)]).toEqual([true, true])
     expect(through(f)).toEqual([])
+  })
+})
+
+describe('moving parts by hand', () => {
+  // stages: Ore 0, a 1, b 2, c 3
+  const chain = {
+    a: bar(['Ore'], ['Ingot']),
+    b: bar(['Ingot'], ['Coal']),
+    c: bar(['Coal'], ['Ore']),
+  }
+  const links = [edge('resource:Ore', 'a', 'Ore'), edge('a', 'b', 'Ingot'), edge('b', 'c', 'Coal')]
+  const laid = floor(chain, links)
+
+  it('stands a moved part in its column by its rank', () => {
+    const f = floor(chain, links, { c: { column: 1, rank: -1 } })
+    const [a, c] = [part(f, 'a'), part(f, 'c')]
+    expect([c.x, c.column, c.rank]).toEqual([a.x, 1, -1])
+    expect(c.y).toBeLessThan(a.y)
+    expect(f.columns.map((col) => col.column)).toEqual([0, 1, 2])
+    // c stands before b now: b → c runs back over the band
+    const back = f.belts.find((x) => x.edge.source === 'b')
+    expect(back?.points.some((p) => p.y < Math.min(...f.parts.map((q) => q.y)))).toBe(true)
+    expect(through(f)).toEqual([])
+  })
+
+  it('passes over ids not in the chain, and columns past the last', () => {
+    expect(floor(chain, links, { gone: { column: 1, rank: 0 } })).toEqual(laid)
+    expect(part(floor(chain, links, { a: { column: 9, rank: 5 } }), 'a').column).toBe(3)
+  })
+
+  it('finds the slot a part dropped at a point goes to', () => {
+    const [a, b] = [part(laid, 'a'), part(laid, 'b')]
+    expect(placeAt(laid, 'b', { x: a.x + 100, y: a.y - 100 })).toEqual({ column: 1, rank: -1 })
+    expect(placeAt(laid, 'b', { x: a.x + 100, y: a.y + a.height })).toEqual({ column: 1, rank: 1 })
+    // where it is: no move
+    expect(placeAt(laid, 'b', { x: b.x + 100, y: b.y + 100 })).toBeNull()
+    // left of every column: into the first
+    expect(placeAt(laid, 'b', { x: -5000, y: 0 })?.column).toBe(0)
+  })
+
+  it('moves a part a step past the next one, or into the next column', () => {
+    const f = floor({ ...chain, d: bar(['Ingot'], ['Water']) }, [...links, edge('a', 'd', 'Ingot')])
+    // b and d share stage 2
+    const [upper, lower] = [part(f, 'b'), part(f, 'd')].sort((p, q) => p.y - q.y)
+    if (!upper || !lower) throw new Error('No parts')
+    expect(nudge(f, lower.node.id, 'up')).toEqual({ column: 2, rank: upper.rank - 1 })
+    expect(nudge(f, upper.node.id, 'up')).toBeNull()
+    expect(nudge(f, upper.node.id, 'left')?.column).toBe(1)
+    expect(nudge(f, 'c', 'right')).toBeNull()
   })
 })

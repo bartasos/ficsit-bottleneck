@@ -116,11 +116,18 @@ describe('plan file', () => {
     },
     modules: [{ id: 'm', name: 'Plates', nodeIds: ['r:Plate'] }],
     hand,
+    floor: { 'r:Plate': { column: 2, rank: 0.5 } },
     stamp: { Plate: { name: 'Plate', hash: 'x1' } },
   }
 
   it('reads back what it wrote, as a new plan', () => {
     expect(readPlanFile(planFile(plan), 'b')).toEqual({ ...plan, id: 'b' })
+  })
+
+  it('reads a file saved before parts could be moved as none moved', () => {
+    const file = JSON.parse(planFile(plan))
+    delete file.plan.floor
+    expect(readPlanFile(JSON.stringify(file), 'b').floor).toBeNull()
   })
 
   it('says what is wrong and where', () => {
@@ -157,6 +164,7 @@ describe('shared plan', () => {
         'clocks',
         'counts',
         'embeds',
+        'floor',
         'hand',
         'limits',
         'locked',
@@ -185,6 +193,15 @@ describe('shared plan', () => {
     const shared = sharedOf({ ...plan, hand })
     expect(readShared(JSON.parse(JSON.stringify(shared)))).toEqual(shared)
     expect(sharedOf(plan).hand).toBeNull()
+  })
+
+  it('shares the parts moved on the floor plan as one field', () => {
+    const shared = sharedOf({ ...plan, floor: { 'r:Plate': { column: 1, rank: -1 } } })
+    expect(readShared(JSON.parse(JSON.stringify(shared)))).toEqual(shared)
+    expect(sharedOf(plan).floor).toBeNull()
+    expect(() => readShared({ ...shared, floor: { 'r:Plate': { column: -1, rank: 0 } } })).toThrow(
+      'at floor',
+    )
   })
 
   it('compares JSON whatever the key order', () => {

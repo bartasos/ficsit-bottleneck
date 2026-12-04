@@ -1,14 +1,24 @@
 <script lang="ts">
   import type { ChainEdge } from '../core/graph'
-  import type { Factory, Part } from '../core/factory'
+  import { nudge, placeAt, type Factory, type Joint, type Part, type Place } from '../core/factory'
   import { FOUNDATION } from '../core/layout'
   import type { LoadedPack } from '../state.svelte'
   import { linesLabel, rate } from './format'
   import RowShape from './RowShape.svelte'
 
-  /** `reasons`: why a recipe drawn as a marker has no row. */
-  type Props = { factory: Factory; reasons: Map<string, string>; data: LoadedPack }
-  let { factory, reasons, data }: Props = $props()
+  /**
+   * `reasons`: why a recipe drawn as a marker has no row. `moved`: whether any part was
+   * moved by hand; `onmove` moves one, `onreset` puts all back.
+   */
+  type Props = {
+    factory: Factory
+    reasons: Map<string, string>
+    data: LoadedPack
+    moved: boolean
+    onmove: (id: string, place: Place) => void
+    onreset: () => void
+  }
+  let { factory, reasons, data, moved, onmove, onreset }: Props = $props()
 
   const MARGIN = FOUNDATION
   const full = $derived({ width: factory.width + 2 * MARGIN, height: factory.height + 2 * MARGIN })
@@ -46,41 +56,103 @@
   const carries = (e: ChainEdge) =>
     `${item(e.itemId)?.name ?? e.itemId} · ${rate(e.ratePerMin, form(e.itemId))}${linesLabel(e.lines)}`
   const named = (e: ChainEdge) => item(e.itemId)?.name ?? e.itemId
+  const kind = (j: Joint) =>
+    form(j.itemId) !== 'solid' ? 'Pipe junction' : j.split ? 'Splitter' : 'Merger'
+  // a splitter's or merger's box
+  const JOINT = 400
   // a crossing ring 3 m across, at least 6 px on screen
   const ring = $derived(Math.max(150, 3 / scale))
+
+  // a part being dragged: its outline follows the pointer, cm, from where it was grabbed
+  type Drag = { part: Part; start: { x: number; y: number }; dx: number; dy: number }
+  let drag = $state.raw<(Drag & { x: number; y: number; moved: boolean }) | null>(null)
+  let svg = $state<SVGSVGElement>()
+  function cm(e: PointerEvent) {
+    const box = svg?.getBoundingClientRect()
+    return {
+      x: (e.clientX - (box?.left ?? 0)) / scale - MARGIN,
+      y: (e.clientY - (box?.top ?? 0)) / scale - MARGIN,
+    }
+  }
+  function grab(e: PointerEvent, part: Part) {
+    if (e.button !== 0) return
+    const at = cm(e)
+    const start = { x: e.clientX, y: e.clientY }
+    drag = { part, start, dx: at.x - part.x, dy: at.y - part.y, x: part.x, y: part.y, moved: false }
+    svg?.setPointerCapture(e.pointerId)
+  }
+  function pull(e: PointerEvent) {
+    if (!drag) return
+    const at = cm(e)
+    const far = Math.hypot(e.clientX - drag.start.x, e.clientY - drag.start.y) > 4
+    drag = { ...drag, x: at.x - drag.dx, y: at.y - drag.dy, moved: drag.moved || far }
+  }
+  function drop() {
+    const d = drag
+    drag = null
+    if (!d?.moved) return
+    const { part } = d
+    const centre = { x: d.x + part.width / 2, y: d.y + part.height / 2 }
+    const place = placeAt(factory, part.node.id, centre)
+    if (place) onmove(part.node.id, place)
+  }
+  const ways = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' } as const
+  function key(e: KeyboardEvent, part: Part) {
+    const way = ways[e.key as keyof typeof ways]
+    if (!way) return
+    e.preventDefault()
+    const place = nudge(factory, part.node.id, way)
+    if (place) onmove(part.node.id, place)
+  }
 </script>
+
+<svelte:window onkeydown={(e) => e.key === 'Escape' && (drag = null)} />
 
 <div class="tools">
   <button onclick={() => (zoom = scale / 1.25)} aria-label="Zoom out">−</button>
   <button onclick={() => (zoom = scale * 1.25)} aria-label="Zoom in">+</button>
   <button class:active={zoom === null} onclick={() => (zoom = null)}>Fit</button>
+  {#if moved}<button onclick={onreset}>Reset layout</button>{/if}
 </div>
 <div class="scroll" bind:clientWidth={width}>
   <svg
-    role="img"
-    aria-label="Floor plan of the whole chain"
+    bind:this={svg}
+    class:dragging={drag?.moved}
+    role="application"
+    aria-label="Floor plan of the whole chain: drag a row or press the arrow keys to move it"
     width={full.width * scale}
     height={full.height * scale}
     viewBox="{-MARGIN} {-MARGIN} {full.width} {full.height}"
+    onpointermove={pull}
+    onpointerup={drop}
+    onpointercancel={() => (drag = null)}
   >
     {#each factory.parts as p (p.node.id)}
-      {#if p.row}
-        <g transform="translate({p.x} {p.y - p.row.bounds.y0})">
-          <title>{title(p)}</title>
-          <RowShape row={p.row} letters={false} />
-        </g>
-      {:else}
-        <rect
-          class="marker {p.node.kind}"
-          x={p.x + FOUNDATION / 8}
-          y={p.y + FOUNDATION / 8}
-          width={p.width - FOUNDATION / 4}
-          height={p.height - FOUNDATION / 4}
-          rx={FOUNDATION / 8}
-        >
-          <title>{title(p)}</title>
-        </rect>
-      {/if}
+      <g
+        class="part"
+        role="button"
+        tabindex="0"
+        aria-label="Move {name(p)}"
+        onpointerdown={(e) => grab(e, p)}
+        onkeydown={(e) => key(e, p)}
+      >
+        <title>{title(p)}</title>
+        <rect class="hit" x={p.x} y={p.y} width={p.width} height={p.height} />
+        {#if p.row}
+          <g transform="translate({p.x} {p.y - p.row.bounds.y0})">
+            <RowShape row={p.row} letters={false} />
+          </g>
+        {:else}
+          <rect
+            class="marker {p.node.kind}"
+            x={p.x + FOUNDATION / 8}
+            y={p.y + FOUNDATION / 8}
+            width={p.width - FOUNDATION / 4}
+            height={p.height - FOUNDATION / 4}
+            rx={FOUNDATION / 8}
+          />
+        {/if}
+      </g>
       {#if labelled(p)}
         <text x={p.x} y={p.y - 4 / scale} font-size={FONT / scale}>{name(p)}</text>
       {/if}
@@ -93,11 +165,25 @@
         <title>{carries(b.edge)}</title>
       </polyline>
     {/each}
+    {#each factory.joints as j, i (i)}
+      <rect
+        class="joint {form(j.itemId) === 'solid' ? 'solid' : 'fluid'}"
+        x={j.x - JOINT / 2}
+        y={j.y - JOINT / 2}
+        width={JOINT}
+        height={JOINT}
+      >
+        <title>{kind(j)} · {item(j.itemId)?.name ?? j.itemId}</title>
+      </rect>
+    {/each}
     {#each factory.crossings as c, i (i)}
       <circle class="crossing" cx={c.x} cy={c.y} r={ring}>
         <title>{named(c.over)} over {named(c.under)}</title>
       </circle>
     {/each}
+    {#if drag?.moved}
+      <rect class="ghost" x={drag.x} y={drag.y} width={drag.part.width} height={drag.part.height} />
+    {/if}
   </svg>
 </div>
 
@@ -121,6 +207,30 @@
   }
   svg * {
     vector-effect: non-scaling-stroke;
+  }
+  .part {
+    cursor: grab;
+    outline: none;
+  }
+  .dragging,
+  .dragging .part {
+    cursor: grabbing;
+  }
+  /* catches the pointer over the whole part, and shows keyboard focus */
+  .hit {
+    fill: transparent;
+    stroke: none;
+  }
+  .part:focus-visible .hit {
+    stroke: var(--accent);
+    stroke-width: 2;
+  }
+  .ghost {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1.5;
+    stroke-dasharray: 5 4;
+    pointer-events: none;
   }
   .marker {
     fill: var(--raised);
@@ -146,6 +256,10 @@
   }
   .fluid {
     stroke: var(--pipe);
+  }
+  .joint {
+    fill: var(--panel);
+    stroke-width: 1;
   }
   .crossing {
     fill: none;

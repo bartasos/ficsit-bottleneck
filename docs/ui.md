@@ -82,18 +82,30 @@ no ports at all yet, it shows only a note to import the game folder
 
 - **Top:** the floor's size in m and in 8 m foundations, against the
   foundations all rows take if each stood on its own; how many belts and
-  pipes run between rows, and in how many places they cross.
+  pipes run between rows, with how many splitters and mergers, and in how
+  many places they cross.
 - **Zoom:** −, + and Fit (fits the width; the default). The drawing
-  scrolls both ways when larger than the view.
+  scrolls both ways when larger than the view. "Reset layout" beside them
+  while any part is moved by hand puts every part back.
 - **Drawing:** each row drawn as in the Rows tab, without line letters,
   its recipe name above it at a constant 11 px when the row is at least
   60 px wide; a one-foundation box for each resource, material to supply
   (accent border), product, byproduct and plan used as a building, and a
   dashed accent box for a recipe that can't be laid out. Belts in
-  `--belt`, pipes in `--pipe`, along their lanes between rows; a small
-  hollow ring, 3 m across but never under 6 px, where two cross. Hovering
-  a row gives recipe and building count (and why it isn't laid out); a box
-  its flows; a belt its item, rate and tier; a ring which goes over which.
+  `--belt`, pipes in `--pipe`, along their lanes between rows; a 4 m
+  square in `--panel`, edged in the belt's or pipe's colour, for each
+  splitter, merger or pipe junction; a small hollow ring, 3 m across but
+  never under 6 px, where two cross. Hovering a row gives recipe and
+  building count (and why it isn't laid out); a box its flows; a belt its
+  item, rate and tier; a square "Splitter · Iron Ingot"; a ring which goes
+  over which.
+- **Moving** a row or box ([floor-plan.md](floor-plan.md#moving-parts-by-hand)):
+  drag it, and a dashed accent outline follows the pointer; on release it
+  goes to the column and slot under the outline's centre. Escape cancels;
+  a move under 4 px is none. Each part is focusable: the arrow keys move
+  it past its neighbour (↑ ↓) or to the next column (← →). Undo takes a
+  move back like any edit. The drawing is an `application` for screen
+  readers, each part a button "Move …".
 
 **Rows:** each recipe of the chain as a row of its buildings, sorted by
 building, then recipe.

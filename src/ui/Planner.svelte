@@ -593,7 +593,13 @@
           />
         {/key}
       {:else if mode === 'floor'}
-        <FloorPlan graph={full ?? graph} {data} tier={input.tier} />
+        <FloorPlan
+          graph={full ?? graph}
+          {data}
+          tier={input.tier}
+          floor={plan.floor ?? null}
+          onmove={(floor) => (plan.floor = floor)}
+        />
       {:else}
         <div class="table">
           <table>

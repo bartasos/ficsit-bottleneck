@@ -218,8 +218,14 @@ blueprint anyway.
   straight belts and pipes between rows.
 - Done (2026-12-04): long rows folded in two; belts and pipes routed in
   lanes around the rows, crossings counted and marked.
-- Next: floors, to shorten deep chains; fewer crossings; splitters where
-  one line feeds several rows.
+- Done (2026-12-04): splitters and mergers where a line feeds or takes
+  several connections; each skipping connection's side searched for fewer
+  crossings (568 → 350 on the Modular Engine plan); rows moved by hand
+  between slots, saved in the plan.
+- Decided (2026-12-04): **no floors.** The floor plan stays one floor;
+  stacking parts of it is left to the user.
+- Next: fewer crossings still (lane order, lifts drawn), choosing ports,
+  power lines.
 
 **Done when:** a solved chain can be built from its floor plan.
 
