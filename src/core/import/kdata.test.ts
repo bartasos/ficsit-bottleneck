@@ -579,6 +579,7 @@ describe('importKdata', () => {
         powerExponent: 193 / 146,
         cost: [{ itemId: ROTOR, amount: 5 }],
         amplifier: { slots: 1, multiplier: 2, powerExponent: 2 },
+        unlocks: [],
         mod: 'FactoryGame',
         footprint: { min: { x: -250, y: -500, z: 0 }, max: { x: 300, y: 700, z: 800 } },
         boxes: [
@@ -587,6 +588,9 @@ describe('importKdata', () => {
           { min: { x: 200, y: 0, z: 0 }, max: { x: 300, y: 10, z: 10 } },
         ],
       },
+    ])
+    expect(pack.machines.find((m) => m.id === TURBINE)?.unlocks).toEqual([
+      { kind: 'milestone', tier: 2, name: 'Part Assembly' },
     ])
   })
 

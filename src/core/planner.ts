@@ -11,7 +11,8 @@ import {
   type Lp,
 } from './lp'
 import { boost, buildOf, clockOf, type Build } from './machines'
-import { availableAtTier, type DataPack, type Flow, type Recipe } from './pack'
+import { allowedIn } from './alternates'
+import type { DataPack, Flow, Recipe } from './pack'
 
 /** A product to make: a fixed rate (a breakpoint), or a share of what the resources allow. */
 export type Target =
@@ -27,8 +28,10 @@ export type PlanInput = {
   resources: Flow[]
   targets: Target[]
   tier: number
-  /** Allow MAM research and alternate recipes. */
+  /** Allow MAM research (and every alternate recipe, in plans without `alternates`). */
   research: boolean
+  /** The alternate recipes the plan may use, by recipe id, or all; missing = all with `research`, else none. */
+  alternates?: string[] | 'all'
   /** What one building makes of a recipe's first output, by recipe id, where placement decides it (Air Collector). */
   rates?: Record<string, number>
   /** Highest clock buildings run at, 1 = 100 %; above 1 takes power shards. */
@@ -115,9 +118,7 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth 
 
   const machines = new Map(pack.machines.map((m) => [m.id, m]))
   const machineOf = (r: Recipe) => machines.get(r.machineIds[0] ?? '')
-  const allowed = pack.recipes.filter(
-    (r) => r.machineIds.length > 0 && availableAtTier(r, input.tier, input.research),
-  )
+  const allowed = pack.recipes.filter((r) => r.machineIds.length > 0 && allowedIn(r, input, pack))
   // a locked recipe alone makes its main output (with any other locked one for it)
   const locked = new Set(input.locked)
   const pinned = new Map<string, Set<string>>()

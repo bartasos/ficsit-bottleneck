@@ -26,7 +26,8 @@ which the user is happy with — but **dark**.
 Until the canvas lands (roadmap M3), the top bar switches between two
 pages:
 
-- **Planner:** inputs on the left (tier, research, overclock, resources,
+- **Planner:** inputs on the left (tier, MAM research, overclock, the
+  [alternate recipes](#alternate-recipes), resources,
   products, [plans as buildings](#plans-as-buildings)); the chain in the
   middle as a graph, a table of recipes or a [floor plan](#floor-plan); on
   the right, the clicked recipe's settings ([Recipe settings](#recipe-settings))
@@ -339,6 +340,20 @@ when the solve fails, so the change that broke it can be taken back.
 - **Limit:** one port, then at most / exactly / at least a rate; it starts
   from what the port carries now.
 
+## Alternate recipes
+
+Under Progress, "Alternate recipes" with how many the plan has of those
+its tier allows ("12 of 33") opens a list
+(`src/ui/AlternatesPicker.svelte`): a search (recipe name, what unlocks
+it, or the items it uses and makes), All and None, and the alternates of
+tier 0 up to the plan's tier
+([an alternate's tier](planner.md#input-and-output)) with icon and tick;
+hovering shows its inputs and outputs. Ticks above the tier stay, hidden,
+and All takes later ones too, so raising the tier brings them in ticked. Alternates that one research unlocks together (SF+) sit under
+its name, with one tick for the lot (half-ticked when some are). The
+"MAM research" switch beside the tier leaves the ticks alone. What the
+ticks mean for the solve: [planner.md](planner.md#input-and-output).
+
 ## Hand-drawn chains
 
 A solved chain frozen so its nodes and links are the user's; the solver
@@ -347,8 +362,8 @@ only balances the flows ([planner.md](planner.md#hand-drawn-chains)).
 - **Toolbar** (top centre of the chain): "Edit by hand" freezes the solved
   chain as it is laid out; a plan without products offers "draw a chain by
   hand", an empty one. Then a kind (Recipe, Splitter, Merger, Sink,
-  Supply, Product) and a picker: recipes the plan's tier and research
-  allow, found by name or by any item they make or use; items for the
+  Supply, Product) and a picker: recipes the plan's tier, research and
+  alternates allow, found by name or by any item they make or use; items for the
   rest. The new node lands in the middle of the view. Copy, Paste and
   Delete act on the selection; Ctrl+C, Ctrl+V and Delete (Backspace) do
   too, outside a text field. A paste lands a little apart from the last,

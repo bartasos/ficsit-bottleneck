@@ -82,6 +82,12 @@ Rules learned from the data:
   their building's `progressionIds` from `machines.json` (Air Collector T3,
   Steam Turbine Mk.1 T3, Seed Extractor MAM).
 
+  Buildings keep their own `progressionIds` as `unlocks` too: on the SF+
+  export (2026-12-09) 27 of the 28 buildings recipes use have them
+  (Foundry T2, Manufacturer T4, Particle Accelerator T8; Converter by
+  research or T9), all but "Recipe Helper". They give an alternate its
+  tier ([planner.md](planner.md#input-and-output)).
+
 - Ids are game asset paths, stable across re-exports.
 
 ## What the importer keeps
@@ -214,7 +220,9 @@ list; the user's own import replaces it at any time.
   browser and is kept in IndexedDB, with `publishedAt` saying it is the
   default. A later publish shows on the import pin as "Newer default".
 - The app reads it only if the pack's `schemaVersion` is the app's own:
-  after a change of the schema, publish again.
+  after a change of the schema, publish again. Data published before
+  buildings had `unlocks` (the publish of 2026-12-09) works, but lists
+  alternates on a building from tier 0 until published again.
 - Checked on the live site (2026-12-09): a browser without game data took
   the default and opened the planner. For a minute or so after a publish
   the parts can still answer 404 while KV spreads them.

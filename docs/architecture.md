@@ -76,7 +76,8 @@ plus the mod list and a source stamp.
   rates are an ideal case, and a `rateRange` when placement decides the
   rate (Air Collector).
 - **Machine:** clock range, average power at 100 %, power exponent, build
-  cost, somersloop amplifier (slots, output and power with all filled);
+  cost, somersloop amplifier (slots, output and power with all filled),
+  `unlocks` (absent in data imported before they were read);
   `ports` when imported from the game folder: belt or pipe, in, out or either,
   the game's name, position and facing in the building's frame; from the
   export, in the same frame, its solid `boxes` and the `footprint` that

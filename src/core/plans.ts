@@ -35,6 +35,7 @@ export const blankPlan = (id: string, name: string): PlanDoc => ({
     targets: [],
     tier: 4,
     research: false,
+    alternates: [],
     rates: {},
     clock: 1,
     locked: [],
@@ -116,6 +117,7 @@ const base = {
   ),
   tier: Num,
   research: v.boolean(),
+  alternates: v.optional(v.union([v.literal('all'), v.array(v.string())])),
   rates: v.optional(v.record(v.string(), Num), {}),
   clock: v.optional(v.pipe(Num, v.minValue(1)), 1),
   locked: v.optional(v.array(v.string()), []),
@@ -271,7 +273,8 @@ export const madeWith = (pack: DataPack): MadeWith => ({
 })
 
 /** What everyone in a shared plan edits: one field per key, so edits to different fields merge. */
-export type Shared = Required<PlanInput> &
+export type Shared = Required<Omit<PlanInput, 'alternates'>> &
+  Pick<PlanInput, 'alternates'> &
   Pick<PlanDoc, 'name' | 'modules'> & {
     hand: HandChain | null
     floor: Floor | null
@@ -333,7 +336,12 @@ const canonical = (value: unknown) =>
 export function changedKeys(was: Shared, now: Shared): Set<string> {
   const keys = new Set<string>()
   if (was.name !== now.name) keys.add('name')
-  if (was.tier !== now.tier || was.research !== now.research || was.clock !== now.clock) {
+  if (
+    was.tier !== now.tier ||
+    was.research !== now.research ||
+    !same(was.alternates, now.alternates) ||
+    was.clock !== now.clock
+  ) {
     keys.add('progress')
   }
   for (const list of ['resources', 'targets'] as const) {

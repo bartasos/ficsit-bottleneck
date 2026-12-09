@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { HandNode } from '../core/hand'
-  import { availableAtTier, POWER } from '../core/pack'
+  import { POWER } from '../core/pack'
+  import { allowedIn } from '../core/alternates'
   import { app } from '../state.svelte'
   import { getChain } from './chain-context'
   import ItemPicker from './ItemPicker.svelte'
@@ -34,11 +35,11 @@
   // recipes the plan's progress allows, found by their name or any item they make or use
   const recipes = $derived.by(() => {
     const index = app.current?.index
+    const pack = app.current?.pack
+    if (!pack) return []
     const name = (id: string) => index?.items.get(id)?.name ?? ''
-    return (app.current?.pack.recipes ?? [])
-      .filter(
-        (r) => r.machineIds.length && availableAtTier(r, chain.input.tier, chain.input.research),
-      )
+    return pack.recipes
+      .filter((r) => r.machineIds.length && allowedIn(r, chain.input, pack))
       .map((r) => ({
         id: r.id,
         name: r.name,

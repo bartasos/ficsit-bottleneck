@@ -55,8 +55,9 @@ export function totals(
     out.shards += build.shards
     out.sloops += build.sloops
     // a milestone if one does it, the lowest; else the first research or alternate
+    // (a chosen alternate's research counts as done, as in the planner)
     const usable = recipe.unlocks
-      .filter((u) => unlocked(u, input.tier, input.research))
+      .filter((u) => unlocked(u, input.tier, input.research || recipe.alternate))
       .sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || a.tier - b.tier)
     const u = usable[0]
     if (u && !(u.kind === 'milestone' && u.tier === 0)) unlocks.set(`${u.kind} ${u.name}`, u)

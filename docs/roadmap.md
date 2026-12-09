@@ -63,6 +63,9 @@ The goal above, as linear programs solved by HiGHS ([planner.md](planner.md)).
   resources.
 - SF+ special buildings came later, with M6.
 - Simple page: input form, results as tables.
+- Since 2026-12-09: the alternate recipes a plan may use are chosen one
+  by one, apart from MAM research
+  ([planner.md](planner.md#input-and-output)).
 
 Numbers rest on the imported data, so M2 counts as proven: no chain is
 checked in game one by one.

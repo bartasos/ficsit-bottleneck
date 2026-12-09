@@ -17,6 +17,32 @@ WebAssembly loading.
 - **Tier** and **research:** recipes come from `availableAtTier`; recipes
   without a machine are left out. SF+ special buildings (farming plots, Air
   Collector, turbines) take part like any recipe.
+- **Alternates** (`alternates`: recipe ids, or `'all'`): the alternate
+  recipes (the export's `alternate` flag) the user has. `allowedIn` in
+  `src/core/alternates.ts` decides: an alternate only when chosen, then
+  whatever unlocks it counts as done, research included (SF+ unlocks its
+  alternates by MAM-like research, "Alternate Recipes: …", several at
+  once), and only from **its tier** on. `research` then covers the other
+  recipes only. A plan saved before the choice has no `alternates`: all
+  of them with `research` on, none with it off, as the one switch did
+  then. The SF+ export has 135 alternates with a building: 88 unlocked by
+  research, 39 by an alternate schematic, 8 by both.
+
+  **An alternate's tier** (`alternateTiers`): research carries none (it
+  is exported as tier 0), so the tier is worked out: the highest of its
+  own unlock's tier (a milestone's, or an alternate schematic's, which
+  carry one: 2 to 10), its building's unlock tier and each input's tier.
+  An item's tier is the lowest tier a standard recipe makes it at, from
+  raw materials at 0; items standard recipes can't reach (SF+ Turbofuel,
+  Ionized Fuel) take what alternates give them; an item no recipe makes
+  (slugs, Universal Paint) counts as 0, an event's alternate never comes.
+  On the SF+ export (2026-12-09) this lists 4 alternates at tier 0, 33 by
+  tier 4 and all 135 by tier 9: steel ones from tier 3 (Foundry at T2,
+  Steel Ingot at T3), aluminium ones from 7. Partial picture: raw
+  materials count as tier 0 whatever extracts them (Crude Oil too, though
+  its extractor comes later), and research that the game
+  holds back until some tier is not seen.
+
 - **Rates per building** (`rates`, by recipe id): what one building makes
   of a recipe's first output where its placement decides it (Air
   Collector). The recipe's other flows scale with it; the run carries the

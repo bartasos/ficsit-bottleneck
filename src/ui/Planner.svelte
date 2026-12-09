@@ -14,6 +14,7 @@
     settingsWithout,
     type HandChain,
   } from '../core/hand'
+  import { chosenOf } from '../core/alternates'
   import { assign, autoModules, inGraph, type Module } from '../core/modules'
   import type { Flow } from '../core/pack'
   import { merge, planChain, type Plan, type RecipeRun, type Target } from '../core/planner'
@@ -22,6 +23,7 @@
   import { loadSolver } from '../solver'
   import { app, windowsKey, type LoadedPack } from '../state.svelte'
   import { loadPlan } from '../storage'
+  import AlternatesPicker from './AlternatesPicker.svelte'
   import { size, type ChainActions, type Win } from './chain-context'
   import ChainCanvas from './ChainCanvas.svelte'
   import { flash } from './flash'
@@ -421,7 +423,18 @@
             <option value={t}>Tier {t}</option>
           {/each}
         </select>
-        <label><input type="checkbox" bind:checked={input.research} /> MAM & alternates</label>
+        <label title="Recipes MAM research unlocks; alternates are chosen below">
+          <input
+            type="checkbox"
+            checked={input.research}
+            onchange={(e) => {
+              // a plan saved before alternates were chosen keeps the ones it had
+              input.alternates = chosenOf(input)
+              input.research = e.currentTarget.checked
+            }}
+          />
+          MAM research
+        </label>
       </div>
       <div class="row">
         <select
@@ -435,6 +448,7 @@
           {/each}
         </select>
       </div>
+      <AlternatesPicker {data} {input} onchange={(a) => (input.alternates = a)} />
     </section>
 
     {#if plan.hand}

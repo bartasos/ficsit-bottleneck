@@ -105,6 +105,7 @@ describe('plan file', () => {
       ],
       tier: 5,
       research: true,
+      alternates: ['Alt Plate'],
       rates: { Air: 30 },
       clock: 1.5,
       locked: ['Plate'],
@@ -135,6 +136,14 @@ describe('plan file', () => {
     const file = JSON.parse(planFile(plan))
     delete file.plan.built
     expect(readPlanFile(JSON.stringify(file), 'b').built).toEqual([])
+  })
+
+  it('reads a file saved before alternates were chosen without them, or as all', () => {
+    const file = JSON.parse(planFile(plan))
+    delete file.plan.input.alternates
+    expect(readPlanFile(JSON.stringify(file), 'b').input.alternates).toBeUndefined()
+    file.plan.input.alternates = 'all'
+    expect(readPlanFile(JSON.stringify(file), 'b').input.alternates).toBe('all')
   })
 
   it('says what is wrong and where', () => {
@@ -304,6 +313,7 @@ describe('changedKeys', () => {
     const now = { ...was, resources: [], clock: 2 }
     expect([...changedKeys(was, now)].sort()).toEqual(['progress', 'resources'])
     expect(changedKeys(was, was).size).toBe(0)
+    expect([...changedKeys(was, { ...was, alternates: ['Alt'] })]).toEqual(['progress'])
   })
 })
 

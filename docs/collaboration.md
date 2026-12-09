@@ -26,9 +26,9 @@ accounts.
 Only the plan's inputs travel. Each browser solves the chain itself, with
 its own game data.
 
-| Shared: one key each in a Yjs map                                                                                                                                                 | Kept per browser                                                |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `name`, `resources`, `targets`, `tier`, `research`, `rates`, `clock`, `locked`, `clocks`, `sloops`, `limits`, `counts`, `embeds`, `modules`, `hand`, `floor`, `built`, `madeWith` | Open windows, zoom, game data stamp, room key, packs, your name |
+| Shared: one key each in a Yjs map                                                                                                                                                               | Kept per browser                                                |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `name`, `resources`, `targets`, `tier`, `research`, `alternates`, `rates`, `clock`, `locked`, `clocks`, `sloops`, `limits`, `counts`, `embeds`, `modules`, `hand`, `floor`, `built`, `madeWith` | Open windows, zoom, game data stamp, room key, packs, your name |
 
 - Each key holds a plain JSON value. Edits to different keys merge; for two
   edits to the same key at the same moment the last write wins (two people
@@ -43,6 +43,9 @@ its own game data.
   keep one of the two moves. So are the build list's ticks, `built`;
   someone on an older version of the app sends none, read as nothing
   ticked.
+- The [alternate recipes](planner.md#input-and-output) a plan may use
+  are one key, `alternates`. Someone on a version of the app from before
+  it drops the key and plans with every alternate when research is on.
 - **Undo** takes back only this browser's edits, key by key: a key
   someone else has changed since keeps their value (`undoOf` in
   `src/core/plans.ts`). Their changes never enter this browser's undo.

@@ -680,6 +680,7 @@ export function importKdata(zip: Uint8Array, folder: Partial<FolderData> = {}): 
       powerExponent: m.power.exponent,
       cost: costOf(m),
       amplifier: amplifier(m.productionBoost),
+      unlocks: unlocks(m.progressionIds, `Building "${m.name}"`),
       mod: m.sourceMod,
     }))
 

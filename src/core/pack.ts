@@ -64,6 +64,8 @@ export type Machine = {
   cost: Cost[]
   /** With every somersloop slot filled: output × `multiplier`, power × `multiplier ** powerExponent`. Null without slots. */
   amplifier: { slots: number; multiplier: number; powerExponent: number } | null
+  /** What unlocks the building; absent in data imported before they were read. */
+  unlocks?: Unlock[]
   mod: string
   /** Read from the game folder, not the export; absent until it is read. */
   ports?: Port[]

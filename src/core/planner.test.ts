@@ -215,6 +215,20 @@ describe('planChain', () => {
     })
   })
 
+  it('uses only the alternates chosen, research or not', () => {
+    const motor = (input: Partial<PlanInput>) =>
+      run({ targets: [fixed('Motor', 5)], locked: ['Copper Motor'], ...input }).runs.map(
+        (r) => r.recipe.id,
+      )
+    // locking an alternate the plan doesn't have does nothing
+    expect(motor({ research: true, alternates: [] })).toContain('Assemble')
+    expect(motor({ alternates: ['Copper Motor'] })).toEqual(['Draw', 'Copper Motor'])
+    expect(motor({ alternates: 'all' })).toEqual(['Draw', 'Copper Motor'])
+    // plans saved before alternates were chosen: research brings them all
+    expect(motor({ research: true })).toEqual(['Draw', 'Copper Motor'])
+    expect(motor({})).toContain('Assemble')
+  })
+
   it('supplies raw materials that a recipe also outputs, not what they make', () => {
     expect(rates(run({ targets: [fixed('Plastic', 20)] }).supply)).toEqual({ Oil: 30 })
   })
