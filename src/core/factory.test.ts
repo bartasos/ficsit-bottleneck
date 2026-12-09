@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  beltsAt,
   chooseLevels,
   factoryLayout,
   nudge,
   placeAt,
   slideLifts,
+  type Belt,
   type Factory,
   type Floor,
   type Part,
@@ -319,6 +321,22 @@ describe('factoryLayout', () => {
     expect(through(f)).toEqual([])
   })
 
+  it('puts more than 5 lines in stacks side by side, evened out, each with its own lifts', () => {
+    const rows = { a: bar(['Ore'], ['Gas']), t: bar(['Gas'], ['Coal']) }
+    const six = { ...edge('a', 't', 'Gas'), lines: { kind: 'pipe' as const, mk: 3, count: 6 } }
+    const f = floor(rows, [edge('resource:Ore', 'a', 'Ore'), six])
+    const lines = f.belts.filter((b) => b.edge === six)
+    expect(lines.map((b) => b.line)).toEqual([0, 1, 2, 3, 4, 5])
+    expect(lines.map((b) => b.levels[0])).toEqual([0, 1, 2, 0, 1, 2])
+    // two stacks of 3, each in a lane of its own
+    const xs = lines.map((b) => b.points[1]?.x)
+    expect([new Set(xs.slice(0, 3)).size, new Set(xs.slice(3)).size]).toEqual([1, 1])
+    expect(xs[0]).not.toBe(xs[3])
+    // no junction between them where they part; each line up rises at both row edges
+    expect(f.joints.filter((j) => xs.includes(j.x))).toEqual([])
+    expect(f.lifts.filter((l) => l.itemId === 'Gas')).toHaveLength(8)
+  })
+
   it('stacks the lines of a connection that needs several, one per level, in one lane', () => {
     // a sends Gas in two pipes, b in one, both into t's line; other belts cross them
     const rows = {
@@ -388,6 +406,7 @@ describe('slideLifts', () => {
       ],
       levels: [0, 0, 2, 0, 0],
       by: [0, 0, 1, 2, 2],
+      first: 0,
       high: 1,
     }
     // two lines, on the floor and level 1
@@ -399,6 +418,7 @@ describe('slideLifts', () => {
       ],
       levels: [0],
       by: [3],
+      first: 0,
       high: 2,
     }
     slideLifts([up, across])
@@ -413,6 +433,37 @@ describe('slideLifts', () => {
       [0, 0, 1, 1, 2, 2],
     ])
     expect(across.points).toHaveLength(2)
+  })
+})
+
+describe('beltsAt', () => {
+  // two belts merging into one line at (0, 0): in from lanes at x 400 and 800, on the floor
+  const into = (source: string, x: number, level = 0): Belt => ({
+    edge: edge(source, 'c', 'Ingot'),
+    line: 0,
+    points: [
+      { x, y: 1000 },
+      { x, y: 0 },
+      { x: 0, y: 0 },
+    ],
+    levels: [level, level],
+  })
+  const [near, far] = [into('a', 400), into('b', 800)]
+  const ids = (bs: Belt[]) => bs.map((b) => b.edge.source)
+
+  it('picks every belt on the trunk they merge into', () => {
+    expect(ids(beltsAt([near, far], far, 0, { x: 200, y: 30 }))).toEqual(['a', 'b'])
+  })
+
+  it('picks one belt alone where it runs on its own', () => {
+    expect(ids(beltsAt([near, far], far, 0, { x: 600, y: 0 }))).toEqual(['b'])
+    expect(ids(beltsAt([near, far], far, 0, { x: 800, y: 500 }))).toEqual(['b'])
+  })
+
+  it('leaves out other items and other levels', () => {
+    const coal = { ...into('d', 800), edge: edge('d', 'c', 'Coal') }
+    const up = into('e', 800, 1)
+    expect(ids(beltsAt([near, far, coal, up], near, 0, { x: 200, y: 0 }))).toEqual(['a', 'b'])
   })
 })
 

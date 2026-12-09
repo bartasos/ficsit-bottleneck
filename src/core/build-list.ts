@@ -3,7 +3,7 @@
  * docs/floor-plan.md#build-list.
  */
 import { STACK, type Factory, type Point } from './factory'
-import type { Lines } from './graph'
+import type { ChainEdge, Lines } from './graph'
 import { ATTACHMENT, FOUNDATION, LEVEL, type Row } from './layout'
 import type { Buildable, Cost, DataPack, Fitting, Item } from './pack'
 
@@ -47,9 +47,15 @@ type Floor = Pick<Factory, 'belts' | 'lifts' | 'joints' | 'width' | 'height'> & 
 /**
  * The floor's foundations; its belts, pipes and lifts by Mk, and the rows' lines and feeders;
  * the splitters, mergers and junctions on trunks and rows; a stack of poles wherever a belt
- * turns on one level and every `SPAN` along it, as high as the top belt there.
+ * turns on one level and every `SPAN` along it, as high as the top belt there. `linesOf`
+ * picks the belts or pipes for a rate (`linesAt` in graph.ts), for trunks belts share.
  */
-export function buildList(floor: Floor, pack: DataPack, items: Map<string, Item>): BuildList {
+export function buildList(
+  floor: Floor,
+  pack: DataPack,
+  items: Map<string, Item>,
+  linesOf: (itemId: string, ratePerMin: number) => Lines | null,
+): BuildList {
   type Tally = Omit<BuildEntry, 'cost'> & { units: number; price: Cost[] | null }
   const tally = new Map<string, Tally>()
   const add = (key: string, b: Buildable | undefined, name: string, n: Partial<Tally>) => {
@@ -119,10 +125,40 @@ export function buildList(floor: Floor, pack: DataPack, items: Map<string, Item>
     const key = `${kind}|${p.x},${p.y}`
     columns.set(key, Math.max(columns.get(key) ?? 0, level))
   }
+  // belts out of one line or into one share its trunk: each stretch of it once, at what the
+  // belts still on it carry together; `shared`, how much of each belt is trunk
+  type Trunk = { end: Point; itemId: string; on: { edge: ChainEdge; at: number }[] }
+  const trunks = new Map<string, Trunk>()
+  const join = (key: string, edge: ChainEdge, end?: Point, at?: Point) => {
+    if (!end || !at) return
+    const t = trunks.get(key) ?? { end, itemId: edge.itemId, on: [] }
+    t.on.push({ edge, at: dist(end, at) })
+    trunks.set(key, t)
+  }
+  for (const { edge, line, points, levels } of floor.belts) {
+    if (line) continue
+    join(`out|${edge.source}|${edge.itemId}|${levels[0]}`, edge, points[0], points[1])
+    if (points.length > 2)
+      join(`in|${edge.target}|${edge.itemId}|${levels.at(-1)}`, edge, points.at(-1), points.at(-2))
+  }
+  const shared = new Map<string, number>()
+  for (const { itemId, on } of trunks.values()) {
+    if (on.length < 2) continue
+    for (const { edge, at } of on) shared.set(edge.id, (shared.get(edge.id) ?? 0) + at)
+    const stops = [...new Set(on.map((o) => o.at))].sort((a, b) => a - b)
+    stops.forEach((d, i) => {
+      const from = stops[i - 1] ?? 0
+      if (d <= from) return
+      const rate = on.filter((o) => o.at >= d).reduce((n, o) => n + o.edge.ratePerMin, 0)
+      const lines = linesOf(itemId, rate)
+      run(kindOf(itemId, lines), lines, d - from, lines?.count ?? 1)
+    })
+  }
+
   for (const b of floor.belts) {
     const kind = kindOf(b.edge.itemId, b.edge.lines)
     const length = b.points.reduce((s, p, i) => s + dist(p, b.points[i + 1] ?? p), 0)
-    run(kind, b.edge.lines, length)
+    run(kind, b.edge.lines, length - (shared.get(b.edge.id) ?? 0))
     b.levels.forEach((level, k) => {
       const [p, q] = [b.points[k], b.points[k + 1]]
       if (!p || !q) return

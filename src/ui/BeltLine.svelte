@@ -33,7 +33,7 @@
   const drawn = $derived(look(kind, lines, top))
 </script>
 
-<g class={kind} style:--c={colour} style:--lw={drawn.width} style:--period="{drawn.period}s">
+<g class={kind} style:--c={colour} style:--lw={drawn.width} style:--period={drawn.period}>
   {#if cased}<polyline class="casing" {points} />{/if}
   <polyline class="body" {points} />
   {#if kind === 'pipe'}<polyline class="core" {points} />{/if}
@@ -62,9 +62,10 @@
     stroke: var(--bg);
     stroke-width: calc((var(--lw) - 2) * var(--w, 1px));
   }
-  /* slats on a belt, drops in a pipe, moving the way it carries */
+  /* slats on a belt, drops in a pipe, moving the way it carries: --t, the seconds they have
+     run, set on each by the canvas's clock */
   .run {
-    animation: run var(--period) linear infinite;
+    stroke-dashoffset: calc(-8 * mod(var(--t, 0) / var(--period), 1) * var(--w, 1px));
   }
   .belt .run {
     stroke: var(--bg);
@@ -77,18 +78,5 @@
     stroke-width: calc((var(--lw) - 2) * var(--w, 1px));
     stroke-linecap: round;
     stroke-dasharray: 0 calc(8 * var(--w, 1px));
-  }
-  @keyframes run {
-    to {
-      stroke-dashoffset: calc(-8 * var(--w, 1px));
-    }
-  }
-  :global(.paused) .run {
-    animation-play-state: paused;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .run {
-      animation: none;
-    }
   }
 </style>

@@ -1,11 +1,16 @@
 <script module lang="ts">
-  /** What is picked on the floor plan: a part or a belt by its node's or edge's id, a lift by its index. */
-  export type Pick = { kind: 'part' | 'belt'; id: string } | { kind: 'lift'; i: number }
+  /**
+   * What is picked on the floor plan: a part by its node's id; the belts on one stretch by
+   * their edges' ids, several where they share a trunk; a lift by its index.
+   */
+  export type Pick =
+    { kind: 'part'; id: string } | { kind: 'belt'; ids: string[] } | { kind: 'lift'; i: number }
 </script>
 
 <script lang="ts">
   import { useSvelteFlow } from '@xyflow/svelte'
-  import { STACK, type Belt, type Factory, type Part } from '../core/factory'
+  import { heights, STACK, type Belt, type Factory, type Part } from '../core/factory'
+  import type { Lines } from '../core/graph'
   import { FOUNDATION } from '../core/layout'
   import type { Flow } from '../core/pack'
   import type { LoadedPack } from '../state.svelte'
@@ -15,17 +20,26 @@
   /**
    * The floor plan's find box, and what is `picked` on it, described. Finding a recipe picks
    * its row; finding an item pins it (`pinned`), as the legend does; either zooms to it.
-   * `name`: a part's name as its label shows it.
+   * `name`: a part's name as its label shows it; `linesOf`: the belts or pipes a rate needs.
    */
   type Props = {
     factory: Factory
     data: LoadedPack
     reasons: Map<string, string>
     name: (p: Part) => string
+    linesOf: (itemId: string, rate: number) => Lines | null
     picked: Pick | null
     pinned: string | null
   }
-  let { factory, data, reasons, name, picked = $bindable(), pinned = $bindable() }: Props = $props()
+  let {
+    factory,
+    data,
+    reasons,
+    name,
+    linesOf,
+    picked = $bindable(),
+    pinned = $bindable(),
+  }: Props = $props()
 
   const { fitView } = useSvelteFlow()
   const item = (id: string) => data.index.items.get(id)
@@ -38,6 +52,22 @@
       const p = points[i - 1]
       return p ? n + Math.abs(q.x - p.x) + Math.abs(q.y - p.y) : n
     }, 0)
+  const rises = ({ levels }: Belt) => {
+    const at = [0, ...levels, 0]
+    return at.filter((l, i) => i && l !== at[i - 1]).length
+  }
+  /** Levels, low to high, as spans: "the floor to level 2, 4 m up; level 4, 8 m up". */
+  function spans(levels: number[]) {
+    const runs: [number, number][] = []
+    for (const l of [...new Set(levels)].sort((a, b) => a - b)) {
+      const last = runs.at(-1)
+      if (last && l === last[1] + 1) last[1] = l
+      else runs.push([l, l])
+    }
+    return runs
+      .map(([a, b]) => (a === b ? to(a) : `${a ? `level ${a}` : 'the floor'} to ${to(b)}`))
+      .join('; ')
+  }
 
   const zoomTo = (parts: Part[]) =>
     parts.length &&
@@ -83,11 +113,16 @@
     !(e instanceof InputEvent) || e.inputType === 'insertReplacementText'
 
   const part = $derived(picked?.kind === 'part' ? partOf(picked.id) : undefined)
-  const belt = $derived.by(() => {
+  // the belts picked, each connection once; several share a trunk, merged into a line or
+  // split off it, and carry their rates together there
+  const group = $derived.by(() => {
     const p = picked
-    return p?.kind === 'belt'
-      ? factory.belts.find((b) => b.edge.id === p.id && b.line === 0)
-      : undefined
+    if (p?.kind !== 'belt') return null
+    const on = factory.belts.filter((b) => b.line === 0 && p.ids.includes(b.edge.id))
+    const [head] = on
+    if (!head) return null
+    const total = on.reduce((n, b) => n + b.edge.ratePerMin, 0)
+    return { head, on, total, merged: new Set(on.map((b) => b.edge.source)).size > 1 }
   })
   const lift = $derived(picked?.kind === 'lift' ? factory.lifts[picked.i] : undefined)
   const KINDS: Record<string, string> = {
@@ -119,6 +154,19 @@
   {#if p}<button class="link" onclick={() => go(id)}>{name(p)}</button>{:else}?{/if}
 {/snippet}
 
+<!-- one side of the belts picked: its row, or each with what it brings or takes -->
+{#snippet ends(on: Belt[], side: 'source' | 'target')}
+  {@const many = new Set(on.map((b) => b.edge[side])).size > 1}
+  {#each many ? on : on.slice(0, 1) as b (b.edge.id)}
+    <div>
+      {@render link(b.edge[side])}
+      {#if many}
+        <span class="muted">· {rate(b.edge.ratePerMin, item(b.edge.itemId)?.form)}</span>
+      {/if}
+    </div>
+  {/each}
+{/snippet}
+
 <div class="inspector nowheel nopan nodrag">
   <form
     onsubmit={(e) => {
@@ -142,7 +190,7 @@
     </datalist>
   </form>
   {#if missed}<p class="muted">Not on this floor.</p>{/if}
-  {#if part || belt || lift}
+  {#if part || group || lift}
     <div class="card">
       <button class="close" aria-label="Close" onclick={() => (picked = null)}>×</button>
       {#if part}
@@ -164,10 +212,31 @@
         {@render flows('In', n.inputs)}
         {@render flows('Out', n.outputs)}
         <p class="muted hint">Lit: what feeds it and what it feeds.</p>
-      {:else if belt}
+      {:else if group && group.on.length > 1}
+        {@const { itemId } = group.head.edge}
+        <h4 class="title">
+          <Icon path={item(itemId)?.icon ?? null} size={16} />
+          {itemName(itemId)}
+        </h4>
+        <p>{rate(group.total, item(itemId)?.form)}{linesLabel(linesOf(itemId, group.total))}</p>
+        <p class="muted">
+          Here {group.on.length}
+          {item(itemId)?.form === 'solid' ? 'belts' : 'pipes'}
+          {group.merged ? 'merged into one line' : 'split off one line'} run as one: the rate above is
+          theirs together.
+        </p>
+        <dl>
+          <dt>From</dt>
+          <dd>{@render ends(group.on, 'source')}</dd>
+          <dt>To</dt>
+          <dd>{@render ends(group.on, 'target')}</dd>
+        </dl>
+      {:else if group}
+        {@const belt = group.head}
         {@const e = belt.edge}
         {@const form = item(e.itemId)?.form}
-        {@const at = [0, ...belt.levels, 0]}
+        {@const lines = factory.belts.filter((b) => b.edge.id === e.id)}
+        {@const stacks = heights(e)}
         <h4 class="title">
           <Icon path={item(e.itemId)?.icon ?? null} size={16} />
           {itemName(e.itemId)}
@@ -184,15 +253,14 @@
               ? ` × ${e.lines?.count}`
               : ''}
           </dd>
+          {#if lines.length > 1}
+            <dt>Stacked</dt>
+            <dd>{stacks.join(' and ')} high{stacks.length > 1 ? ', side by side' : ''}</dd>
+          {/if}
           <dt>Runs on</dt>
-          <dd>
-            {[...new Set(belt.levels)]
-              .sort((a, b) => a - b)
-              .map(to)
-              .join('; ')}
-          </dd>
+          <dd>{spans(lines.flatMap((b) => b.levels))}</dd>
           <dt>Lifts</dt>
-          <dd>{at.filter((l, i) => i && l !== at[i - 1]).length}</dd>
+          <dd>{lines.reduce((n, b) => n + rises(b), 0)}</dd>
         </dl>
       {:else if lift}
         <h4 class="title">

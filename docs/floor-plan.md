@@ -189,8 +189,11 @@ share lanes; on one level they must not cross.
   lane, so a part takes its level and the ones above it (`Belt.line`
   says which line a belt is). Lanes, crossings and lifts count every
   level a part takes, and a stack's count includes every line: a line
-  with 1 + 2 lines leaving it reads ×3. More than 5 lines still take 5
-  levels; side by side when a chain needs it.
+  with 1 + 2 lines leaving it reads ×3. More than 5 lines go in stacks
+  side by side, each in a lane of its own and evened out (6 lines: 3 and
+  3, 7: 4 and 3), each with its own lifts; no splitter where they part.
+  Before (until 2026-12-04) the lines past the fifth were left out of the
+  drawing and the build list.
 - **Lift room:** a lift fills its spot from its bottom level to its top.
   Belts on different levels share lanes and bands, so a band's end can
   lie in another belt's lane or band on a level the lift passes; there
@@ -251,6 +254,10 @@ it is dragged ~5 ms. These numbers come from `floor.local.test.ts` (see
 - **One level per connection,** row edge to row edge: 1,088 × 272 m but
   36 crossings and 27 belts on levels 3 and 4: the passing belts' graph
   needs more than five levels.
+- **Stacks capped at 3 high** (10 lines as 3, 3, 2 and 2), so belts can
+  pass over a connection of many lines: on Adaptive Control Unit
+  (60/min, tier 10) 42 crossings to 35, 8 m wider, 8 lifts more; at 4
+  high, 36. Kept at 5 (the user, 2026-12-04).
 - **Spreading parts over levels** to balance lanes, as a tie-break, made
   the floor no smaller (±5 % between runs) and cost lifts: dropped.
 - **Channels one foundation wide at least** instead of two would take the
@@ -273,7 +280,9 @@ buildings themselves, and their cost, are in the Summary.
 - **Belts and pipes** by Mk: each row's lines along the row (a folded
   row's lines out along both halves and across), each building's feeders
   from its port to its splitter's edge, and the belts between rows; a
-  pipe's rise counts as pipe. Priced per 2 m, rounded up per belt.
+  pipe's rise counts as pipe. A trunk belts share counts once, each
+  stretch of it at the Mk (and number of lines) for what the belts still
+  on it carry together. Priced per 2 m, rounded up per belt.
 - **Lifts** by Mk: the floor's, and one per feeder of a row line a level
   up. Priced per 2 m of height.
 - **Splitters, mergers, junctions:** one per building on each line, and
@@ -286,7 +295,7 @@ buildings themselves, and their cost, are in the Summary.
   no poles counted.
 
 On Modular Engine (tier 6, the floor above): 4,896 foundations; belts
-Mk.1 to Mk.4 9,747, 4,903, 3,559 and 179 m; 173 lifts, 706 m; 14,161 m of
+Mk.1 to Mk.4 9,563, 4,909, 3,571 and 179 m; 173 lifts, 706 m; 13,849 m of
 Pipeline Mk.1; 169 splitters, 161 mergers, 110 junctions; 996 poles and
 776 supports. The foundations' 9,792 Concrete is most of the 13,336.
 Connections kept on one level need fewer lifts but taller poles along

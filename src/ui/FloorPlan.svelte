@@ -27,9 +27,9 @@
   type RecipeNode = Extract<ChainNode, { kind: 'recipe' }>
   const machineOf = (n: RecipeNode) => data.index.machines.get(n.recipe.machineIds[0] ?? '')
   const building = (n: RecipeNode) => machineOf(n)?.name ?? '?'
-  const rows = $derived.by(() => {
-    const linesOf = linesAt(data.pack, tier)
-    return graph.nodes
+  const linesOf = $derived(linesAt(data.pack, tier))
+  const rows = $derived(
+    graph.nodes
       .filter((n): n is RecipeNode => n.kind === 'recipe')
       .sort(
         (a, b) =>
@@ -39,8 +39,8 @@
         node,
         machine: machineOf(node),
         row: rowLayout(node, machineOf(node), data.index.items, linesOf),
-      }))
-  })
+      })),
+  )
   const laidOut = $derived(
     new Map(rows.flatMap(({ node, row }) => ('reason' in row ? [] : [[node.id, row] as const]))),
   )
@@ -93,7 +93,7 @@
   const noFootprints = $derived(!data.pack.machines.some((m) => m.footprint))
   const noPorts = $derived(!data.pack.machines.some((m) => m.ports))
   let tab = $state<'factory' | 'rows' | 'build'>('factory')
-  const build = $derived(buildList(factory, data.pack, data.index.items))
+  const build = $derived(buildList(factory, data.pack, data.index.items, linesOf))
   const done = $derived(build.entries.filter((e) => built.includes(e.key)).length)
   const tick = (key: string) =>
     onbuilt(built.includes(key) ? built.filter((k) => k !== key) : [...built, key])
@@ -159,6 +159,7 @@
         {preview}
         {reasons}
         {data}
+        {linesOf}
         moved={Object.keys(floor ?? {}).length > 0}
         onmove={(id, place) => onmove({ ...$state.snapshot(floor), [id]: place })}
         onreset={() => onmove(null)}

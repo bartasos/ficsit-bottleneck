@@ -11,8 +11,10 @@
     type Viewport,
   } from '@xyflow/svelte'
   import '@xyflow/svelte/dist/style.css'
-  import { traceOf, type ChainEdge } from '../core/graph'
+  import { prefersReducedMotion } from 'svelte/motion'
+  import { traceOf, type ChainEdge, type Lines } from '../core/graph'
   import {
+    beltsAt,
     nudge,
     placeAt,
     STACK,
@@ -36,18 +38,19 @@
   /**
    * `reasons`: why a recipe drawn as a marker has no row. `preview`: the floor with one part
    * moved, quickly, while it is dragged. `moved`: whether any part was moved by hand;
-   * `onmove` moves one, `onreset` puts all back.
+   * `onmove` moves one, `onreset` puts all back. `linesOf`: the belts or pipes a rate needs.
    */
   type Props = {
     factory: Factory
     preview: (id: string, place: Place) => Factory
     reasons: Map<string, string>
     data: LoadedPack
+    linesOf: (itemId: string, rate: number) => Lines | null
     moved: boolean
     onmove: (id: string, place: Place) => void
     onreset: () => void
   }
-  let { factory, preview, reasons, data, moved, onmove, onreset }: Props = $props()
+  let { factory, preview, reasons, data, linesOf, moved, onmove, onreset }: Props = $props()
 
   const nodeTypes = { part: PartNode }
 
@@ -142,9 +145,16 @@
       )
       return { parts: new Set([...up, ...down]), edges: on }
     }
-    const e = p?.kind === 'belt' ? edges.find((e) => e.id === p.id) : undefined
-    return e ? { parts: new Set([e.source, e.target]), edges: [e] } : null
+    const on = p?.kind === 'belt' ? edges.filter((e) => p.ids.includes(e.id)) : []
+    return on.length ? { parts: new Set(on.flatMap((e) => [e.source, e.target])), edges: on } : null
   })
+  // a belt clicked, with the others of its item running through the spot on its level
+  function pickBelt(e: MouseEvent, belt: Belt, level: number) {
+    const ctm = (e.currentTarget as SVGGraphicsElement).getScreenCTM()
+    const at = ctm && new DOMPoint(e.clientX, e.clientY).matrixTransform(ctm.inverse())
+    const on = at ? beltsAt(factory.belts, belt, level, at) : [belt]
+    picked = { kind: 'belt', ids: [...new Set(on.map((b) => b.edge.id))] }
+  }
   const tracedEdges = $derived(new Set(traced?.edges.map((e) => e.id)))
   const tracedItems = $derived(new Set(traced?.edges.map((e) => e.itemId)))
   const dim = (itemId: string) => traced !== null && !tracedItems.has(itemId)
@@ -240,10 +250,37 @@
 
   // bound with a value from the start, or Svelte Flow keeps its viewport to itself
   let viewport = $state<Viewport>({ x: 0, y: 0, zoom: 1 })
+  // the zoom the drawing is styled for (--zoom: strokes, labels, levels), held while the view
+  // moves: --zoom restyles every line and row, ~60 ms a step on a big floor
+  let moving = $state<number | null>(null)
+  const zoom = $derived(moving ?? viewport.zoom)
   // zoomed out so far that a foundation is a few px: the rows' own grids go; zoomed in so a
   // foundation is 16 px or more, the floor's grid shows
-  const far = $derived(FOUNDATION * CM * viewport.zoom < 6)
-  const fine = $derived(FOUNDATION * CM * viewport.zoom >= 16)
+  const far = $derived(FOUNDATION * CM * zoom < 6)
+  const fine = $derived(FOUNDATION * CM * zoom >= 16)
+  // the dashes step together, 20 times a second, by one clock: each step repaints the belts
+  // once, where a CSS animation each repainted them every frame, at its own time. They rest
+  // while the view moves, and zoomed out so far the lanes run together
+  const running = $derived(!paused && moving === null && !far && !prefersReducedMotion.current)
+  let ran = 0
+  $effect(() => {
+    if (!running || !el) return
+    const runs = el.getElementsByClassName('run')
+    let last = performance.now()
+    const clock = setInterval(() => {
+      const now = performance.now()
+      ran += (now - last) / 1000
+      last = now
+      for (const r of runs) if (r instanceof SVGElement) r.style.setProperty('--t', `${ran}`)
+    }, 50)
+    return () => clearInterval(clock)
+  })
+  const box = $derived({
+    width: factory.width * CM,
+    height: factory.height * CM,
+    viewBox: `0 0 ${factory.width} ${factory.height}`,
+    'aria-hidden': true,
+  })
   const grid = $derived.by(() => {
     const { width, height } = factory
     const d: string[] = []
@@ -259,10 +296,10 @@
   bind:this={el}
   class="flow"
   class:far
-  class:paused
+  class:moving={moving !== null}
   role="application"
   aria-label="Floor plan of the whole chain: drag a row or press the arrow keys to move it"
-  style:--zoom={viewport.zoom}
+  style:--zoom={zoom}
 >
   <SvelteFlow
     bind:nodes
@@ -280,20 +317,16 @@
     onnodedragstop={drop}
     onnodeclick={({ node }) => !dropped && (picked = { kind: 'part', id: node.id })}
     onpaneclick={() => (picked = null)}
+    onmovestart={(_, v) => (moving = v.zoom)}
+    onmoveend={() => (moving = null)}
   >
+    <!-- three layers: the floor, the belts over it, the splitters, lifts and rings over them -->
     <ViewportPortal target="back">
-      <svg
-        class="belts"
-        class:faded={dragged !== null}
-        width={factory.width * CM}
-        height={factory.height * CM}
-        viewBox="0 0 {factory.width} {factory.height}"
-        aria-hidden="true"
-      >
+      <svg class="layer" {...box}>
         <!-- the floor, its stages shaded and numbered under it; zoomed in, its foundations -->
         <rect class="slab" width={factory.width} height={factory.height} />
         {#each factory.columns as c (c.column)}
-          {@const room = c.width * CM * viewport.zoom}
+          {@const room = c.width * CM * zoom}
           <rect class="stage" x={c.x} width={c.width} height={factory.height} />
           {#if room >= 14}
             <g transform="translate({c.x + c.width / 2} {factory.height})">
@@ -313,9 +346,12 @@
             height={Math.max(factory.height, ahead?.height ?? 0)}
           />
         {/if}
+      </svg>
+      <svg class="layer" {...box}>
         <!-- clicked with the pointer only: the keyboard picks rows by Find -->
-        <g class="lines" class:focus={lit !== null}>
-          {#each drawn as { belt: { edge, line }, level, points, key } (key)}
+        <g class="fade" class:faded={dragged !== null} class:focus={lit !== null}>
+          {#each drawn as { belt, level, points, key } (key)}
+            {@const { edge, line } = belt}
             <!-- svelte-ignore a11y_click_events_have_key_events -->
             <g
               class="edge up"
@@ -326,7 +362,7 @@
               role="presentation"
               onpointerenter={() => (hovered = edge.itemId)}
               onpointerleave={() => (hovered = null)}
-              onclick={() => (picked = { kind: 'belt', id: edge.id })}
+              onclick={(e) => pickBelt(e, belt, level)}
             >
               <title>
                 {carries(edge)}{(edge.lines?.count ?? 1) > 1
@@ -343,6 +379,10 @@
               />
             </g>
           {/each}
+        </g>
+      </svg>
+      <svg class="layer" {...box}>
+        <g class="fade" class:faded={dragged !== null} class:focus={lit !== null}>
           {#each factory.joints as j, i (i)}
             <rect
               class="joint up {form(j.itemId) === 'solid' ? 'solid' : 'fluid'}"
@@ -437,7 +477,7 @@
     <MiniMap pannable zoomable />
     <Panel position="top-left">
       {#if moved}<button class="reset" onclick={onreset}>Reset layout</button>{/if}
-      <FloorInspector {factory} {data} {reasons} {name} bind:picked bind:pinned />
+      <FloorInspector {factory} {data} {reasons} {name} {linesOf} bind:picked bind:pinned />
     </Panel>
     <Panel position="top-right">
       <FloorLegend
@@ -476,22 +516,30 @@
   .far :global(.grid) {
     display: none;
   }
-  .belts {
+  /* while the view moves, the drawing is scaled as it was last painted (sharp again once it
+     stops) */
+  .moving :global(.svelte-flow__viewport) {
+    will-change: transform;
+  }
+  /* each a layer of its own, so the belts' moving dashes repaint the belts only, not the rows
+     nor the floor and the squares (docs/ui.md, Speed); opacity, as a layer that will change
+     transform keeps the scale it was painted at, blurred once zoomed */
+  .layer {
     position: absolute;
     overflow: visible;
     pointer-events: none;
-    transition: opacity 150ms 200ms;
+    will-change: opacity;
   }
-  .belts * {
+  .layer * {
     vector-effect: non-scaling-stroke;
   }
   /* the belts fade while a part is dragged, and come back once the parts have slid */
-  .belts.faded .lines {
+  .fade {
+    transition: opacity 150ms 200ms;
+  }
+  .fade.faded {
     opacity: 0.2;
     transition: opacity 150ms;
-  }
-  .lines {
-    transition: opacity 150ms 200ms;
   }
   .edge,
   .joint,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildList } from './build-list'
-import type { ChainEdge } from './graph'
+import type { ChainEdge, Lines } from './graph'
 import type { Row } from './layout'
 import type { DataPack, Item } from './pack'
 
@@ -48,6 +48,7 @@ const pack: DataPack = {
 }
 
 const belt = { kind: 'belt' as const, mk: 1, count: 1 }
+const linesOf = (_: string, rate: number): Lines => ({ ...belt, mk: rate > 60 ? 2 : 1 })
 const edge = (itemId: string, lines: ChainEdge['lines']): ChainEdge => ({
   id: itemId,
   source: 'a',
@@ -133,6 +134,7 @@ describe('buildList', () => {
     },
     pack,
     items,
+    linesOf,
   )
   const entry = (key: string) => list.entries.find((e) => e.key === key)
 
@@ -173,11 +175,35 @@ describe('buildList', () => {
     ])
   })
 
+  it('counts a trunk belts share once, at the Mk of what is still on it', () => {
+    // 30 and 40/min split off one line: together to 4 m, the 40 on alone to 8 m, both 6 m down
+    const off = (id: string, ratePerMin: number, x: number) => ({
+      edge: { ...edge('Ore', belt), id, target: id, ratePerMin },
+      line: 0,
+      points: [
+        { x: 0, y: 0 },
+        { x, y: 0 },
+        { x, y: 600 },
+      ],
+      levels: [0, 0],
+    })
+    const floor = { width: 0, height: 0, parts: [], lifts: [], joints: [] }
+    const split = buildList(
+      { ...floor, belts: [off('b', 30, 400), off('c', 40, 800)] },
+      pack,
+      items,
+      linesOf,
+    )
+    const of = (key: string) => split.entries.find((e) => e.key === key)?.length
+    expect([of('belt 2'), of('belt 1')]).toEqual([400, 400 + 600 + 600])
+  })
+
   it('names what game data imported before costs were read lacks, without a cost', () => {
     const bare = buildList(
       { width: 800, height: 800, parts: [], belts: [], lifts: [], joints: [] },
       { ...pack, fittings: undefined },
       items,
+      linesOf,
     )
     expect(bare.entries).toEqual([
       { key: 'foundation', name: 'Foundation (1 m)', count: 1, length: 0, cost: [] },

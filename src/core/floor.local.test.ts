@@ -90,7 +90,7 @@ test.skipIf(!dir || !existsSync(KDATA))(
       stacks: f.stacks.map((s) => s.levels.length).join(' '),
       ms,
     })
-    const build = buildList(f, pack, items)
+    const build = buildList(f, pack, items, linesOf)
     const name = (id: string) => items.get(id)?.name ?? id
     console.log(build.entries.map((e) => `${e.name}: ${e.count} · ${Math.ceil(e.length / 100)} m`))
     console.log(build.cost.map((c) => `${name(c.itemId)} ${c.amount}`).join(', '))

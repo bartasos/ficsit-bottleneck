@@ -86,7 +86,7 @@ no ports at all yet, it shows only a note to import the game folder
   with how many splitters and mergers, in how many places they cross on
   one level, and how many lifts stand in another belt's way.
 - **Canvas,** a Svelte Flow one like the Graph's (`FactoryFloor.svelte`,
-  each part a node of `nodes/PartNode.svelte`, the belts in one SVG behind
+  each part a node of `nodes/PartNode.svelte`, the belts in SVG behind
   them): drag the background to pan, the wheel or a pinch to zoom; zoom
   and fit buttons bottom left, a minimap bottom right. It opens fitted to
   the view. Dots mark the foundation corners; zoomed out until a
@@ -95,8 +95,31 @@ no ports at all yet, it shows only a note to import the game folder
   under the floor ("Stage 3"; "3" where the column is under 56 px on
   screen, none under 14 px); zoomed in until a foundation is 16 px or more,
   the 8 m grid runs across the whole floor. Strokes keep their width on
-  screen at any zoom. "Reset layout" top left while any part is moved by
-  hand puts every part back.
+  screen at any zoom, set once the view stops moving. "Reset layout" top
+  left while any part is moved by hand puts every part back.
+- **Speed** on a big floor (measured 2026-12-04 on Adaptive Control Unit
+  at 60/min, 19,000 elements, the whole floor in view):
+  - While the view pans or zooms, the drawing keeps the zoom it is styled
+    for (`--zoom`; strokes and labels scale with the view until it stops):
+    restyling every line and row cost about 90 ms a step, now 1 ms and
+    100 ms once at the end.
+  - Meanwhile the viewport is a layer of its own, scaled as last painted
+    and sharp again once it stops (`will-change: transform`), and the
+    dashes rest: about 50 ms a step to 23, the main thread free.
+  - What is drawn behind the rows is three SVGs, each a layer of its own:
+    the floor, the belts and pipes, and over them the splitters, lifts,
+    rings and badges. Moving dashes repaint the middle one only, not the
+    rows nor the thousand lift squares: 17 fps to 50 with the belts apart
+    from the rows; then (2026-12-05, zoom 0.18) 60 to 129 with the
+    squares apart too. A layer is made by `will-change: opacity`, as one
+    that will change transform keeps the scale it was painted at and
+    blurs once zoomed.
+  - The dashes step together, 20 times a second, by one clock that sets
+    how long they have run (`--t`) on each: a step repaints the belts
+    once, where a CSS animation per line repainted them every frame, at
+    its own time. 129 fps to 237, as good as paused (240). Zoomed out
+    until a foundation is under 6 px, where the lanes run together, they
+    rest.
 - **Drawing:** each row drawn as in the Rows tab, without line letters,
   its recipe name and building count ("×24", muted) above it at a
   constant 11 px, edged dark so it reads over belts: from 40 px wide on
@@ -154,7 +177,8 @@ no ports at all yet, it shows only a note to import the game folder
   badge, and of the dashed ring when a lift is in a belt's way. Hovering an item
   lights its belts, pipes and squares and dims the rest, a click pins it
   (hovering a belt lights its item the same way). "Pause" stops the
-  dashes; `prefers-reduced-motion` stops them too.
+  dashes; `prefers-reduced-motion` stops them too, and they rest while
+  the view moves or is zoomed far out (Speed, above).
 - **Picking** (`FloorInspector.svelte`, top left under "Reset layout"):
   clicking a row or box describes it in a card: recipe, "24 ×
   Manufacturer at 100 %", size in m and foundations, why it isn't laid
@@ -162,8 +186,12 @@ no ports at all yet, it shows only a note to import the game folder
   what feeds it and what it feeds, however far, stay lit while the rest
   dims to 30 % (rows) and 12 % (belts and squares of other items), as the
   Graph traces a card. A belt clicked: item, rate and tier, from and to
-  (each a link that picks that row and zooms to it), its length, the
-  levels it runs on and its lifts; only it and its two rows stay lit. A
+  (each a link that picks that row and zooms to it), its length, how its
+  lines stack when it has several, the levels they run on and their
+  lifts; only it and its two rows stay lit.
+  Where belts share a trunk (merged into one line or split off it), a
+  click there picks all of them: their total rate and the tier that total
+  needs, each source or target with its own rate, and all of them lit. A
   lift clicked: its tier, from which level to which, how high. × or
   Escape, or a click on the empty canvas, puts it away. The keyboard
   picks rows by Find.
