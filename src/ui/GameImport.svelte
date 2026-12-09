@@ -7,9 +7,19 @@
   const withPorts = $derived(machines.filter((m) => m.ports?.length).length)
   const withFootprints = $derived(machines.filter((m) => m.footprint).length)
   const count = $derived(data ? data.warnings.export.length + data.warnings.folder.length : 0)
+  const offer = $derived(app.defaultData)
+  /** This is the default game data, and a newer one was published since. */
+  const newer = $derived(!!offer && !!data?.publishedAt && offer.publishedAt > data.publishedAt)
   const missing = $derived(
-    !portsRead ? 'No ports' : count ? `${count} warning${count > 1 ? 's' : ''}` : '',
+    !portsRead
+      ? 'No ports'
+      : count
+        ? `${count} warning${count > 1 ? 's' : ''}`
+        : newer
+          ? 'Newer default'
+          : '',
   )
+  const day = (at: number) => new Date(at).toLocaleDateString()
   const mods = $derived(data?.pack.mods.filter((m) => m !== 'FactoryGame') ?? [])
 
   function pick(input: HTMLInputElement) {
@@ -18,8 +28,8 @@
   }
 </script>
 
-{#snippet importButton(primary: boolean)}
-  <label class="button" class:primary title="The folder Satisfactory is installed in">
+{#snippet importButton()}
+  <label class="button" title="The folder Satisfactory is installed in">
     {app.busy ? 'Importing…' : 'Import game folder…'}
     <input
       type="file"
@@ -39,9 +49,7 @@
   {/if}
 {/snippet}
 
-{#if !data}
-  {@render importButton(true)}
-{:else}
+{#if data}
   <!-- opens on hover or keyboard focus, like the people list -->
   <div class="pin" role="group" aria-label="Imported game data">
     <button class:warn={missing}>
@@ -59,7 +67,12 @@
         {data.pack.items.length} items · {data.pack.recipes.length} recipes · {machines.length} buildings
       </p>
       <p class="muted">
-        Imported {new Date(data.importedAt).toLocaleString()} · {mods.join(', ') || 'vanilla'}
+        {#if data.publishedAt}
+          The default game data, as of {day(data.publishedAt)}
+        {:else}
+          Imported {new Date(data.importedAt).toLocaleString()}
+        {/if}
+        · {mods.join(', ') || 'vanilla'}
       </p>
       <p>{withFootprints} of {machines.length} buildings have footprints</p>
       {@render list(data.warnings.export)}
@@ -76,7 +89,19 @@
           the folder Satisfactory is installed in (Steam: Manage → Browse local files). It replaces this
           game data; nothing is uploaded.
         </p>
-        {@render importButton(false)}
+        {@render importButton()}
+        {#if offer && (newer || !data.publishedAt)}
+          <p class="muted">
+            {#if newer}
+              A newer default game data was published {day(offer.publishedAt)}.
+            {:else}
+              Or the default game data, as of {day(offer.publishedAt)}, in place of yours.
+            {/if}
+          </p>
+          <button disabled={app.busy} onclick={() => app.useDefault()}>
+            {newer ? 'Update the default game data' : 'Use the default game data'}
+          </button>
+        {/if}
       </div>
     </div>
   </div>

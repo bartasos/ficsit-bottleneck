@@ -43,6 +43,11 @@ The `.kdata` export ([game-data.md](game-data.md)) becomes a data pack.
 - Data browser: search items and recipes with icons, "made by" / "used in",
   filter by tier.
 
+- Since 2026-12-09: a default game data hosted by the site, for a phone
+  or anyone without the game at hand, chosen on a first screen next to
+  the import ([game-data.md](game-data.md#default-game-data)). Built and
+  checked locally; publishing it is the maintainer's step.
+
 **Done when:** your SF+ export imports, and recipe numbers match the game.
 
 ### M2 — Planner core ✅
@@ -169,7 +174,7 @@ the export: building costs, clock and amplifier power formulas as the
 export gives them. The SF+ Refinery's 1.5× amplifier is not checked in
 game ([game-data.md](game-data.md#what-the-importer-keeps)).
 
-### M8 — Big factories ▶
+### M8 — Big factories ✅
 
 - A group of nodes shown as one node came early, as M3's modules.
 - A saved plan used as a building in another plan: done, as
@@ -189,7 +194,9 @@ Later:
 
 **Done when:** a multi-floor factory stays readable.
 
-### M9 — Physical layout
+### M9 — Physical layout ✅
+
+Tried on the live site by the user and found working (2026-12-09).
 
 Buildings and belts placed on 8 m foundations. Research and a test run
 (2026-12-03): footprints and foundation sizes are in the `.kdata` export;
@@ -251,6 +258,10 @@ blueprint anyway.
   labels with building counts; stages shaded and numbered, the foundation
   grid zoomed in; the build list ticked off as built, saved with the plan
   ([ui.md](ui.md#floor-plan)).
+- Done (2026-12-09): more than 5 lines of a connection in stacks side by
+  side; a trunk belts share counted once and picked as one; big floors
+  drawn in layers ([floor-plan.md](floor-plan.md#levels),
+  [ui.md](ui.md#floor-plan)).
 
 **Done when:** a solved chain can be built from its floor plan.
 

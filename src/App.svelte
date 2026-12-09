@@ -4,6 +4,7 @@
   import Planner from './ui/Planner.svelte'
   import GameImport from './ui/GameImport.svelte'
   import PlanStatus from './ui/PlanStatus.svelte'
+  import Welcome from './ui/Welcome.svelte'
   import { flash } from './ui/flash'
 
   app.init()
@@ -70,131 +71,121 @@
   }}
 />
 
-<div class="app">
-  <header>
-    <strong class="brand">Bottleneck<span>+</span></strong>
-    <nav>
-      <button class:active={view === 'planner'} onclick={() => (view = 'planner')}>Planner</button>
-      <button class:active={view === 'data'} onclick={() => (view = 'data')}>Game data</button>
-    </nav>
-    {#if view === 'planner' && app.plan}
-      <div class="plan">
-        <input
-          class="name"
-          aria-label="Plan name"
-          title="Click to rename"
-          maxlength="80"
-          size={Math.max(6, app.plan.name.length)}
-          value={app.plan.name}
-          onchange={(e) => rename(e.currentTarget)}
-          onkeydown={(e) => {
-            if (e.key === 'Escape') e.currentTarget.value = app.plan?.name ?? ''
-            if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur()
-          }}
-          {@attach flash('name')}
-        />
-        <!-- always shows "Plans": picking one opens it -->
-        <select
-          aria-label="Open a plan"
-          value=""
-          onchange={(e) => {
-            const id = e.currentTarget.value
-            e.currentTarget.value = ''
-            if (id !== app.plan?.id) app.openPlan(id)
-          }}
-        >
-          <option value="" disabled hidden>Plans</option>
-          {#each app.plans as p (p.id)}
-            <option value={p.id}>
-              {p.id === app.plan.id ? '✓ ' : ''}{p.name}{p.room ? ' · shared' : ''}
-            </option>
-          {/each}
-        </select>
-        <details class="menu" bind:open={menu} bind:this={menuEl}>
-          <summary class="button" aria-label="Plan actions">⋯</summary>
-          <div class="items">
-            <button onclick={pick(() => app.newPlan())}>New plan</button>
-            <button onclick={pick(() => app.copyPlan())}>Duplicate</button>
-            {#if app.plan.room}
-              <button onclick={pick(stopSharing)}>Stop sharing</button>
-            {/if}
-            <button onclick={pick(() => app.exportPlan())}>Export to file</button>
-            <label class="button">
-              Import from file…
-              <input
-                type="file"
-                accept=".json"
-                hidden
-                onchange={(e) => {
-                  menu = false
-                  importFiles(e.currentTarget.files)
-                  e.currentTarget.value = ''
-                }}
-              />
-            </label>
-            <button class="danger" onclick={pick(removePlan)}>Delete</button>
-          </div>
-        </details>
-        <button
-          class="icon"
-          aria-label="Undo"
-          title="Undo (Ctrl+Z)"
-          disabled={!app.canUndo}
-          onclick={() => app.undo()}
-        >
-          ↶
+<!-- nothing until it is known whether this browser has game data: no flash of the first choice -->
+{#if !app.current}
+  {#if app.started}<Welcome />{/if}
+{:else}
+  <div class="app">
+    <header>
+      <strong class="brand">Bottleneck<span>+</span></strong>
+      <nav>
+        <button class:active={view === 'planner'} onclick={() => (view = 'planner')}>
+          Planner
         </button>
-        <button
-          class="icon"
-          aria-label="Redo"
-          title="Redo (Ctrl+Shift+Z)"
-          disabled={!app.canRedo}
-          onclick={() => app.redo()}
-        >
-          ↷
-        </button>
-        <PlanStatus />
+        <button class:active={view === 'data'} onclick={() => (view = 'data')}>Game data</button>
+      </nav>
+      {#if view === 'planner' && app.plan}
+        <div class="plan">
+          <input
+            class="name"
+            aria-label="Plan name"
+            title="Click to rename"
+            maxlength="80"
+            size={Math.max(6, app.plan.name.length)}
+            value={app.plan.name}
+            onchange={(e) => rename(e.currentTarget)}
+            onkeydown={(e) => {
+              if (e.key === 'Escape') e.currentTarget.value = app.plan?.name ?? ''
+              if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur()
+            }}
+            {@attach flash('name')}
+          />
+          <!-- always shows "Plans": picking one opens it -->
+          <select
+            aria-label="Open a plan"
+            value=""
+            onchange={(e) => {
+              const id = e.currentTarget.value
+              e.currentTarget.value = ''
+              if (id !== app.plan?.id) app.openPlan(id)
+            }}
+          >
+            <option value="" disabled hidden>Plans</option>
+            {#each app.plans as p (p.id)}
+              <option value={p.id}>
+                {p.id === app.plan.id ? '✓ ' : ''}{p.name}{p.room ? ' · shared' : ''}
+              </option>
+            {/each}
+          </select>
+          <details class="menu" bind:open={menu} bind:this={menuEl}>
+            <summary class="button" aria-label="Plan actions">⋯</summary>
+            <div class="items">
+              <button onclick={pick(() => app.newPlan())}>New plan</button>
+              <button onclick={pick(() => app.copyPlan())}>Duplicate</button>
+              {#if app.plan.room}
+                <button onclick={pick(stopSharing)}>Stop sharing</button>
+              {/if}
+              <button onclick={pick(() => app.exportPlan())}>Export to file</button>
+              <label class="button">
+                Import from file…
+                <input
+                  type="file"
+                  accept=".json"
+                  hidden
+                  onchange={(e) => {
+                    menu = false
+                    importFiles(e.currentTarget.files)
+                    e.currentTarget.value = ''
+                  }}
+                />
+              </label>
+              <button class="danger" onclick={pick(removePlan)}>Delete</button>
+            </div>
+          </details>
+          <button
+            class="icon"
+            aria-label="Undo"
+            title="Undo (Ctrl+Z)"
+            disabled={!app.canUndo}
+            onclick={() => app.undo()}
+          >
+            ↶
+          </button>
+          <button
+            class="icon"
+            aria-label="Redo"
+            title="Redo (Ctrl+Shift+Z)"
+            disabled={!app.canRedo}
+            onclick={() => app.redo()}
+          >
+            ↷
+          </button>
+          <PlanStatus />
+        </div>
+      {/if}
+      <span class="spacer"></span>
+      <GameImport />
+    </header>
+
+    {#if app.error}
+      <div class="banner error">
+        <pre>{app.error}</pre>
+        <button onclick={() => (app.error = null)}>Dismiss</button>
       </div>
     {/if}
-    <span class="spacer"></span>
-    <GameImport />
-  </header>
 
-  {#if app.error}
-    <div class="banner error">
-      <pre>{app.error}</pre>
-      <button onclick={() => (app.error = null)}>Dismiss</button>
-    </div>
-  {/if}
-
-  <main>
-    {#if app.current && view === 'data'}
-      {#key app.current.id}<DataBrowser data={app.current} />{/key}
-    {:else if app.current && app.plan}
-      {#key `${app.current.id} ${app.plan.id}`}<Planner data={app.current} plan={app.plan} />{/key}
-    {:else if !app.busy}
-      <div class="empty">
-        {#if app.plan?.room}
-          <h1>“{app.plan.name}” is a shared plan</h1>
-          <p>Everyone in it sees the chain with their own game data: import yours to see it.</p>
-        {:else}
-          <h1>No game data yet</h1>
-        {/if}
-        <p>
-          In Satisfactory with KModelerExporter installed, type <code>/modeler-generate</code> in chat.
-        </p>
-        <p>
-          Then import your game folder, the one Satisfactory is installed in (Steam: Manage → Browse
-          local files). The app takes the export and the buildings' ports from it, here in the
-          browser: nothing is uploaded.
-        </p>
-        <p>
-          A <code>ProductionModeler.kdata</code> dropped here works too, without the ports.
-        </p>
-      </div>
-    {/if}
-  </main>
-</div>
+    <main>
+      {#if view === 'data'}
+        {#key app.current.id}<DataBrowser data={app.current} />{/key}
+      {:else if app.plan}
+        {#key `${app.current.id} ${app.plan.id}`}<Planner
+            data={app.current}
+            plan={app.plan}
+          />{/key}
+      {/if}
+    </main>
+  </div>
+{/if}
 
 <style>
   .app {
@@ -310,15 +301,5 @@
   main {
     flex: 1;
     min-height: 0;
-  }
-  .empty {
-    max-width: 560px;
-    margin: 12vh auto;
-    color: var(--muted);
-    line-height: 1.6;
-  }
-  .empty h1 {
-    color: var(--text);
-    font-size: 20px;
   }
 </style>

@@ -1,9 +1,12 @@
 # Game data
 
-**No game data is bundled.** The user exports from their own running game
-and imports the game folder that holds the export, so data matches their game version, SF+ version and
-mod list. Each source format gets one importer in `src/core/import/` that
-converts it into the internal schema ([architecture.md](architecture.md)).
+**No game data is in the repo or the build.** The user exports from their
+own running game and imports the game folder that holds the export, so
+data matches their game version, SF+ version and mod list. Each source
+format gets one importer in `src/core/import/` that converts it into the
+internal schema ([architecture.md](architecture.md)). Without the game at
+hand, the user takes the [default game data](#default-game-data) the site
+hosts: one such import, published by hand.
 
 ## Sources
 
@@ -151,6 +154,47 @@ takes under 0.1 s in Node and gives:
 
 The pack's id is the export's `dataVersion`. The app keeps only the
 latest import: each one replaces the stored pack before it.
+
+## Default game data
+
+A phone has no game folder to import, so the site hosts one data pack
+anyone can take instead ([ui.md](ui.md#import)). It is the maintainer's
+own import, ports included, and only matches that game version and mod
+list; the user's own import replaces it at any time.
+
+- **Made by** `pnpm default-data "<game folder>"` (`tools/default-data.ts`):
+  the folder's export through `importKdata`, the ports through `readPorts`,
+  as the app's own import does. The pack as JSON and its icons go into one
+  zip, stored, cut into parts of 20 MiB (`src/core/default-data.ts`), and
+  are written to `local-data/default-data.json` in the shape
+  `wrangler kv bulk put` takes. On the SF+ install above (2026-12-09):
+  363 items, 603 recipes, 28 buildings, 384 icons, 22.2 MB in 2 parts.
+- **Kept in** Cloudflare KV, namespace `DEFAULT_DATA`, apart from the repo
+  and the deploy: `meta.json` (the pack's id, when it was published, its
+  mods, how many parts and bytes) and `data.0`, `data.1`, …
+  `pnpm default-data:publish` uploads the file
+  ([build.md](build.md#default-game-data)). KV, not R2: free without a
+  payment card, one command to upload; its 25 MiB a value is why the zip
+  is in parts. Emptying the namespace takes the offer away.
+- **Served by** the Worker at `/default-data/meta.json` and
+  `/default-data/data.<n>`. The app asks for the parts with `?v=<id>`, so
+  they are cached for good and a new publish is fetched anew.
+- **Taken by** the app like an import: it replaces the game data in the
+  browser and is kept in IndexedDB, with `publishedAt` saying it is the
+  default. A later publish shows on the import pin as "Newer default".
+- The app reads it only if the pack's `schemaVersion` is the app's own:
+  after a change of the schema, publish again.
+- Partial picture: checked against a local Worker (`wrangler dev`), not
+  yet on the live site.
+- ponytail: icons go out as exported, 256 px PNGs, most of the 22 MB;
+  scale them down in the script if the download is too slow on a phone.
+
+**Rights:** not settled. Coffee Stain ships `Docs.json` for community
+tools without a license; the mods' data and icons (SF+, KLib,
+FicsitFarming, Refined Power, AB_FluidExtras) are their authors', and no
+license was found for them or for the exporter's output (looked
+2026-12-09). The site is free and for friends; take the data down if an
+author asks.
 
 ## Building geometry
 
@@ -330,7 +374,8 @@ export above:
 ## Test data
 
 - The real export never enters git. Importer tests use small hand-written
-  fixtures in the `.kdata` shape.
+  fixtures in the `.kdata` shape. `local-data/default-data.json`, the
+  default game data as made for upload, stays out of git the same way.
 - For manual checks, copy an export into `local-data/` (gitignored). The
   dev server serves it at `/local-data/ProductionModeler.kdata`.
 - `ports.local.test.ts` reads a real install when `SATISFACTORY_DIR` is set

@@ -23,12 +23,14 @@ Copy-Item tools/kraken-wasm/target/wasm32-unknown-unknown/release/kraken_wasm.wa
 ```powershell
 pnpm install       # after cloning or when package.json changes
 pnpm dev           # dev server at http://localhost:5173
-pnpm dev:relay     # build, then the relay Worker at :8787 (pnpm dev proxies /sync to it)
+pnpm dev:relay     # build, then the Worker at :8787 (pnpm dev proxies /sync and /default-data to it)
 pnpm check         # svelte-check (types + Svelte warnings), tsc for worker/, prettier --check
 pnpm test          # vitest run
 pnpm build         # production build into dist/
 pnpm preview       # serve dist/ locally
 pnpm format        # prettier --write . (whole repo)
+pnpm default-data "<game folder>"   # makes local-data/default-data.json (below)
+pnpm default-data:publish           # uploads it to Cloudflare KV
 ```
 
 ## The gate
@@ -65,7 +67,8 @@ split off the next thing instead.
 The app is served by **Cloudflare Workers** as static files at
 <https://ficsit-bottleneck.bartasos.workers.dev>: `wrangler.jsonc` points
 Cloudflare at `dist/`, and `worker/index.ts` is the relay for shared plans
-([collaboration.md](collaboration.md)). Workers Builds is connected to the
+([collaboration.md](collaboration.md)) and serves the default game data
+(below). Workers Builds is connected to the
 GitHub repo and deploys `main` on every push:
 
 - Build command: `pnpm build` (Node 24 and the pinned pnpm come from the
@@ -79,6 +82,47 @@ Durable Object class needs a new entry in `migrations`; the free plan takes
 `new_sqlite_classes` only. No
 Cloudflare token or secret lives in the repo: the dashboard holds the
 connection.
+
+## Default game data
+
+What the site offers to people without a game folder
+([game-data.md](game-data.md#default-game-data)) is uploaded by hand, from
+the maintainer's PC; no deploy touches it.
+
+Once, to make the KV namespace and write its binding into
+`wrangler.jsonc` (commit and push that change; until then the Worker
+answers 404 and the app offers no default):
+
+```powershell
+pnpm wrangler login
+```
+
+```powershell
+pnpm wrangler kv namespace create DEFAULT_DATA --binding DEFAULT_DATA --update-config
+```
+
+Then, after each new export (`/modeler-generate` in game chat) or a change
+of the pack's schema:
+
+```powershell
+pnpm default-data "C:\Program Files (x86)\Steam\steamapps\common\Satisfactory"
+```
+
+```powershell
+pnpm default-data:publish
+```
+
+The first reads the export and the ports from the game folder (or from
+`SATISFACTORY_DIR` when no folder is given) and takes a few seconds; the
+second replaces what is published. The script runs through Vite
+(`tools/default-data.mjs`), which resolves the app's TypeScript imports
+where Node alone does not.
+
+To try it without publishing, give `wrangler kv bulk put` and
+`wrangler dev` a copy of `wrangler.jsonc` that has the binding with any
+id, with `--local` and the same `--persist-to` folder; `pnpm dev` then
+gets it through its proxy. `pnpm dev:relay` does the same once the
+binding is in `wrangler.jsonc`.
 
 ## Tests
 

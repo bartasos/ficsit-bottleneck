@@ -1,12 +1,15 @@
 # Bottleneck+ — Agent / AI guide
 
 Factory / production planner for **Satisfactory**, built to work with modded
-games, first of all **Satisfactory Plus (SF+)**. No game data is bundled: the
-user exports it from their own running game and imports the game folder, so the app
-always matches their game version, SF+ version and mod list.
+games, first of all **Satisfactory Plus (SF+)**. No game data is in the
+repo: the user exports it from their own running game and imports the game
+folder, so the app matches their game version, SF+ version and mod list;
+or, without the game at hand (a phone), takes the default game data the
+site hosts.
 
 One repo, one app: a static, local-first web app (Svelte 5 + TypeScript +
-Vite), plus a small Cloudflare Worker that relays shared plans. Repo:
+Vite), plus a small Cloudflare Worker that relays shared plans and serves
+the default game data. Repo:
 `github.com/bartasos/ficsit-bottleneck`, live at
 <https://ficsit-bottleneck.bartasos.workers.dev>.
 
@@ -52,7 +55,7 @@ documentation costs more than none.
 | [docs/writing-docs.md](docs/writing-docs.md)   | How docs work here: one topic per file, naming, this table, Markdown style |
 | [docs/stack.md](docs/stack.md)                 | Chosen tools and why, what is deliberately left out, planned additions     |
 | [docs/architecture.md](docs/architecture.md)   | `src/core` vs UI, data flow, internal schema, units, versioning            |
-| [docs/game-data.md](docs/game-data.md)         | Export sources and importers, SF+ gaps, test data (never shipped)          |
+| [docs/game-data.md](docs/game-data.md)         | Export sources and importers, default game data, SF+ gaps, test data       |
 | [docs/roadmap.md](docs/roadmap.md)             | The planner goal, milestones M0–M10 with status and done-when checks       |
 | [docs/planner.md](docs/planner.md)             | The planner's linear programs: supply rules, solve steps, known limits     |
 | [docs/floor-plan.md](docs/floor-plan.md)       | Floor plan: rows of buildings and lines, the chain on one floor; sources   |
@@ -69,9 +72,11 @@ documentation costs more than none.
 
 - **English everywhere:** code, comments, docs, commits, UI. Game items,
   recipes and buildings keep the exact names the game uses.
-- **No game data in the repo.** Not bundled, not committed, not shipped. The
-  dev test data in [docs/game-data.md](docs/game-data.md) has no license — it
-  stays outside the repo.
+- **No game data in the repo.** Not committed, not in the build. The
+  default game data is published by hand to Cloudflare KV, apart from the
+  repo and the deploy
+  ([docs/game-data.md](docs/game-data.md#default-game-data)); the dev test
+  data has no license and stays outside the repo.
 - **Importers convert into the internal schema.** Nothing outside
   `src/core/import/` reads an exporter's format. See
   [docs/architecture.md](docs/architecture.md).
@@ -92,6 +97,7 @@ local-data/        real game exports for manual checks (gitignored)
 src/
   core/            framework-free TypeScript: schema, importers, solver
     pack.ts        internal schema (data pack) and its helpers
+    default-data.ts  the hosted default game data: a pack and icons in parts
     import/        one importer per export format
       game-files/  ports from the game folder: IoStore, packages, the walk
     planner.ts     builds a production chain (linear programs)
@@ -109,8 +115,10 @@ src/
   sync.svelte.ts   live connection of a shared plan (Yjs)
   solver.ts        loads the HiGHS solver
   main.ts          entry point
-tools/kraken-wasm/ Rust source of the Oodle decoder (game-files/kraken.wasm)
-worker/            Cloudflare Worker: the relay for shared plans
+tools/
+  default-data.ts  makes the default game data from a game folder
+  kraken-wasm/     Rust source of the Oodle decoder (game-files/kraken.wasm)
+worker/            Cloudflare Worker: relay for shared plans, default game data
 index.html
 vite.config.ts
 wrangler.jsonc     Cloudflare: static files and the Worker

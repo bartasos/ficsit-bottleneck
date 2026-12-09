@@ -12,6 +12,8 @@ export type StoredPack = {
   icons: Map<string, Blob>
   /** Absent in packs stored before it was kept. */
   warnings?: ImportWarnings
+  /** When the default game data was published, if this is it and not the user's own import. */
+  publishedAt?: number
 }
 
 export type PackSummary = Pick<StoredPack, 'id' | 'importedAt'>

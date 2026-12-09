@@ -1,5 +1,6 @@
 import { untrack } from 'svelte'
 import type { Clip } from './core/hand'
+import type { DefaultMeta } from './core/default-data'
 import { indexPack, PACK_SCHEMA_VERSION, type DataPack, type PackIndex } from './core/pack'
 import {
   blankPlan,
@@ -39,6 +40,8 @@ export type LoadedPack = {
   id: string
   importedAt: number
   warnings: ImportWarnings
+  /** Set when this is the default game data: when that was published. */
+  publishedAt?: number
   pack: DataPack
   index: PackIndex
   /** Object URL per icon path. */
@@ -93,20 +96,29 @@ const EXPORT = 'FactoryGame/KMods/ModelerExport/ProductionModeler.kdata'
 const MAKE_EXPORT =
   'In Satisfactory with KModelerExporter installed, type /modeler-generate in chat, then import the folder again.'
 
+const toStored = (
+  pack: DataPack,
+  icons: Map<string, Uint8Array>,
+  warnings: string[],
+): StoredPack => ({
+  id: pack.source.dataVersion,
+  importedAt: Date.now(),
+  pack,
+  icons: new Map(
+    [...icons].map(([path, png]) => [path, new Blob([png as BlobPart], { type: 'image/png' })]),
+  ),
+  warnings: { export: warnings, folder: [] },
+})
+
 async function readExport(file: File): Promise<StoredPack> {
   const bytes = new Uint8Array(await file.arrayBuffer())
   const { importKdata } = await import('./core/import/kdata')
   const { pack, icons, warnings } = importKdata(bytes)
-  return {
-    id: pack.source.dataVersion,
-    importedAt: Date.now(),
-    pack,
-    icons: new Map(
-      [...icons].map(([path, png]) => [path, new Blob([png as BlobPart], { type: 'image/png' })]),
-    ),
-    warnings: { export: warnings, folder: [] },
-  }
+  return toStored(pack, icons, warnings)
 }
+
+/** The default game data's address on the Worker (docs/game-data.md#default-game-data). */
+const DEFAULT_DATA = '/default-data'
 
 async function readFolderPorts(picked: File[], machineIds: string[]) {
   const [{ readPorts }, { loadKraken }, wasm] = await Promise.all([
@@ -125,6 +137,10 @@ async function readFolderPorts(picked: File[], machineIds: string[]) {
 
 class AppState {
   current = $state.raw<LoadedPack | null>(null)
+  /** The default game data on offer; null while none is known of. */
+  defaultData = $state.raw<DefaultMeta | null>(null)
+  /** Once what this browser holds is loaded: until then nobody knows whether there is game data. */
+  started = $state(false)
   busy = $state(false)
   error = $state<string | null>(null)
   plans = $state.raw<PlanSummary[]>([])
@@ -151,12 +167,41 @@ class AppState {
   private last: Shared | null = null
 
   async init() {
+    void this.findDefault()
     await this.guard(async () => {
       // packs stored before imports replaced each other: the open one, else the newest
       const id = localStorage.getItem(CURRENT_KEY) ?? (await listPacks())[0]?.id
       if (id) await this.open(id)
       await this.openPlans()
       await this.joinLink()
+    })
+    this.started = true
+  }
+
+  private async findDefault() {
+    try {
+      const res = await fetch(`${DEFAULT_DATA}/meta.json`)
+      if (res.ok) this.defaultData = await res.json()
+    } catch {
+      // offline, none published, or no Worker behind `pnpm dev`: the default is just not offered
+    }
+  }
+
+  /** Downloads the default game data and keeps it like an import, in place of the game data here. */
+  useDefault() {
+    const meta = this.defaultData
+    if (!meta) return
+    return this.guard(async () => {
+      const [{ readDefaultParts }, ...parts] = await Promise.all([
+        import('./core/default-data'),
+        ...Array.from({ length: meta.parts }, async (_, i) => {
+          const res = await fetch(`${DEFAULT_DATA}/data.${i}?v=${encodeURIComponent(meta.id)}`)
+          if (!res.ok) throw new Error(`Downloading the default game data failed (${res.status})`)
+          return new Uint8Array(await res.arrayBuffer())
+        }),
+      ])
+      const { pack, icons } = readDefaultParts(parts)
+      await this.keepPack({ ...toStored(pack, icons, []), publishedAt: meta.publishedAt })
     })
   }
 
@@ -475,12 +520,15 @@ class AppState {
       id: stored.id,
       importedAt: stored.importedAt,
       warnings: stored.warnings ?? { export: [], folder: [] },
+      publishedAt: stored.publishedAt,
       pack: stored.pack,
       index: indexPack(stored.pack),
       iconUrls: new Map([...stored.icons].map(([path, blob]) => [path, URL.createObjectURL(blob)])),
     }
     if (stored) localStorage.setItem(CURRENT_KEY, stored.id)
     else localStorage.removeItem(CURRENT_KEY)
+    // asks the browser not to clear game data and plans when the disk runs short; it may say no
+    if (stored) void navigator.storage?.persist?.()
   }
 
   private async guard(work: () => Promise<void>) {

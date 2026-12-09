@@ -15,7 +15,9 @@
     "preview": "vite preview",
     "check": "svelte-check && tsc -p worker && prettier --check .",
     "format": "prettier --write .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "default-data": "node tools/default-data.mjs",
+    "default-data:publish": "wrangler kv bulk put local-data/default-data.json --binding DEFAULT_DATA --remote"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261201.1",

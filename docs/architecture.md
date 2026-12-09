@@ -19,7 +19,8 @@
 - **`worker/`** — the Cloudflare Worker: the relay for shared plans
   ([collaboration.md](collaboration.md)). It moves and stores Yjs updates
   and knows nothing of plans; the static files come from `dist/` without
-  it.
+  it. It also hands out the default game data from KV, as stored
+  ([game-data.md](game-data.md#default-game-data)).
 
 The split keeps the expensive-to-get-right logic independent of the canvas
 library, and lets the solver run in a Web Worker without touching the UI.
@@ -38,7 +39,9 @@ game export file ──► importer ──► data pack ──► plan ──►
    items, recipes, machines, unlocks in the internal schema. One importer
    per source format; nothing else reads an exporter's format. From the
    same folder the machines' ports are added to the pack
-   ([game-data.md](game-data.md#the-games-files)).
+   ([game-data.md](game-data.md#the-games-files)). The default game data
+   is such a pack, made ahead and downloaded instead
+   (`src/core/default-data.ts`).
 3. A **plan** (`src/core/plans.ts`) is what the user asked for —
    resources, products, tier, building rates, other plans used as
    buildings — and how they grouped the chain into modules; items and
@@ -113,10 +116,16 @@ A name carries its unit where it is not obvious: `durationSec`,
 A data pack carries `schemaVersion` (our schema), its source (format,
 format version and the export's `dataVersion`) and its mod list; storage
 adds the import time and what the import warned about, for the
-[import pin](ui.md#import). A stored pack with an older `schemaVersion` is
-not loaded: the user imports again.
+[import pin](ui.md#import), and for the default game data when it was
+published. A stored pack with an older `schemaVersion` is not loaded: the
+user chooses game data again.
 
 Plans are kept in IndexedDB (store `plans`) and saved on every change.
+Game data and plans live in this browser only, until there are accounts:
+they survive closing it, and the app asks the browser to keep them when
+the disk runs short (`navigator.storage.persist()`; a browser may say
+no). Clearing the site's data, or a private window, loses them: a plan
+file is the backup.
 
 - A plan carries a **stamp**: for each recipe of its chain as last seen,
   the name and a hash of its rates and buildings. Opened with game data

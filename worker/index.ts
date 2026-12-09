@@ -1,9 +1,14 @@
 // The collaboration relay (docs/collaboration.md): one Durable Object per shared plan
 // keeps its Yjs state and passes every edit on to everyone else in the room.
+// Also hands out the default game data from KV (docs/game-data.md#default-game-data).
 import { DurableObject } from 'cloudflare:workers'
 import * as Y from 'yjs'
 
-type Env = { ROOMS: DurableObjectNamespace<PlanRoom> }
+/** `DEFAULT_DATA` is absent until its KV namespace is made (docs/build.md#default-game-data). */
+type Env = { ROOMS: DurableObjectNamespace<PlanRoom>; DEFAULT_DATA?: KVNamespace }
+
+/** The hosted default game data (docs/game-data.md#default-game-data): what it is, and its parts. */
+const DEFAULT_DATA = /^\/default-data\/(meta\.json|data\.\d+)$/
 
 /** A room is named by the share link's key: a random UUID. */
 const ROOM = /^\/sync\/([0-9a-f-]{36})$/
@@ -92,8 +97,22 @@ export class PlanRoom extends DurableObject<Env> {
 }
 
 export default {
-  fetch(request, env) {
-    const room = ROOM.exec(new URL(request.url).pathname)?.[1]
+  async fetch(request, env) {
+    const { pathname } = new URL(request.url)
+    const key = DEFAULT_DATA.exec(pathname)?.[1]
+    if (key) {
+      const value = await env.DEFAULT_DATA?.get(key, 'stream')
+      if (!value) return new Response('Not found', { status: 404 })
+      const meta = key === 'meta.json'
+      return new Response(value, {
+        headers: {
+          'content-type': meta ? 'application/json' : 'application/octet-stream',
+          // a part is asked for with its pack's id (?v=), so it never changes under one address
+          'cache-control': meta ? 'no-cache' : 'public, max-age=31536000, immutable',
+        },
+      })
+    }
+    const room = ROOM.exec(pathname)?.[1]
     if (!room) return new Response('Not found', { status: 404 })
     return env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(request)
   },

@@ -1,10 +1,31 @@
-// Cloudflare Workers: the build output as static files, plus the collaboration relay (docs/build.md#deploy)
+// Cloudflare Workers: the build output as static files, plus the collaboration relay and the
+// default game data in KV (docs/build.md#deploy)
 {
   "name": "ficsit-bottleneck",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./dist" },
-  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "PlanRoom" }] },
+  "assets": {
+    "directory": "./dist",
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ROOMS",
+        "class_name": "PlanRoom",
+      },
+    ],
+  },
   // the free plan takes SQLite-backed Durable Objects only
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PlanRoom"] }],
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["PlanRoom"],
+    },
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "DEFAULT_DATA",
+      "id": "47e01b6805114444853375b1a831ae01",
+    },
+  ],
 }

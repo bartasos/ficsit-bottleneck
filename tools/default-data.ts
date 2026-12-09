@@ -1,0 +1,53 @@
+// Makes the default game data (docs/game-data.md#default-game-data) from a Satisfactory
+// install: KModelerExporter's export and the buildings' ports, as the app's own import does,
+// written as one file for `wrangler kv bulk put`. Run by `pnpm default-data <game folder>`.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { defaultParts } from '../src/core/default-data'
+import { loadKraken } from '../src/core/import/game-files/kraken'
+import { nodeFiles } from '../src/core/import/game-files/node-files'
+import { readPorts } from '../src/core/import/game-files/ports'
+import { importKdata } from '../src/core/import/kdata'
+
+const OUT = 'local-data/default-data.json'
+
+export async function main(dir: string | undefined) {
+  if (!dir) throw new Error('Usage: pnpm default-data "<the folder Satisfactory is installed in>"')
+  const kdata = join(dir, 'FactoryGame/KMods/ModelerExport/ProductionModeler.kdata')
+  if (!existsSync(kdata)) {
+    throw new Error(
+      `${kdata} is missing: type /modeler-generate in game chat, then run this again.`,
+    )
+  }
+  const { pack: exported, icons, warnings } = importKdata(readFileSync(kdata))
+  const wasm = readFileSync('src/core/import/game-files/kraken.wasm')
+  const read = await readPorts(
+    nodeFiles(dir),
+    await loadKraken(wasm),
+    exported.machines.map((m) => m.id),
+  )
+  const machines = exported.machines.map((m) => ({ ...m, ports: read.ports.get(m.id) }))
+  const { meta, parts } = defaultParts({ ...exported, machines }, icons)
+
+  const entries = [
+    { key: 'meta.json', value: JSON.stringify(meta) },
+    ...parts.map((part, i) => ({
+      key: `data.${i}`,
+      value: Buffer.from(part).toString('base64'),
+      base64: true,
+    })),
+  ]
+  mkdirSync('local-data', { recursive: true })
+  writeFileSync(OUT, JSON.stringify(entries))
+
+  for (const w of [...warnings, ...read.warnings]) console.warn(`Warning: ${w}`)
+  const withPorts = machines.filter((m) => m.ports?.length).length
+  console.log(
+    [
+      `${OUT} written: ${exported.items.length} items, ${exported.recipes.length} recipes, ` +
+        `${machines.length} buildings (${withPorts} with ports), ${icons.size} icons`,
+      `${(meta.bytes / 1024 / 1024).toFixed(1)} MB in ${meta.parts} part(s) · ${meta.mods.join(', ')}`,
+      'Publish it with: pnpm default-data:publish',
+    ].join('\n'),
+  )
+}

@@ -2,8 +2,10 @@
 
 Goal: modern, fast, lightweight. A single-page app served as static files:
 data comes from files the user imports, plans are stored in the browser.
-The only server code is the relay that passes shared plans' edits along
-([collaboration.md](collaboration.md)).
+The only server code is the Worker: the relay that passes shared plans'
+edits along ([collaboration.md](collaboration.md)), and a route that
+hands out the default game data
+([game-data.md](game-data.md#default-game-data)).
 
 ## In use
 
@@ -24,6 +26,7 @@ The only server code is the relay that passes shared plans' edits along
 | **HiGHS** (`highs`, WebAssembly)        | LP solver         | The planner is a sequence of linear programs ([planner.md](planner.md)); fast and exact                                                  |
 | **oozextract** (Rust, WebAssembly)      | Oodle decoder     | The game's files are Oodle Kraken; a Rust port of ooz, wrapped in `tools/kraken-wasm/`. The built `.wasm` is committed: no Rust to build |
 | **Cloudflare Workers** (static assets)  | Hosting           | Free, deploys from GitHub on push ([build.md](build.md#deploy)); a Durable Object in the same Worker relays shared plans                 |
+| **Cloudflare KV**                       | Default game data | Free without a payment card (R2 asks for one), one command uploads it; holds the pack in parts under its 25 MiB a value                  |
 | **Yjs**                                 | Shared plans      | A CRDT: edits from several people merge in every browser alike, so the relay only stores and passes on updates                           |
 | **Wrangler**                            | Worker tooling    | Runs the relay locally (`wrangler dev`) and deploys the Worker; pinned so local and Cloudflare builds use the same version               |
 

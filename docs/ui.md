@@ -54,10 +54,22 @@ browser, nothing is uploaded. A `.kdata` dropped on the window still
 imports, without ports. The app keeps only the latest import: each one
 replaces the game data before it, so there is no game data picker.
 
-- **Without game data,** the top right holds the import button, primary.
-- **With game data,** it holds only the **import pin**: "Import ✓" (green
-  tick) while nothing is missing; "Import · No ports" or "Import · n
-  warnings" in accent when something is. Hovering it, or focusing it,
+- **Without game data,** the app is one screen and nothing else
+  (`Welcome.svelte`): two choices side by side, one under the other on a
+  narrow screen. "Use the default game data" names its mods, its date and
+  the size of the download
+  ([game-data.md](game-data.md#default-game-data)); it is disabled, with
+  "None is available right now", when the site has none. "Import my own
+  game folder" is the folder picker, with how to make the export. The
+  choice is not stored as such: the game data it brings is, so the screen
+  shows again only when the browser has none. Errors show under the
+  choices; a `.kdata` dropped there imports too. Nothing is drawn until
+  the browser's stored game data is looked up, so the screen never
+  flashes for someone who has some.
+- **With game data,** the top right holds the **import pin**: "Import ✓" (green
+  tick) while nothing is missing; "Import · No ports", "Import · n
+  warnings" or "Import · Newer default" (the default game data was
+  published again since it was taken) in accent when something is. Hovering it, or focusing it,
   opens what was imported: the game data (items, recipes, buildings,
   import time, mods, n of m buildings with footprints) and its warnings;
   the building ports (n of m
@@ -65,8 +77,11 @@ replaces the game data before it, so there is no game data picker.
   read warned about (no export in the folder, mods the folder lacks,
   buildings it couldn't read). At the bottom, the import button again,
   with when to use it (after a new export, or another install) and how to
-  make the export. The warnings are kept with the game data, so they
-  survive a reload.
+  make the export; under it "Use the default game data" for someone on
+  their own import, or "Update the default game data" when a newer one
+  was published. The default says "The default game data, as of" its date
+  in place of the import time. The warnings are kept with the game data,
+  so they survive a reload.
 - **Errors** (nothing usable in the folder) still come up in the red
   banner under the top bar.
 
