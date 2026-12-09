@@ -7,8 +7,8 @@ import * as Y from 'yjs'
 /** `DEFAULT_DATA` is absent until its KV namespace is made (docs/build.md#default-game-data). */
 type Env = { ROOMS: DurableObjectNamespace<PlanRoom>; DEFAULT_DATA?: KVNamespace }
 
-/** The hosted default game data (docs/game-data.md#default-game-data): what it is, and its parts. */
-const DEFAULT_DATA = /^\/default-data\/(meta\.json|data\.\d+)$/
+/** The hosted default game data (docs/game-data.md#default-game-data): what it is, its parts, and icons on their own. */
+const DEFAULT_DATA = /^\/default-data\/(meta\.json|(?:data|art)\.\d+)$/
 
 /** A room is named by the share link's key: a random UUID. */
 const ROOM = /^\/sync\/([0-9a-f-]{36})$/
@@ -106,7 +106,11 @@ export default {
       const meta = key === 'meta.json'
       return new Response(value, {
         headers: {
-          'content-type': meta ? 'application/json' : 'application/octet-stream',
+          'content-type': meta
+            ? 'application/json'
+            : key.startsWith('art')
+              ? 'image/png'
+              : 'application/octet-stream',
           // a part is asked for with its pack's id (?v=), so it never changes under one address
           'cache-control': meta ? 'no-cache' : 'public, max-age=31536000, immutable',
         },

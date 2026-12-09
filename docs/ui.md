@@ -55,8 +55,24 @@ imports, without ports. The app keeps only the latest import: each one
 replaces the game data before it, so there is no game data picker.
 
 - **Without game data,** the app is one screen and nothing else
-  (`Welcome.svelte`): two choices side by side, one under the other on a
-  narrow screen. "Use the default game data" names its mods, its date and
+  (`Welcome.svelte`), centred under a faint accent glow: the name large,
+  a line on what the app does, then two choices side by side, one under
+  the other on a narrow screen. Each choice is one big button: a raised
+  card with a tag, a title, its details and a pill at the bottom saying
+  what a click does; it lifts with an accent edge on hover or focus. The
+  default is the primary one: accent border, filled pill. Behind it all,
+  when the site has default game data, 24 of its building and item icons
+  ([game-data.md](game-data.md#default-game-data)), others on every
+  visit: one to a cell of a 6 × 4 grid, each a little off, turned up to
+  12°, greyed, at 10 %. The grid is a 3 : 2 sheet that covers the window
+  as a background image would, centred, the icons 4.5–9 % of its width:
+  resizing the window scales or crops them together, and none moves
+  against another. Each falls
+  80 px into place as it loads (900 ms). Every 1.8 s one of them, picked
+  at random, falls another 80 px and fades out while a new one drops
+  into its cell. Under `prefers-reduced-motion` they show at once and
+  stay.
+  "Use the default game data" names its mods, its date and
   the size of the download
   ([game-data.md](game-data.md#default-game-data)); it is disabled, with
   "None is available right now", when the site has none. "Import my own

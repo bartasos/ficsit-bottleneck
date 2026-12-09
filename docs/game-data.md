@@ -169,16 +169,23 @@ list; the user's own import replaces it at any time.
   are written to `local-data/default-data.json` in the shape
   `wrangler kv bulk put` takes. On the SF+ install above (2026-12-09):
   363 items, 603 recipes, 28 buildings, 384 icons, 22.2 MB in 2 parts.
+  Each building's and item's icon is written once more on its own, as
+  `art.<n>` (384 of them), for the
+  [welcome screen's backdrop](ui.md#import): it shows a few before
+  anything is downloaded.
 - **Kept in** Cloudflare KV, namespace `DEFAULT_DATA`, apart from the repo
   and the deploy: `meta.json` (the pack's id, when it was published, its
-  mods, how many parts and bytes) and `data.0`, `data.1`, …
+  mods, how many parts, bytes and `art` icons), `data.0`, `data.1`, … and
+  `art.0`, `art.1`, … A publish is one write per key, about 390 of KV's
+  1,000 free writes a day.
   `pnpm default-data:publish` uploads the file
   ([build.md](build.md#default-game-data)). KV, not R2: free without a
   payment card, one command to upload; its 25 MiB a value is why the zip
   is in parts. Emptying the namespace takes the offer away.
 - **Served by** the Worker at `/default-data/meta.json` and
-  `/default-data/data.<n>`. The app asks for the parts with `?v=<id>`, so
-  they are cached for good and a new publish is fetched anew.
+  `/default-data/data.<n>`, and the icons at `/default-data/art.<n>` as
+  PNGs. The app asks for parts and icons with `?v=<id>`, so they are
+  cached for good and a new publish is fetched anew.
 - **Taken by** the app like an import: it replaces the game data in the
   browser and is kept in IndexedDB, with `publishedAt` saying it is the
   default. A later publish shows on the import pin as "Newer default".

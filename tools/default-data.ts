@@ -27,15 +27,17 @@ export async function main(dir: string | undefined) {
     exported.machines.map((m) => m.id),
   )
   const machines = exported.machines.map((m) => ({ ...m, ports: read.ports.get(m.id) }))
-  const { meta, parts } = defaultParts({ ...exported, machines }, icons)
+  const { meta, parts, art } = defaultParts({ ...exported, machines }, icons)
 
+  const binary = (key: string, value: Uint8Array) => ({
+    key,
+    value: Buffer.from(value).toString('base64'),
+    base64: true,
+  })
   const entries = [
     { key: 'meta.json', value: JSON.stringify(meta) },
-    ...parts.map((part, i) => ({
-      key: `data.${i}`,
-      value: Buffer.from(part).toString('base64'),
-      base64: true,
-    })),
+    ...parts.map((part, i) => binary(`data.${i}`, part)),
+    ...art.map((png, i) => binary(`art.${i}`, png)),
   ]
   mkdirSync('local-data', { recursive: true })
   writeFileSync(OUT, JSON.stringify(entries))
@@ -46,7 +48,7 @@ export async function main(dir: string | undefined) {
     [
       `${OUT} written: ${exported.items.length} items, ${exported.recipes.length} recipes, ` +
         `${machines.length} buildings (${withPorts} with ports), ${icons.size} icons`,
-      `${(meta.bytes / 1024 / 1024).toFixed(1)} MB in ${meta.parts} part(s) · ${meta.mods.join(', ')}`,
+      `${(meta.bytes / 1024 / 1024).toFixed(1)} MB in ${meta.parts} part(s), ${art.length} icons on their own · ${meta.mods.join(', ')}`,
       'Publish it with: pnpm default-data:publish',
     ].join('\n'),
   )
