@@ -111,7 +111,7 @@ export default {
             : key.startsWith('art')
               ? 'image/png'
               : 'application/octet-stream',
-          // a part is asked for with its pack's id (?v=), so it never changes under one address
+          // a part is asked for with when it was published (?v=), so it never changes under one address
           'cache-control': meta ? 'no-cache' : 'public, max-age=31536000, immutable',
         },
       })

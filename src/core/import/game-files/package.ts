@@ -304,6 +304,10 @@ class PropertyReader {
       case 'EnumProperty':
       case 'NameProperty':
         return this.name()
+      case 'IntProperty':
+        return b.i32()
+      case 'FloatProperty':
+        return b.f32()
       case 'ObjectProperty':
       case 'ClassProperty':
         return { ref: b.i32() }
@@ -329,6 +333,12 @@ class PropertyReader {
     const b = this.b
     if (name === 'Vector') return { X: b.f64(), Y: b.f64(), Z: b.f64() }
     if (name === 'Rotator') return { Pitch: b.f64(), Yaw: b.f64(), Roll: b.f64() }
+    if (name === 'RichCurveKey') {
+      b.skip(3) // interpolation, tangent and tangent weight modes
+      const key = { Time: b.f32(), Value: b.f32() }
+      b.skip(16) // arrive and leave tangents with their weights
+      return key
+    }
     return native ? undefined : this.tagged()
   }
 }

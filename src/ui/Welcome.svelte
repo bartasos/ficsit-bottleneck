@@ -51,7 +51,7 @@
   <div class="sheet">
     {#each art as a (a.n)}
       <img
-        src="/default-data/art.{a.n}?v={encodeURIComponent(meta?.id ?? '')}"
+        src="/default-data/art.{a.n}?v={meta?.publishedAt}"
         alt=""
         style="left: {a.left}%; top: {a.top}%; width: {a.size}%; --turn: {a.turn}deg; --wait: {a.wait}ms"
         onload={(e) => e.currentTarget.classList.add('in')}

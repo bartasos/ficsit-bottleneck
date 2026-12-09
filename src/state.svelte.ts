@@ -1,6 +1,7 @@
 import { untrack } from 'svelte'
 import type { Clip } from './core/hand'
 import type { DefaultMeta } from './core/default-data'
+import type { FolderData } from './core/import/game-files/folder'
 import { indexPack, PACK_SCHEMA_VERSION, type DataPack, type PackIndex } from './core/pack'
 import {
   blankPlan,
@@ -110,19 +111,20 @@ const toStored = (
   warnings: { export: warnings, folder: [] },
 })
 
-async function readExport(file: File): Promise<StoredPack> {
+/** The export as game data, with what the game folder adds to it when it was picked. */
+async function readExport(file: File, folder?: FolderData): Promise<StoredPack> {
   const bytes = new Uint8Array(await file.arrayBuffer())
   const { importKdata } = await import('./core/import/kdata')
-  const { pack, icons, warnings } = importKdata(bytes)
+  const { pack, icons, warnings } = importKdata(bytes, folder)
   return toStored(pack, icons, warnings)
 }
 
 /** The default game data's address on the Worker (docs/game-data.md#default-game-data). */
 const DEFAULT_DATA = '/default-data'
 
-async function readFolderPorts(picked: File[], machineIds: string[]) {
-  const [{ readPorts }, { loadKraken }, wasm] = await Promise.all([
-    import('./core/import/game-files/ports'),
+async function openPicked(picked: File[]) {
+  const [{ openFolder }, { loadKraken }, wasm] = await Promise.all([
+    import('./core/import/game-files/folder'),
     import('./core/import/game-files/kraken'),
     fetch(krakenUrl).then((r) => r.arrayBuffer()),
   ])
@@ -132,7 +134,7 @@ async function readFolderPorts(picked: File[], machineIds: string[]) {
     read: async (offset: number, length: number) =>
       new Uint8Array(await f.slice(offset, offset + length).arrayBuffer()),
   }))
-  return readPorts(files, await loadKraken(wasm), machineIds)
+  return openFolder(files, await loadKraken(wasm))
 }
 
 class AppState {
@@ -195,7 +197,9 @@ class AppState {
       const [{ readDefaultParts }, ...parts] = await Promise.all([
         import('./core/default-data'),
         ...Array.from({ length: meta.parts }, async (_, i) => {
-          const res = await fetch(`${DEFAULT_DATA}/data.${i}?v=${encodeURIComponent(meta.id)}`)
+          // by when it was published, not the pack's id: the same export published again
+          // (a new reader, another schema) has other parts under the same id
+          const res = await fetch(`${DEFAULT_DATA}/data.${i}?v=${meta.publishedAt}`)
           if (!res.ok) throw new Error(`Downloading the default game data failed (${res.status})`)
           return new Uint8Array(await res.arrayBuffer())
         }),
@@ -464,8 +468,17 @@ class AppState {
     return this.guard(async () => {
       const exported = picked.find((f) => f.webkitRelativePath.endsWith(EXPORT))
       const notes: string[] = []
+      // the folder first: what it holds besides the export goes into the export's import
+      let folder: Awaited<ReturnType<typeof openPicked>> | undefined
+      let unread: string | undefined
+      try {
+        folder = await openPicked(picked)
+      } catch (e) {
+        if (!exported) throw e
+        unread = `Ports not read: ${e instanceof Error ? e.message : String(e)}`
+      }
       let stored = exported
-        ? await readExport(exported)
+        ? await readExport(exported, folder?.data)
         : this.current && (await loadPack(this.current.id))
       if (!stored)
         throw new Error(`No game data in this folder: ${EXPORT} is missing. ${MAKE_EXPORT}`)
@@ -476,21 +489,16 @@ class AppState {
         )
       }
       const pack = stored.pack
-      try {
-        const { ports, mods, warnings } = await readFolderPorts(
-          picked,
-          pack.machines.map((m) => m.id),
-        )
+      if (folder) {
+        const { ports, warnings } = await folder.ports(pack.machines.map((m) => m.id))
+        const mods = folder.mods
         const missing = pack.mods.filter((m) => m !== 'FactoryGame' && !mods.includes(m))
         if (missing.length)
           notes.push(`The folder lacks mods this game data uses: ${missing.join(', ')}`)
-        notes.push(...warnings)
+        notes.push(...folder.warnings, ...warnings)
         const machines = pack.machines.map((m) => ({ ...m, ports: ports.get(m.id) }))
         stored = { ...stored, pack: { ...pack, machines } }
-      } catch (e) {
-        if (!exported) throw e
-        notes.push(`Ports not read: ${e instanceof Error ? e.message : String(e)}`)
-      }
+      } else if (unread) notes.push(unread)
       await this.keepPack({
         ...stored,
         warnings: { export: stored.warnings?.export ?? [], folder: notes },

@@ -99,7 +99,7 @@ src/
     pack.ts        internal schema (data pack) and its helpers
     default-data.ts  the hosted default game data: a pack and icons in parts
     import/        one importer per export format
-      game-files/  ports from the game folder: IoStore, packages, the walk
+      game-files/  ports, Filtrator and boiler recipes from the game folder: IoStore, packages
     planner.ts     builds a production chain (linear programs)
     graph.ts       the chain as nodes and connections, and its layout
     layout.ts      the floor plan's rows: buildings side by side, a line per item

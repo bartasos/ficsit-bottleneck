@@ -150,6 +150,10 @@ Everything the export gives rates for is planned like any recipe
   its card, within the export's range.
 - Turbines: Power is a product in MW; a turbine runs at full RPM and needs
   the Steam (or Energized Slug Slime) for it.
+- Boilers on heaters, the Filtrator: read from the game folder, as the
+  export has no rates for them
+  ([game-data.md](game-data.md#the-games-files)). Generators that burn a
+  fuel: from the export, by the base game's rule.
 
 The rest has no rates in the export, so it moved to _Waiting on export
 data_ below.
@@ -269,10 +273,10 @@ blueprint anyway.
 
 - **Waiting on export data** (KModelerExporter marks these unsupported or
   leaves them out):
-  - Boilers and heaters: heater fuel use and heat per fuel are not
-    exported, so Steam made by them stays a material to supply.
   - Farming platform, Harvester and plot modules: plots run at ideal rates.
-  - Slug Hatchery / Terrarium: no recipes or profiles exported.
+  - Slug Hatchery / Terrarium: recipes made from the export's item records
+    ([game-data.md](game-data.md#slugs)); the chance of another slug, and
+    the heat and humidity modules, are not modelled.
   - Modular Miner heads, boosters and modules: profiles exported, the rate
     formula is not; part of planning extractors per resource node, which
     the planner doesn't do yet (resources are rates you have).

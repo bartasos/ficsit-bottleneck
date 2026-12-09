@@ -177,6 +177,8 @@ function kdata(overrides: Record<string, unknown> = {}) {
         {
           id: '/Game/Buildable/Build_Unused',
           name: 'Unused',
+          className: 'KLBuildableCleaner',
+          progressionIds: [T2],
           icon: null,
           clock: { min: '1', max: '1' },
           power: { consumption: { average: '0' }, exponent: '1' },
@@ -310,6 +312,226 @@ describe('importKdata', () => {
     expect(byId.has('Recipe_Building')).toBe(false)
     expect(byId.has('Recipe_Ghost')).toBe(false)
     expect(warnings).toEqual([expect.stringContaining('Desc_Nope')])
+  })
+
+  it('adds the Filtrator’s fluids read from the game folder as its recipes', () => {
+    const slot = (itemId: string, amount: number, seconds: number) => ({ itemId, amount, seconds })
+    const filtrations = [
+      {
+        id: '/Mod/AssetDatas/Cleaner/PDA_Water',
+        fluidIn: slot(WATER.toLowerCase(), 4, 6),
+        fluidOut: null,
+        solids: [slot(ORE, 2, 3), slot(ORE, 2, 3), slot(INGOT, 2, 6)],
+        filter: slot(ROTOR, 1, 2),
+      },
+      {
+        id: '/Mod/AssetDatas/Cleaner/PDA_Nope',
+        fluidIn: slot(WATER, 4, 6),
+        fluidOut: slot('/Game/Parts/Desc_Nope', 1, 6),
+        solids: [],
+        filter: null,
+      },
+    ]
+    const read = importKdata(kdata(), { filtrations })
+    const made = read.pack.recipes.find((r) => r.id === '/Mod/AssetDatas/Cleaner/PDA_Water')
+    expect(made).toMatchObject({
+      name: 'Water (Unused)',
+      inputs: [
+        { itemId: WATER, ratePerMin: 40 },
+        { itemId: ROTOR, ratePerMin: 30 },
+      ],
+      outputs: [
+        { itemId: ORE, ratePerMin: 80 },
+        { itemId: INGOT, ratePerMin: 20 },
+      ],
+      machineIds: ['/Game/Buildable/Build_Unused'],
+      mod: 'Mod',
+    })
+    expect(made?.unlocks.map((u) => [u.kind, u.tier])).toEqual([['milestone', 2]])
+    expect(read.pack.machines.some((m) => m.name === 'Unused')).toBe(true)
+    expect(read.warnings).toContainEqual(expect.stringContaining('PDA_Nope skipped'))
+    // without the folder the building has nothing to run and stays out
+    expect(pack.machines.some((m) => m.name === 'Unused')).toBe(false)
+  })
+
+  it('pairs each boiler with each heater fuel read from the game folder', () => {
+    const file = kdata({
+      'catalog/machines.json': {
+        machines: [
+          machine('/RP/Build_BoilerMk1', { className: 'RPMPBoilerBuilding', progressionIds: [T0] }),
+          machine('/RP/Build_CoalHeater', {
+            className: 'RPMPHeaterBuilding',
+            progressionIds: [T2],
+          }),
+        ],
+      },
+    })
+    const burn = { heater: 'Coal', fuel: { itemId: ORE, amount: 1 }, seconds: 4 }
+    const read = importKdata(file, {
+      boilings: [
+        {
+          id: '/Mod/Boiler/Water',
+          tier: 1,
+          input: { itemId: WATER, amount: 1500 },
+          output: { itemId: INGOT, amount: 3 },
+          seconds: 6,
+          curve: [
+            { heat: 75, value: 0 },
+            { heat: 500, value: 2 },
+            { heat: 1000, value: 4 },
+          ],
+        },
+      ],
+      burns: [
+        { ...burn, id: '/Mod/Heater/Ore', waste: { itemId: WATER, amount: 500 }, heat: 500 },
+        { ...burn, id: '/Mod/Heater/Cold', waste: null, heat: 75 },
+        { ...burn, id: '/Mod/Heater/Nope', waste: { itemId: '/Game/Nope', amount: 1 }, heat: 500 },
+      ],
+    })
+    const made = read.pack.recipes.filter((r) => r.id.startsWith('/Mod/Boiler/Water:'))
+    expect(made).toHaveLength(1) // too cold boils nothing, an unknown item is skipped
+    // twice the speed at 500 °C: a cycle of 3 s; the heater's own water comes off the boiler's
+    expect(made[0]).toMatchObject({
+      name: 'IronIngot (OreIron, BoilerMk1)',
+      durationSec: 3,
+      inputs: [
+        { itemId: ORE, ratePerMin: 15 },
+        { itemId: WATER, ratePerMin: 22.5 },
+      ],
+      outputs: [{ itemId: INGOT, ratePerMin: 60 }],
+      machineIds: ['/RP/Build_BoilerMk1'],
+    })
+    expect(made[0]?.unlocks.map((u) => u.tier)).toEqual([2]) // the heater comes later
+    expect(read.warnings.filter((w) => w.includes('/Mod/Heater/Nope'))).toHaveLength(1)
+  })
+
+  it('makes a recipe of each fuel a generator burns', () => {
+    const burner = '/Game/Buildable/Build_Burner'
+    const file = kdata({
+      'catalog/parts.json': {
+        dataVersion: 'test-1',
+        parts: [
+          { ...part(ORE, 'solid'), energyMJ: '600' },
+          { ...part(WATER, 'liquid'), energyMJ: '2' },
+          part(INGOT, 'solid'),
+          part(ROTOR, 'liquid'),
+        ],
+      },
+      'catalog/machines.json': {
+        machines: [
+          machine(burner, {
+            generatorProfile: {
+              powerProduction: '200',
+              supplementalPartId: ROTOR,
+              fuelProfiles: [
+                { fuelPartId: ORE, wastePartId: INGOT, wastePerMinute: '24' },
+                { fuelPartId: WATER, wastePartId: null, wastePerMinute: null },
+                { fuelPartId: INGOT, wastePartId: null, wastePerMinute: null },
+              ],
+            },
+          }),
+        ],
+      },
+      'wiki/records/building.json': [
+        { classPath: burner, fuel: { supplementalToPowerRatio: 2.5 } },
+      ],
+    })
+    const read = importKdata(file)
+    const made = read.pack.recipes.filter((r) => r.machineIds.includes(burner))
+    // 200 MW is 12000 MJ a minute: 20 items of 600 MJ, 6 m³ at 2 MJ a litre; 500 l/s of coolant
+    expect(made.map((r) => [r.name, r.inputs, r.outputs])).toEqual([
+      [
+        'OreIron (Burner)',
+        [
+          { itemId: ORE, ratePerMin: 20 },
+          { itemId: ROTOR, ratePerMin: 30 },
+        ],
+        [
+          { itemId: POWER, ratePerMin: 200 },
+          { itemId: INGOT, ratePerMin: 24 },
+        ],
+      ],
+      [
+        'Water (Burner)',
+        [
+          { itemId: WATER, ratePerMin: 6 },
+          { itemId: ROTOR, ratePerMin: 30 },
+        ],
+        [{ itemId: POWER, ratePerMin: 200 }],
+      ],
+    ])
+    expect(read.warnings).toContainEqual(expect.stringContaining('IronIngot skipped'))
+  })
+
+  it('makes a terrarium’s and a hatchery’s recipe of each slug’s egg in the export', () => {
+    const terrarium = '/Game/Buildable/Build_Breeder'
+    const hatchery = '/Game/Buildable/Build_Hatchery'
+    const EGG = '/Mod/Eggs/EggDesc_Blue'
+    const egg = (classPath: string, slug: string, isEgg = true) => ({
+      classPath,
+      name: 'Blue Slug Egg',
+      image: '/icons/egg',
+      stackSize: 50,
+      slugData: {
+        isEgg,
+        slug,
+        // a slug lives 50 s on 1 CONCRETE every 10 s and lays 2 eggs in 20 s
+        breeding: {
+          breedingTime: 20,
+          dieTime: 50,
+          food: CONCRETE,
+          foodConsumePerCycle: 1,
+          foodDuration: 10,
+          productionCountEggs: 2,
+        },
+        // an egg hatches in 2 s, on 500 l of WATER a second
+        incubation: { duration: 2, fluid: WATER, fluidConsume: 500, fluidConsumeTime: 1 },
+      },
+    })
+    const read = importKdata(
+      kdata({
+        'catalog/machines.json': { machines: [machine(terrarium), machine(hatchery)] },
+        'wiki/records/item.json': [
+          egg(EGG, ORE),
+          egg(ORE, ORE, false), // the slug carries the same data: read once, from the egg
+          egg('/Mod/Eggs/EggDesc_Nope', '/Game/Parts/Nope'),
+          { classPath: INGOT, name: 'IronIngot' },
+        ],
+      }),
+    )
+    const made = (building: string) =>
+      read.pack.recipes
+        .filter((r) => r.machineIds.includes(building))
+        .map((r) => [r.name, r.inputs, r.outputs])
+
+    // the egg is not in the catalog: the item comes from its record
+    expect(read.pack.items.find((i) => i.id === EGG)).toMatchObject({
+      name: 'Blue Slug Egg',
+      form: 'solid',
+      stackSize: 50,
+    })
+    // a pair in the terrarium
+    expect(made(terrarium)).toEqual([
+      [
+        'Blue Slug Egg (Breeder)',
+        [
+          { itemId: ORE, ratePerMin: 2.4 },
+          { itemId: CONCRETE, ratePerMin: 12 },
+        ],
+        [{ itemId: EGG, ratePerMin: 12 }],
+      ],
+    ])
+    expect(made(hatchery)).toEqual([
+      [
+        'OreIron (Hatchery)',
+        [
+          { itemId: EGG, ratePerMin: 30 },
+          { itemId: WATER, ratePerMin: 30 },
+        ],
+        [{ itemId: ORE, ratePerMin: 30 }],
+      ],
+    ])
+    expect(read.warnings.filter((w) => w.startsWith('Slugs:'))).toHaveLength(1)
   })
 
   it('classifies unlocks and flags special recipes', () => {

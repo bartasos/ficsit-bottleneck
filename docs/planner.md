@@ -83,7 +83,8 @@ rule, intermediates like Computers would be supplied outright.
 
 **Supply levels**, minimized in this order: first non-raw supply (items
 locked at this tier, or made only by buildings without exported rates, like
-Steam from boilers), then raw supply.
+Steam from boilers in game data imported without the game folder), then raw
+supply.
 
 **A unit of supply weighs what it holds.** Each unit counts 1, except an
 item that an allowed loop recipe takes apart on its own: it counts as what

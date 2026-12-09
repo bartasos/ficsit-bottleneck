@@ -4,9 +4,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defaultParts } from '../src/core/default-data'
+import { openFolder } from '../src/core/import/game-files/folder'
 import { loadKraken } from '../src/core/import/game-files/kraken'
 import { nodeFiles } from '../src/core/import/game-files/node-files'
-import { readPorts } from '../src/core/import/game-files/ports'
 import { importKdata } from '../src/core/import/kdata'
 
 const OUT = 'local-data/default-data.json'
@@ -19,13 +19,11 @@ export async function main(dir: string | undefined) {
       `${kdata} is missing: type /modeler-generate in game chat, then run this again.`,
     )
   }
-  const { pack: exported, icons, warnings } = importKdata(readFileSync(kdata))
   const wasm = readFileSync('src/core/import/game-files/kraken.wasm')
-  const read = await readPorts(
-    nodeFiles(dir),
-    await loadKraken(wasm),
-    exported.machines.map((m) => m.id),
-  )
+  const folder = await openFolder(nodeFiles(dir), await loadKraken(wasm))
+  const { pack: exported, icons, warnings } = importKdata(readFileSync(kdata), folder.data)
+  const ports = await folder.ports(exported.machines.map((m) => m.id))
+  const read = { ports: ports.ports, warnings: [...folder.warnings, ...ports.warnings] }
   const machines = exported.machines.map((m) => ({ ...m, ports: read.ports.get(m.id) }))
   const { meta, parts, art } = defaultParts({ ...exported, machines }, icons)
 

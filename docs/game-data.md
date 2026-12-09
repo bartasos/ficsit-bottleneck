@@ -15,11 +15,13 @@ hosts: one such import, published by hand.
 | `ProductionModeler.kdata` from the **KModelerExporter** mod | In-game chat command `/modeler-generate`; written to `<game>/FactoryGame/KMods/ModelerExport/` | **Primary.** Structure below verified on a real SF+ export (2026-12-03) |
 | `game_data.json` from the **Modeler Mod Recipes** mod       | In-game chat command `/mmr "<path>"`                                                           | Not needed while `.kdata` covers everything                             |
 | Vanilla `Docs.json`                                         | `<game>/CommunityResources/Docs/`                                                              | Not needed; `.kdata` covers vanilla too                                 |
-| The game folder itself                                      | "Import game folder…" in the top bar                                                           | **Ports only:** [The game's files](#the-games-files)                    |
+| The game folder itself                                      | "Import game folder…" in the top bar                                                           | **Ports, Filtrator, boilers:** [The game's files](#the-games-files)     |
 
 The user imports both from one place, the game folder: the app takes the
-`.kdata` from `FactoryGame/KMods/ModelerExport/`, then reads the ports of
-that game data's buildings from the game's files. Without an export in the
+`.kdata` from `FactoryGame/KMods/ModelerExport/`, adds the Filtrator's
+and the boilers' recipes from the game's files, then reads the ports of
+that game data's
+buildings from them. Without an export in the
 folder, the ports go to the game data already open, with a warning; with
 neither, the import is refused. A `.kdata` dropped on the window imports
 alone, without ports ([ui.md](ui.md#import)).
@@ -45,7 +47,7 @@ A zip archive, entries **stored without compression**:
 | `catalog/special.json`      | SF+ special buildings: `assemblies` (crops, boilers, heaters, air collector, slug profiles), `resourceSources` (extractors, purity, Modular Miner profiles), `moduleRules`, `transports` (belt and pipe tiers), `depotUpload` |
 | `catalog/i18n.json`         | Translations (18 MB)                                                                                                                                                                                                          |
 | `assets/static/wiki/**.png` | Icons, 1,328 files, 60 MB                                                                                                                                                                                                     |
-| `wiki/**`                   | Wiki records and 80+ language files (100 MB) — not needed by the planner                                                                                                                                                      |
+| `wiki/**`                   | Wiki records and 80+ language files (100 MB); read from it: `records/building.json` (footprints, generators' water) and `records/item.json` (slugs)                                                                           |
 
 Rules learned from the data:
 
@@ -84,8 +86,9 @@ Rules learned from the data:
 
 ## What the importer keeps
 
-Read only `kdata.json` and `catalog/*` except `i18n.json`, then the icons
-of what was kept; `wiki/` is never read. On the SF+ export above that
+Read only `kdata.json`, `catalog/*` except `i18n.json` and two files of
+`wiki/records/` (`building.json`, `item.json`), then the icons of what
+was kept. On the SF+ export above that
 takes under 0.1 s in Node and gives:
 
 - **Recipes:** not `excludedFromModeler` — 603. A recipe naming an unknown
@@ -119,7 +122,26 @@ takes under 0.1 s in Node and gives:
     uses cubic tangents); every exported RPM sits on a key or past the
     last, where the last value holds.
   - **Boilers and heaters** have assemblies but no recipes: rates live only
-    in the boiler's description, heater fuel use nowhere.
+    in the boiler's description, heater fuel use nowhere. The folder
+    import adds them ([Heaters and boilers](#heaters-and-boilers)).
+- **Generators that burn a fuel** (Biomass Burner, Coal-Powered and
+  Fuel-Powered Generator, Nuclear Power Plant; 17 recipes in SF+): one
+  recipe per fuel in `machines.json` `generatorProfile.fuelProfiles`,
+  named "<fuel> (<generator>)", Power first. The base game's rule, not
+  checked in SF+: power is `generatorProfile.powerProduction` MW; fuel a
+  minute is that × 60 over the fuel's `energyMJ` in `parts.json` (per
+  item, per litre of a fluid); water or coolant is MW ×
+  `fuel.supplementalToPowerRatio` litres a second, from the building's
+  record in `wiki/records/building.json`; waste is the profile's
+  `wastePerMinute`. The profile's own `supplementalPerMw` (2 for coal's
+  ratio of 2.5, 10 for nuclear's 0.1) fits neither and is not used. The
+  export's `wiki/records/recipe.json` lists the same burns with every
+  time set to 1 s: not to be used. Coal: 20/min + 30 m³ Water → 200 MW;
+  Uranium Fuel Rod: 0.8/min + 60 m³ Coolant → 10,000 MW + 24 Uranium
+  Waste, the export's own figure.
+- **Slugs** (24 recipes in SF+, two per slug): a Slug Terrarium's and a
+  Slug Hatchery's, from the eggs' records in `wiki/records/item.json`
+  ([Slugs](#slugs)).
 - **Power:** an item with id `power`, form `power`, added when a recipe
   outputs it.
 - **Raw:** kept items listed in any `special.json` `resourceSources[].resourceIds`
@@ -163,7 +185,7 @@ own import, ports included, and only matches that game version and mod
 list; the user's own import replaces it at any time.
 
 - **Made by** `pnpm default-data "<game folder>"` (`tools/default-data.ts`):
-  the folder's export through `importKdata`, the ports through `readPorts`,
+  the folder's export through `importKdata`, the rest through `openFolder`,
   as the app's own import does. The pack as JSON and its icons go into one
   zip, stored, cut into parts of 20 MiB (`src/core/default-data.ts`), and
   are written to `local-data/default-data.json` in the shape
@@ -184,7 +206,9 @@ list; the user's own import replaces it at any time.
   is in parts. Emptying the namespace takes the offer away.
 - **Served by** the Worker at `/default-data/meta.json` and
   `/default-data/data.<n>`, and the icons at `/default-data/art.<n>` as
-  PNGs. The app asks for parts and icons with `?v=<id>`, so they are
+  PNGs. The app asks for parts and icons with `?v=<publishedAt>`
+  (not the pack's id: the same export published again, read by a newer
+  importer, has other parts under the same id), so they are
   cached for good and a new publish is fetched anew.
 - **Taken by** the app like an import: it replaces the game data in the
   browser and is kept in IndexedDB, with `publishedAt` saying it is the
@@ -251,6 +275,8 @@ export) with the class defaults as `classData`, matched to a machine by
 ## The game's files
 
 The app reads building ports from the game folder the user picks, and
+the recipes of the [Filtrator](#filtrator) and of
+[boilers on heaters](#heaters-and-boilers), which the export lacks;
 nothing else ([Recipes and unlocks](#recipes-and-unlocks) says why). The
 research (2026-12-03, game 1.2.4.1 on Unreal Engine 5.6.1, SF+ and the
 mods above) used a throwaway CUE4Parse script, not in the repo; the app's
@@ -311,8 +337,9 @@ picked folder (`<input webkitdirectory>`). A `.ucas` (the game's is
    export of another package, by its public export hash.
 3. **Properties:** tags as Unreal Engine 5.4 and later write them: name,
    full type name, size, flags. Only what the walk needs is decoded
-   (objects, names, enums, bools, arrays, vectors, rotators, plain
-   structs); anything else is skipped by its size.
+   (objects, names, enums, bools, ints, floats, arrays, vectors,
+   rotators, a curve's keys, plain structs); anything else is skipped by
+   its size.
 4. **The walk** above for each of the pack's machines (ids are package
    names), with full rotation: ports facing up or down get their real
    facing.
@@ -323,6 +350,94 @@ disk), every belt and pipe port as the script found it (position to
 gave the SF+ game data's 28 machines their ports, 25 with belt or pipe
 ports, the same as in Node; not timed there. The ports go into the pack's
 machines (`Machine.ports`).
+
+### Filtrator
+
+The Filtrator (KLib `Build_Cleaner2`, class `KLBuildableCleaner`) is in
+the export's `machines.json` without a recipe: what it does is not an
+`FGRecipe` but five SF+ data assets, one per fluid it takes (Tailings
+Slurry, Algal Mass, Wastewater, Flue Gas, Slug Slime). The folder import
+reads them (`game-files/cleaner.ts`) and `importKdata` turns each into a
+recipe of the Filtrator, named "<fluid> (Filtrator)", unlocked with the
+building.
+
+- **The assets:** `/SatisfactoryPlus/AssetDatas/Cleaner/PDA_Cleaner_<Slag,
+BioWater, WasteWater, FlueGas, SlimeLow>`, found by that folder name.
+  `mProductionTime` (6 s in all five); `mInFluid` and `mOutFluid`, each
+  an item and an `Amount` ×1000 (`Desc_None` for no fluid out);
+  `mBypassProducts`, the solids, each `mProduceItem`, `mProduceAmount`
+  and its own `mProductionTime`; `mCleanerItemInfo`, the same three for
+  the filtration medium (only Flue Gas names an item: Crushed Gangue, 1
+  per 2 s); `mNeedCleanItem` (Wastewater, Flue Gas), not used.
+- **How the game runs them:** every slot at once. The fluid goes in per
+  `mProductionTime` while each solid comes out on its own time; one item
+  in several slots adds up. Checked in game (the user, 2026-12-09):
+  Tailings Slurry 4 m³ → 4 Crushed Iron, 4 Crushed Copper, 2 Crushed Tin,
+  2 Cold Slag per 6 s; Wastewater's screen reads 60 m³/min in, Water
+  40 m³/min out, 30/min each of Crushed Zinc, Caterium, Nickel and
+  Cobalt, "Filtration medium not required", 10 MW: all as imported.
+- **The recipe:** the fluid and the medium in; the solids out first, so
+  one of them is the main output, then the fluid left over.
+- Partial picture: Flue Gas takes its medium as an input used up at the
+  asset's rate (30 Crushed Gangue/min), not checked in game; a game mode
+  setting (`GM_CleanerSpeed`) scales the Filtrator's speed and is not
+  read; Algal Mass and Slug Slime are not checked in game.
+- The export has the same assets without the fluids' amounts, which is
+  why the folder is read: `wiki/records/item.json`, the record of the
+  fluid going in, field `cleaner`.
+- The Filtrator's ports read as two belt inputs and two pipes without a
+  way (2026-12-09), though it has a belt output: its floor plan row is
+  not to be trusted yet.
+
+### Heaters and boilers
+
+Steam for the turbines comes from a boiler standing on a heater (Refined
+Power's modular power, with SF+'s numbers). Neither has an `FGRecipe`:
+SF+ keeps a data asset per thing a boiler boils and per fuel a heater
+burns. The folder import reads them (`game-files/heat.ts`) and
+`importKdata` makes one recipe per boiling × fuel, 104 in SF+, named
+"<product> (<fuel>, <boiler>)" and built in the boiler.
+
+- **Boiler assets:** `/SatisfactoryPlus/AssetDatas/RRD/RP/Boiler/` (4:
+  Water → Steam and Spent → Energized Slug Slime, for Mk.1 and Mk.2):
+  `mTier`, `mInput`, `mOutput` (an item and an `Amount`, a fluid's
+  ×1000), `mDuration`, `mBoilerCurve`. The curves are assets in the same
+  folder: `FloatCurve.Keys`, each a temperature (`Time`) and a speed
+  (`Value`).
+- **Heater assets:** `…/RRD/RP/Heater/` (28, one per fuel; one disabled
+  by `mIsDisabled`): `mType` (which heater takes it: Biomass when not
+  stored, Coal, Solution, Nuclear), `mInput` (the fuel), `mOutput` (Flue
+  Gas, Sour Gas, Water, nuclear waste; none for some), `mDuration`,
+  `mMaxHeatValue`, `mHeat`, `mMinHeatValue`.
+- **How it is taken to run:** the heater burns `mInput` and gives
+  `mOutput` every `mDuration`, whatever the boiler does (the heaters'
+  descriptions say so) and holds `mMaxHeatValue` °C; one boiler on it
+  does a cycle every `mDuration` ÷ the curve's value at that
+  temperature. Checked against the boilers' descriptions, which list
+  their rates per temperature: Mk.1 20 Water → 40 Steam a minute at
+  500 °C up to 100 → 200 at 2000 °C, Mk.2 30 → 60 up to 150 → 300; all
+  twelve come out as imported. One Mk.1 boiler at 500 °C makes the
+  40 m³/min one Mk.1 turbine takes.
+- **Values not stored** are the class's defaults, which are in the mods'
+  code. `mDuration` 6 s: the Mk.1 boiler stores none and its described
+  rates fit only 6; the Mk.1 steam turbine stores none and the export,
+  read in the running game, says 6. `mMaxHeatValue` 500: the solid fuel
+  heaters' descriptions give 500 °C as their temperature, and no solid
+  fuel but Carbon Powder stores one.
+- **The recipe:** fuel and the boiled fluid in; the product first, then
+  the heater's waste. An item on both sides is counted once (burnt
+  Hydrogen leaves Water, which the boiler takes). Unlocked with the
+  later of the two buildings. The heater is found by its kind in the
+  building's class path (`CoalHeater`), the boiler by `BoilerMk<tier>`.
+- Partial picture, none of it checked in game: that a heater holds
+  `mMaxHeatValue` in steady running (`mHeat`, taken to be how fast it
+  warms up, and `mMinHeatValue` are not used); the 6 s for heater fuels
+  that store no time (Fuel, Ionized Fuel, Excited Photonic Matter); one
+  heater under one boiler. The heater is not a building of the recipe:
+  it is missing from the build list and the floor plan.
+- The export's `wiki/records/recipe.json` has 108 "boiler with heater"
+  records for the same pairs, every time set to 1 s (Coal 60/min):
+  wrong, not used. Its Filtrator records are wrong the same way.
 
 ### SF+ patches
 
@@ -367,11 +482,85 @@ export above:
 - Not checked: items, buildings' power, clock and costs, `special.json`,
   icons, translations.
 
+## Slugs
+
+A Slug Terrarium and a Slug Hatchery take no `FGRecipe`: KLib keeps one
+data asset per slug (12). The export has no recipe for them in
+`catalog/`, but the running game's values for each slug sit on its
+items' records in `wiki/records/item.json`, field `slugData` (the same
+on the slug and on its egg; the egg's has `isEgg`). `importKdata` reads
+the eggs' records and makes two recipes per slug:
+
+- **"<egg> (Slug Terrarium)":** 2 slugs every `breeding.dieTime`, 2 ×
+  `foodConsumePerCycle` of `food` every `foodDuration`, giving 2 ×
+  `productionCountEggs` eggs every `breedingTime`. Blue Slug: 2.4 slugs +
+  12 Grain Meal → 12 eggs a minute.
+- **"<slug> (Slug Hatchery)":** one egg every `incubation.duration`,
+  `fluidConsume` litres of `fluid` every `fluidConsumeTime`, giving one
+  slug. Blue Slug: 30 eggs + 6 m³ Water → 30 slugs a minute.
+- **Eggs as items:** `catalog/parts.json` has only three of the twelve
+  eggs; the others become items from their records (name, `image`,
+  `stackSize`).
+- **Buildings:** found by the name in their class path (`Build_Breeder`,
+  `Build_Hatchery`); the recipes unlock with them.
+
+How sure this is: the times are seconds and a slug lays for as long as
+it lives (said by a player, 2026-12-09, not measured). That a terrarium
+holds a pair and both lay is read from the export's own
+`wiki/records/recipe.json` (class `KAPISugHatchingData`), which lists the
+slug and the eggs twice; its hatching records have every time at 1 s and
+are not used. Not checked in game: the pair, the fluid's rate, whether a
+hatchery takes one egg at a time.
+
+Left out:
+
+- **The other slugs an egg may give** (`incubation.possibleSlugs`, each
+  with a `probability`; a Lime egg gives a White Slug at 25): how the
+  chances combine, and the asset's "fixed chance" multiplier, are in
+  KLib's code.
+- **What a slug wants** (`feeling`: heat, humidity, day or night;
+  `comfortableWith`) and the hatchery's modules that set it: the recipes
+  take it as met. A game mode setting (`GM_SlugEnvironmentRandomizer`)
+  can change the wanted heat and humidity per save.
+
 ## Known gaps
 
-- **SF+ special buildings without rates:** boilers, heaters, slug
-  hatcheries, Modular Miner rates (roadmap _Waiting on export data_). Their
-  products count as materials to supply.
+- **SF+ special buildings without rates:** Modular Miner rates (roadmap
+  _Waiting on export data_). Their products count as materials to
+  supply.
+- **Filtrator and boiler** recipes come only with an import of the game
+  folder ([Filtrator](#filtrator),
+  [Heaters and boilers](#heaters-and-boilers)): a `.kdata` alone has the
+  buildings without them, and leaves them out.
+- **Other SF+ data assets in the game folder** (all read 2026-12-09; not
+  imported). They are the mods' recipes for buildings that take no
+  `FGRecipe`; our package reader opens them. A value equal to the class
+  default is not stored, and those defaults are in the mods' code. The
+  export's `wiki/records/recipe.json` has records made from the same
+  assets, with times that are not the game's.
+  - `/SatisfactoryPlus/AssetDatas/RRD/RP/Cooler` (6, the Flue Gas and
+    Steam Stacks): `mItem`, `mAmount`, `mDuration`; 75 m³/min of a gas,
+    150 of Steam, into the air. Not imported: a recipe that makes
+    nothing has no place in a chain, where what is left over is a
+    byproduct.
+  - `…/RRD/RP/Turbine` (7): `mItem`, `mWasteItem`, `mMaxRPM`; the export
+    already gives these as recipes.
+  - `…/RRD/RP/Generator` (4, with their curves): power by RPM; in the
+    export as `rpmGeneratorProfile`.
+  - `…/Miner/PDA_Extract_<resource>` (14, Modular Miner): needed and
+    refused modules, drill tier, fluids that speed it up. What a miner
+    gives is a resource, which the planner takes as a rate you have.
+  - `/KLib/Assets/Buildings/SlugHatching/Desc/PDA` (12, one per slug):
+    the slugs' data. Not read: the export has the same with the class
+    defaults filled in ([Slugs](#slugs)); here a value at its default
+    (a Lime Slug's hatch time) is missing.
+  - `…/Manu/ManuModificator_<building>` (19): input and output
+    multipliers per building, most disabled; what they do is not known.
+
+- **Buildings that make power from nothing the planner counts**
+  (geothermal generators, wind and water turbines, solar panels): not
+  imported. The export has their range (`generatorProfile.environmentPower`),
+  but as a recipe without inputs any of them would win every Power plan.
 - **Ports** (roadmap M9) are not in the export: game data has them only
   when imported from the game folder. Footprints come with the export
   ([Building geometry](#building-geometry)); game data imported before they

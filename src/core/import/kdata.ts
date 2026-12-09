@@ -19,6 +19,8 @@ import {
   type UnlockKind,
   type Vec3,
 } from '../pack'
+import type { Amount } from './game-files/cleaner'
+import type { FolderData } from './game-files/folder'
 
 /** Result of an import: the pack, icon PNGs keyed by icon path, and non-fatal problems. */
 export type KdataImport = {
@@ -51,6 +53,8 @@ const Part = v.object({
   icon: v.nullish(v.string()),
   stackSize: v.nullish(v.number()),
   sinkPoints: v.nullish(v.number()),
+  /** What burning one gives: per item, per litre of a fluid. */
+  energyMJ: v.nullish(Num),
   sourceMod: v.string(),
 })
 
@@ -73,6 +77,7 @@ const RawRecipe = v.object({
 const RawMachine = v.object({
   id: Id,
   name: v.string(),
+  className: v.optional(v.string()),
   icon: v.nullish(v.string()),
   clock: v.object({ min: Num, max: Num }),
   power: v.object({ consumption: v.object({ average: Num }), exponent: Num }),
@@ -88,6 +93,23 @@ const RawMachine = v.object({
   progressionIds: v.optional(v.array(Id), []),
   /** Refined Power generators: power by the RPM of the attached turbine. */
   rpmGeneratorProfile: v.nullish(v.object({ curve: v.array(v.object({ rpm: Num, power: Num })) })),
+  /** Generators that burn a fuel: the power is fixed, the fuel goes by its energy. */
+  generatorProfile: v.nullish(
+    v.object({
+      powerProduction: v.nullish(Num),
+      supplementalPartId: v.nullish(Id),
+      fuelProfiles: v.optional(
+        v.array(
+          v.object({
+            fuelPartId: Id,
+            wastePartId: v.nullish(Id),
+            wastePerMinute: v.nullish(Num),
+          }),
+        ),
+        [],
+      ),
+    }),
+  ),
   sourceMod: v.string(),
 })
 
@@ -121,7 +143,40 @@ const BuildingRecord = v.object({
   classPath: Id,
   classData: v.nullish(v.object({ mClearanceData: v.optional(v.array(Clearance)) })),
 })
+/** A generator's record there: litres of water (or coolant) a second for each MW. */
+const FuelRecord = v.object({
+  fuel: v.object({ supplementalToPowerRatio: v.number() }),
+})
 const BUILDINGS = 'wiki/records/building.json'
+/**
+ * A slug's egg in the export's wiki data, with what its slug needs to hatch and to breed:
+ * times in seconds, a fluid in litres, the class's defaults filled in by the running game.
+ */
+const EggRecord = v.object({
+  classPath: Id,
+  name: v.string(),
+  image: v.nullish(v.string()),
+  stackSize: v.nullish(v.number()),
+  slugData: v.object({
+    isEgg: v.literal(true),
+    slug: Id,
+    breeding: v.object({
+      breedingTime: v.number(),
+      dieTime: v.number(),
+      food: v.nullish(Id),
+      foodConsumePerCycle: v.number(),
+      foodDuration: v.number(),
+      productionCountEggs: v.number(),
+    }),
+    incubation: v.object({
+      duration: v.number(),
+      fluid: v.nullish(Id),
+      fluidConsume: v.number(),
+      fluidConsumeTime: v.number(),
+    }),
+  }),
+})
+const ITEMS = 'wiki/records/item.json'
 
 const Catalog = {
   parts: v.object({ dataVersion: v.string(), parts: v.array(Part) }),
@@ -186,13 +241,24 @@ function curvePower(curve: { rpm: number; power: number }[], rpm: number): numbe
   return a.power + ((b.power - a.power) * (rpm - a.rpm)) / (b.rpm - a.rpm)
 }
 
-/** Reads a `ProductionModeler.kdata` export (KModelerExporter) into a DataPack. Throws on an unusable file. */
-export function importKdata(zip: Uint8Array): KdataImport {
+/** Classes the export lists as buildings while the game folder says what they do. */
+const FILTRATOR = 'KLBuildableCleaner'
+const BOILER = 'RPMPBoilerBuilding'
+const HEATER = 'RPMPHeaterBuilding'
+
+/**
+ * Reads a `ProductionModeler.kdata` export (KModelerExporter) into a DataPack. Throws on an
+ * unusable file. What `folder` holds, read from the game folder, becomes the recipes of the
+ * Filtrator and of boilers on heaters.
+ */
+export function importKdata(zip: Uint8Array, folder: Partial<FolderData> = {}): KdataImport {
+  const { filtrations = [], boilings = [], burns = [] } = folder
   const files = unzip(
     zip,
     (name) =>
       name === 'kdata.json' ||
       name === BUILDINGS ||
+      name === ITEMS ||
       (name.startsWith('catalog/') && name !== 'catalog/i18n.json'),
   )
   const read = <S extends v.GenericSchema>(name: string, schema: S): v.InferOutput<S> => {
@@ -235,8 +301,10 @@ export function importKdata(zip: Uint8Array): KdataImport {
       return p ? [{ kind: unlockKind(id), tier: p.tier, name: p.name }] : []
     })
   const items = new Map<string, Item>()
+  const energy = new Map<string, number>()
   for (const p of parts.parts) {
     if (!FORMS.includes(p.form)) continue // buildings and other non-flowing descriptors
+    if (p.energyMJ) energy.set(p.id, p.energyMJ)
     items.set(p.id, {
       id: p.id,
       name: p.name,
@@ -320,6 +388,271 @@ export function importKdata(zip: Uint8Array): KdataImport {
       mod: r.sourceMod,
     })
   }
+  const filtrator = [...rawMachines.values()].find((m) => m.className === FILTRATOR)
+  if (filtrations.length && !filtrator) {
+    warnings.push('The folder has fluids for a Filtrator, the export has no such building')
+  }
+  // Unreal's names ignore case, and the folder may spell a path another way
+  const itemOf = new Map([...items.values()].map((i) => [i.id.toLowerCase(), i]))
+  for (const f of filtrations) {
+    if (!filtrator) break
+    const amounts = [f.fluidIn, f.filter, ...f.solids, f.fluidOut].filter((a) => a !== null)
+    const unknown = amounts.find((a) => !itemOf.has(a.itemId.toLowerCase()))
+    const fluid = itemOf.get(f.fluidIn.itemId.toLowerCase())
+    if (unknown || !fluid) {
+      warnings.push(`Filtrator: ${f.id} skipped: unknown item ${(unknown ?? f.fluidIn).itemId}`)
+      continue
+    }
+    // every slot runs at once, each on its own time; one item in several slots is one flow
+    const flows = (of: (Amount | null)[]): Flow[] => {
+      const rates = new Map<string, number>()
+      for (const a of of) {
+        const id = a && itemOf.get(a.itemId.toLowerCase())?.id
+        if (a && id) rates.set(id, (rates.get(id) ?? 0) + (a.amount * 60) / a.seconds)
+      }
+      return [...rates].map(([itemId, ratePerMin]) => ({ itemId, ratePerMin }))
+    }
+    machineIds.add(filtrator.id)
+    recipes.push({
+      id: f.id,
+      name: `${fluid.name} (${filtrator.name})`,
+      icon: fluid.icon,
+      alternate: false,
+      durationSec: f.fluidIn.seconds,
+      inputs: flows([f.fluidIn, f.filter]),
+      // the solids first: a Filtrator is built for them, the fluid left over comes along
+      outputs: flows([...f.solids, f.fluidOut]),
+      machineIds: [filtrator.id],
+      unlocks: unlocks(filtrator.progressionIds, `Building "${filtrator.name}"`),
+      special: false,
+      note: null,
+      rateRange: null,
+      mod: f.id.split('/')[1] ?? filtrator.sourceMod,
+    })
+  }
+
+  // litres stored for a fluid, m³ in a flow
+  const perMin = (id: string, amount: number, seconds: number) =>
+    ((items.get(id)?.form === 'solid' ? amount : amount / 1000) * 60) / seconds
+  // an item on both sides (Water left by burnt Hydrogen, Water boiled) counts once, on the larger
+  const net = (inputs: Flow[], outputs: Flow[]) => {
+    for (const i of inputs) {
+      const o = outputs.find((f) => f.itemId === i.itemId)
+      if (!o) continue
+      const less = Math.min(i.ratePerMin, o.ratePerMin)
+      i.ratePerMin -= less
+      o.ratePerMin -= less
+    }
+    const left = (flows: Flow[]) => flows.filter((f) => f.ratePerMin > 1e-9)
+    return { inputs: left(inputs), outputs: left(outputs) }
+  }
+
+  // A boiler stands on a heater: the heater burns its fuel at a fixed rate and holds the
+  // temperature that fuel gives, the boiler works as fast as its curve says at that heat.
+  // ponytail: heater and boiler found by their class path's name (CoalHeater, BoilerMk1),
+  // verified on an SF+ export 2026-12; read the buildings' own fields if a mod names otherwise
+  const built = [...rawMachines.values()]
+  const unfit = new Set<string>()
+  for (const b of boilings) {
+    const boiler = built.find((m) => m.className === BOILER && m.id.includes(`BoilerMk${b.tier}`))
+    const made = itemOf.get(b.output.itemId.toLowerCase())
+    const boiled = itemOf.get(b.input.itemId.toLowerCase())
+    if (!boiler || !made || !boiled) {
+      warnings.push(`Boiler: ${b.id} skipped: its building or an item is not in the export`)
+      continue
+    }
+    for (const u of burns) {
+      const heater = built.find((m) => m.className === HEATER && m.id.includes(`${u.heater}Heater`))
+      const fuel = itemOf.get(u.fuel.itemId.toLowerCase())
+      const waste = u.waste ? itemOf.get(u.waste.itemId.toLowerCase()) : null
+      if (!heater || !fuel || waste === undefined) {
+        unfit.add(`Heater: ${u.id} skipped: its building or an item is not in the export`)
+        continue
+      }
+      const speed = curvePower(
+        b.curve.map((k) => ({ rpm: k.heat, power: k.value })),
+        u.heat,
+      )
+      if (speed <= 0) continue // too cold to boil anything
+      const cycle = b.seconds / speed
+      const { inputs, outputs } = net(
+        [
+          { itemId: fuel.id, ratePerMin: perMin(fuel.id, u.fuel.amount, u.seconds) },
+          { itemId: boiled.id, ratePerMin: perMin(boiled.id, b.input.amount, cycle) },
+        ],
+        [
+          { itemId: made.id, ratePerMin: perMin(made.id, b.output.amount, cycle) },
+          ...(u.waste && waste
+            ? [{ itemId: waste.id, ratePerMin: perMin(waste.id, u.waste.amount, u.seconds) }]
+            : []),
+        ],
+      )
+      // both must be unlocked: the later of the two decides
+      const [first, second] = [boiler, heater].map((m) =>
+        unlocks(m.progressionIds, `Building "${m.name}"`),
+      )
+      const tier = (list: Unlock[] = []) => Math.min(...list.map((x) => x.tier))
+      machineIds.add(boiler.id)
+      recipes.push({
+        id: `${b.id}:${u.id}`,
+        name: `${made.name} (${fuel.name}, ${boiler.name})`,
+        icon: made.icon,
+        alternate: false,
+        durationSec: cycle,
+        inputs,
+        outputs,
+        machineIds: [boiler.id],
+        unlocks: (tier(second) > tier(first) ? second : first) ?? [],
+        special: true,
+        note: `One ${boiler.name} on a ${heater.name} holding ${u.heat} °C on this fuel; the heater burns at a fixed rate and is not in the build list. Worked out from the game’s files.`,
+        rateRange: null,
+        mod: b.id.split('/')[1] ?? boiler.sourceMod,
+      })
+    }
+  }
+
+  warnings.push(...unfit)
+
+  // Generators that burn a fuel, as the base game runs them: power is fixed, a fuel lasts
+  // by its energy, water goes by the power.
+  const records = buildingRecords(files[BUILDINGS], warnings)
+  for (const m of built) {
+    const g = m.generatorProfile
+    const mw = g?.powerProduction ?? 0
+    if (!g || mw <= 0) continue
+    const record = v.safeParse(
+      FuelRecord,
+      records.find((r) => r.classPath === m.id),
+    )
+    const water = g.supplementalPartId ? items.get(g.supplementalPartId) : null
+    if (g.supplementalPartId && !(water && record.success)) {
+      warnings.push(
+        `Generator "${m.name}" skipped: how much ${g.supplementalPartId} it takes is not in the export`,
+      )
+      continue
+    }
+    for (const f of g.fuelProfiles) {
+      const fuel = items.get(f.fuelPartId)
+      const mj = energy.get(f.fuelPartId)
+      const waste = f.wastePartId ? items.get(f.wastePartId) : null
+      if (!fuel || !mj || waste === undefined) {
+        warnings.push(
+          `Generator "${m.name}": ${fuel?.name ?? f.fuelPartId} skipped, no energy or item for it`,
+        )
+        continue
+      }
+      // MJ a minute over the MJ in one item, or in a m³ of a fluid
+      const burnt = (mw * 60) / (fuel.form === 'solid' ? mj : mj * 1000)
+      machineIds.add(m.id)
+      recipes.push({
+        id: `${m.id}:${fuel.id}`,
+        name: `${fuel.name} (${m.name})`,
+        icon: fuel.icon,
+        alternate: false,
+        durationSec: 60 / burnt,
+        inputs: [
+          { itemId: fuel.id, ratePerMin: burnt },
+          ...(water && record.success
+            ? [
+                {
+                  itemId: water.id,
+                  // litres a second for each MW
+                  ratePerMin: (mw * record.output.fuel.supplementalToPowerRatio * 60) / 1000,
+                },
+              ]
+            : []),
+        ],
+        outputs: [
+          { itemId: POWER, ratePerMin: mw },
+          ...(waste && f.wastePerMinute
+            ? [{ itemId: waste.id, ratePerMin: f.wastePerMinute }]
+            : []),
+        ],
+        machineIds: [m.id],
+        unlocks: unlocks(m.progressionIds, `Building "${m.name}"`),
+        special: false,
+        note: null,
+        rateRange: null,
+        mod: m.sourceMod,
+      })
+    }
+  }
+
+  // Slugs (docs/game-data.md#slugs): a Slug Terrarium keeps a pair that eats and lays eggs
+  // until it dies, a Slug Hatchery makes a slug of an egg while its fluid runs.
+  // ponytail: the two buildings found by their class path's name, verified on an SF+
+  // export 2026-12
+  const terrarium = built.find((m) => m.id.endsWith('/Build_Breeder'))
+  const hatchery = built.find((m) => m.id.endsWith('/Build_Hatchery'))
+  for (const egg of eggRecords(files[ITEMS])) {
+    const { slug: slugId, breeding: b, incubation: h } = egg.slugData
+    const slug = items.get(slugId)
+    const food = b.food ? items.get(b.food) : null
+    const fluid = h.fluid ? items.get(h.fluid) : null
+    if (!slug || food === undefined || fluid === undefined) {
+      warnings.push(`Slugs: ${egg.name} skipped: its slug, food or fluid is not in the export`)
+      continue
+    }
+    // the catalog leaves out an egg no recipe there names
+    const mod = egg.classPath.split('/')[1] ?? slug.mod
+    const laid: Item = items.get(egg.classPath) ?? {
+      id: egg.classPath,
+      name: egg.name,
+      form: 'solid',
+      icon: egg.image ?? null,
+      stackSize: egg.stackSize ?? 0,
+      sinkPoints: 0,
+      mod,
+    }
+    items.set(laid.id, laid)
+    const flow = (itemId: string, amount: number, seconds: number): Flow => ({
+      itemId,
+      ratePerMin: perMin(itemId, amount, seconds),
+    })
+    const add = (m: (typeof built)[number], made: Item, r: Pick<Recipe, 'inputs' | 'outputs'>) => {
+      machineIds.add(m.id)
+      recipes.push({
+        id: `${m.id}:${slug.id}`,
+        name: `${made.name} (${m.name})`,
+        icon: made.icon,
+        alternate: false,
+        durationSec: m === hatchery ? h.duration : b.breedingTime,
+        ...r,
+        machineIds: [m.id],
+        unlocks: unlocks(m.progressionIds, `Building "${m.name}"`),
+        special: true,
+        note:
+          m === hatchery
+            ? 'One egg at a time, the heat and humidity right; the other slugs an egg may give by chance are left out. Not checked in game.'
+            : 'A pair of slugs living its full time, fed, the heat and humidity right, both laying. Not checked in game.',
+        rateRange: null,
+        mod,
+      })
+    }
+    if (terrarium && b.breedingTime > 0 && b.dieTime > 0) {
+      add(terrarium, laid, {
+        inputs: [
+          flow(slug.id, 2, b.dieTime),
+          ...(food && b.foodDuration > 0
+            ? [flow(food.id, 2 * b.foodConsumePerCycle, b.foodDuration)]
+            : []),
+        ],
+        outputs: [flow(egg.classPath, 2 * b.productionCountEggs, b.breedingTime)],
+      })
+    }
+    if (hatchery && h.duration > 0) {
+      add(hatchery, slug, {
+        inputs: [
+          flow(egg.classPath, 1, h.duration),
+          ...(fluid && h.fluidConsumeTime > 0
+            ? [flow(fluid.id, h.fluidConsume, h.fluidConsumeTime)]
+            : []),
+        ],
+        outputs: [flow(slug.id, 1, h.duration)],
+      })
+    }
+  }
+
   const powered = recipes.find((r) => r.outputs.some((f) => f.itemId === POWER))
   if (powered) {
     items.set(POWER, {
@@ -333,7 +666,7 @@ export function importKdata(zip: Uint8Array): KdataImport {
     })
   }
 
-  const boxes = footprints(files[BUILDINGS], machineIds, warnings)
+  const boxes = footprints(records, machineIds, warnings)
   const machines: Machine[] = [...rawMachines.values()]
     .filter((m) => machineIds.has(m.id))
     .map((m) => ({
@@ -434,9 +767,8 @@ function amplifier(
     : null
 }
 
-/** Footprints and solid boxes of the buildings `ids`, from the export's building records. */
-function footprints(bytes: Uint8Array | undefined, ids: Set<string>, warnings: string[]) {
-  const out = new Map<string, { footprint: Box; boxes: Box[] }>()
+/** The export's building records, as they are; none, with a warning, if the file can't be read. */
+function buildingRecords(bytes: Uint8Array | undefined, warnings: string[]) {
   let json: unknown = null
   try {
     if (bytes) json = JSON.parse(new TextDecoder().decode(bytes))
@@ -444,11 +776,29 @@ function footprints(bytes: Uint8Array | undefined, ids: Set<string>, warnings: s
     // reported below, like a missing file
   }
   const all = v.safeParse(v.array(v.looseObject({ classPath: Id })), json)
-  if (!all.success) {
-    warnings.push(`${BUILDINGS} is missing or unreadable: buildings have no footprints`)
-    return out
+  if (all.success) return all.output
+  warnings.push(`${BUILDINGS} is missing or unreadable: buildings have no footprints`)
+  return []
+}
+
+/** The slugs' eggs among the export's item records; none if the file is not there. */
+function eggRecords(bytes: Uint8Array | undefined) {
+  let json: unknown = null
+  try {
+    if (bytes) json = JSON.parse(new TextDecoder().decode(bytes))
+  } catch {
+    // an export without slugs
   }
-  for (const raw of all.output) {
+  return (Array.isArray(json) ? json : []).flatMap((r) => {
+    const record = v.safeParse(EggRecord, r)
+    return record.success ? [record.output] : []
+  })
+}
+
+/** Footprints and solid boxes of the buildings `ids`, from the export's building records. */
+function footprints(records: { classPath: string }[], ids: Set<string>, warnings: string[]) {
+  const out = new Map<string, { footprint: Box; boxes: Box[] }>()
+  for (const raw of records) {
     if (!ids.has(raw.classPath)) continue
     const record = v.safeParse(BuildingRecord, raw)
     if (!record.success) {

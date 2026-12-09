@@ -21,7 +21,14 @@ export async function readPorts(
   machineIds: string[],
 ): Promise<{ ports: Map<string, Port[]>; mods: string[]; warnings: string[] }> {
   const m = await mount(files)
-  const loader = await Loader.open(m, decompress)
+  return { ...(await portsWith(await Loader.open(m, decompress), machineIds)), mods: m.mods }
+}
+
+/** The ports of each machine, from a folder already opened; a machine that can't be read is a warning. */
+export async function portsWith(
+  loader: Loader,
+  machineIds: string[],
+): Promise<{ ports: Map<string, Port[]>; warnings: string[] }> {
   const ports = new Map<string, Port[]>()
   const warnings: string[] = []
   for (const id of machineIds) {
@@ -31,7 +38,7 @@ export async function readPorts(
       warnings.push(`${id}: ${(e as Error).message}`)
     }
   }
-  return { ports, mods: m.mods, warnings }
+  return { ports, warnings }
 }
 
 const obj = (v: Value | undefined): { [key: string]: Value } | null =>

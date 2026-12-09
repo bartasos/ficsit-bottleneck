@@ -25,6 +25,7 @@ export class Bytes {
   u32 = () => this.view.getUint32(this.skip(4), true)
   i32 = () => this.view.getInt32(this.skip(4), true)
   u64 = () => this.view.getBigUint64(this.skip(8), true)
+  f32 = () => this.view.getFloat32(this.skip(4), true)
   f64 = () => this.view.getFloat64(this.skip(8), true)
 
   bytes(n: number): Uint8Array {
