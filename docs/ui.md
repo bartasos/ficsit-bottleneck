@@ -329,7 +329,8 @@ canvas closes them. Every change re-solves the chain
 ([planner.md](planner.md)), and the settings stay open meanwhile, also
 when the solve fails, so the change that broke it can be taken back.
 
-- **Lock recipe:** only this recipe makes its main output.
+- **Lock recipe:** only this recipe makes its main output. Beside it,
+  "Compare recipes" ([Comparing recipes](#comparing-recipes)).
 - **Clock up to:** these buildings' own max clock in %, within the
   building's range; empty means the plan's overclock.
 - **Buildings:** how many the recipe has or will have, a whole number from
@@ -349,10 +350,33 @@ it, or the items it uses and makes), All and None, and the alternates of
 tier 0 up to the plan's tier
 ([an alternate's tier](planner.md#input-and-output)) with icon and tick;
 hovering shows its inputs and outputs. Ticks above the tier stay, hidden,
-and All takes later ones too, so raising the tier brings them in ticked. Alternates that one research unlocks together (SF+) sit under
-its name, with one tick for the lot (half-ticked when some are). The
-"MAM research" switch beside the tier leaves the ticks alone. What the
-ticks mean for the solve: [planner.md](planner.md#input-and-output).
+and All takes later ones too, so raising the tier brings them in ticked.
+Alternates that one research unlocks together (SF+) sit under its name,
+with one tick for the lot (half-ticked when some are). The "MAM research"
+switch beside the tier leaves the ticks alone. What the ticks mean for the
+solve: [planner.md](planner.md#input-and-output).
+
+## Comparing recipes
+
+"Compare" beside a product, or "Compare recipes" in a recipe's settings,
+opens a dialog (`src/ui/CompareRecipes.svelte`) with every recipe for that
+item at the plan's tier, each as a whole chain
+([planner.md](planner.md#comparing-recipes)): one row per recipe, an
+alternate the plan hasn't ticked marked "not ticked". It makes what the
+plan makes of the item now (60/min when nothing), changed in the head.
+
+- **Columns:** score per minute, buildings (in brackets the recipe's own),
+  raw materials per minute, power drawn, build cost summed, byproducts as
+  icons and anything to bring in from outside. The best in each column is
+  green; a heading sorts by it. Hovering lists what a number sums (each
+  raw material, building or cost item); the recipe's second line is its
+  own step, what it takes for one made.
+- **Weights:** per item, an input weight (1 = an ore; Water 0.2 by
+  default) and a byproduct's worth (0 by default), for the items the
+  chains show; kept per browser in `localStorage`, Reset brings back the
+  defaults.
+- **Use this:** locks the recipe for the item in the plan, alone, and
+  ticks it if an alternate; the dialog closes.
 
 ## Hand-drawn chains
 

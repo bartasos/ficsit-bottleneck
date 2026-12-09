@@ -76,6 +76,13 @@
       />
       Lock recipe
     </label>
+    <button
+      class="compare"
+      title="Every recipe for {main?.name ?? 'its main output'} side by side, each as a whole chain"
+      onclick={() => actions.compare(run.recipe.outputs[0]?.itemId ?? '')}
+    >
+      Compare recipes
+    </button>
   {/if}
   <label class="row" title="These buildings run up to this clock; empty: the plan's">
     Clock up to

@@ -230,6 +230,30 @@ less what it got), the sink flows, and how many nodes this game data lacks
 (left out). Limits or counts that clash fail with "The limits on cards
 leave no way to balance the chain".
 
+## Comparing recipes
+
+`compareRecipes` in [src/core/compare.ts](../src/core/compare.ts) sets the
+recipes for one item side by side: every recipe whose main output it is
+and that the plan's tier allows (a standard one by tier and research, an
+alternate by [its tier](#input-and-output), chosen or not). Each is a
+whole chain, `planChain` with:
+
+- one fixed target, the item at the rate asked for;
+- that recipe locked (other locks for the item dropped), and ticked if an
+  alternate;
+- no resources, so everything from outside is supply; no limits, building
+  counts or plans as buildings, which belong to the plan's own chain;
+- the rest as the plan has it: tier, research, chosen alternates, clocks,
+  somersloops, rates.
+
+Per chain: its totals (buildings, power, build cost), the buildings of the
+recipe itself, byproducts, and what goes in from outside, raw materials
+apart from the rest. `scoreOf` weighs it: each unit in times its input
+weight (missing = 1, Water 0.2 by default: the most plentiful resource),
+less each unit of byproduct times its worth (missing = 0); lower is
+better. The weights only score the chains: inside each chain the solver
+still picks the other recipes by plain units, as above.
+
 ## Known limits
 
 - **Different materials are summed in plain units.** Within a level, 1 m³

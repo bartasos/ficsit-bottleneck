@@ -14,9 +14,9 @@
     settingsWithout,
     type HandChain,
   } from '../core/hand'
-  import { chosenOf } from '../core/alternates'
+  import { chosenOf, withAlternates } from '../core/alternates'
   import { assign, autoModules, inGraph, type Module } from '../core/modules'
-  import type { Flow } from '../core/pack'
+  import type { Flow, Recipe } from '../core/pack'
   import { merge, planChain, type Plan, type RecipeRun, type Target } from '../core/planner'
   import { changes, madeWith, outdated, stampOf, withEmbed, type PlanDoc } from '../core/plans'
   import { totals } from '../core/totals'
@@ -26,6 +26,7 @@
   import AlternatesPicker from './AlternatesPicker.svelte'
   import { size, type ChainActions, type Win } from './chain-context'
   import ChainCanvas from './ChainCanvas.svelte'
+  import CompareRecipes from './CompareRecipes.svelte'
   import { flash } from './flash'
   import FloorPlan from './FloorPlan.svelte'
   import { copyText } from './clipboard'
@@ -151,6 +152,25 @@
   const close = (id: string) => (view.windows = view.windows.filter((w) => w.id !== id))
   const without = <T,>(map: Record<string, T> | undefined, id: string) =>
     Object.fromEntries(Object.entries(map ?? {}).filter(([k]) => k !== id))
+  // the item whose recipes are compared, from what the chain makes of it now (else 60/min)
+  let comparing = $state<string | null>(null)
+  const making = (itemId: string) =>
+    (result?.plan?.runs ?? []).reduce(
+      (s, r) =>
+        s + (r.recipe.outputs.find((f) => f.itemId === itemId)?.ratePerMin ?? 0) * r.machines,
+      0,
+    ) || 60
+  /** Locks a recipe for its main output, alone, and ticks it if an alternate. */
+  function useRecipe(recipe: Recipe) {
+    if (recipe.alternate) {
+      input.alternates = withAlternates(input, data.pack, [recipe.id], true)
+    }
+    const main = recipe.outputs[0]?.itemId
+    const others = (input.locked ?? []).filter(
+      (id) => data.pack.recipes.find((r) => r.id === id)?.outputs[0]?.itemId !== main,
+    )
+    input.locked = [...others, recipe.id]
+  }
   // the recipe whose settings are open; they stay open while the chain is solved again
   let inspected = $state<string | null>(null)
   // while the solve fails, the last solved run: the setting that broke it can be changed back
@@ -193,6 +213,7 @@
     rate: (id, rate) => (input.rates = { ...input.rates, [id]: rate }),
     sloops: (id, n) =>
       (input.sloops = n ? { ...input.sloops, [id]: n } : without(input.sloops, id)),
+    compare: (itemId) => (comparing = itemId),
     lock: (id, on) => {
       const rest = (input.locked ?? []).filter((x) => x !== id)
       input.locked = on ? [...rest, id] : rest
@@ -490,6 +511,14 @@
           <div class="target" {@attach flash(`targets:${i}`)}>
             <div class="row">
               <ItemPicker {items} value={t.itemId} onpick={(id) => (t.itemId = id)} />
+              <button
+                class="remove"
+                title="Every recipe for this product side by side, each as a whole chain"
+                disabled={!known(t)}
+                onclick={() => (comparing = t.itemId)}
+              >
+                Compare
+              </button>
               <button class="remove" aria-label="Remove" onclick={() => input.targets.splice(i, 1)}>
                 ×
               </button>
@@ -805,6 +834,18 @@
     </div>
   {/if}
 </div>
+
+{#if comparing && highs}
+  <CompareRecipes
+    {highs}
+    {data}
+    {input}
+    itemId={comparing}
+    ratePerMin={making(comparing)}
+    onuse={useRecipe}
+    onclose={() => (comparing = null)}
+  />
+{/if}
 
 <style>
   /* row 1 holds only the recipe settings, over the right panel; the rest spans both rows */

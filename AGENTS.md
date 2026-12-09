@@ -102,6 +102,7 @@ src/
       game-files/  ports, Filtrator and boiler recipes from the game folder: IoStore, packages
     planner.ts     builds a production chain (linear programs)
     alternates.ts  which recipes a plan may use: the alternates chosen
+    compare.ts     the recipes for one item side by side, each as a whole chain
     graph.ts       the chain as nodes and connections, and its layout
     layout.ts      the floor plan's rows: buildings side by side, a line per item
     factory.ts     the floor: the rows placed together, belts routed between them

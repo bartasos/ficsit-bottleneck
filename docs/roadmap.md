@@ -65,7 +65,10 @@ The goal above, as linear programs solved by HiGHS ([planner.md](planner.md)).
 - Simple page: input form, results as tables.
 - Since 2026-12-09: the alternate recipes a plan may use are chosen one
   by one, apart from MAM research
-  ([planner.md](planner.md#input-and-output)).
+  ([planner.md](planner.md#input-and-output)), from their tier on; the
+  recipes for one item compared side by side, each as a whole chain,
+  with weights per resource
+  ([planner.md](planner.md#comparing-recipes)).
 
 Numbers rest on the imported data, so M2 counts as proven: no chain is
 checked in game one by one.

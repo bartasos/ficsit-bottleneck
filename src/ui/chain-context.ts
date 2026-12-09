@@ -28,6 +28,8 @@ export type ChainActions = {
   /** Somersloops in each of a recipe's buildings. */
   sloops: (key: string, sloops: number) => void
   lock: (recipeId: string, on: boolean) => void
+  /** Opens the comparison of the recipes that make an item. */
+  compare: (itemId: string) => void
   /** A recipe's own max clock; null: the plan's. */
   clock: (key: string, clock: number | null) => void
   limit: (key: string, limit: Limit | null) => void
