@@ -45,8 +45,8 @@ The `.kdata` export ([game-data.md](game-data.md)) becomes a data pack.
 
 - Since 2026-12-09: a default game data hosted by the site, for a phone
   or anyone without the game at hand, chosen on a first screen next to
-  the import ([game-data.md](game-data.md#default-game-data)). Built and
-  checked locally; publishing it is the maintainer's step.
+  the import ([game-data.md](game-data.md#default-game-data)). Published and
+  checked on the live site.
 
 **Done when:** your SF+ export imports, and recipe numbers match the game.
 

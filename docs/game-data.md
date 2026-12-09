@@ -184,8 +184,9 @@ list; the user's own import replaces it at any time.
   default. A later publish shows on the import pin as "Newer default".
 - The app reads it only if the pack's `schemaVersion` is the app's own:
   after a change of the schema, publish again.
-- Partial picture: checked against a local Worker (`wrangler dev`), not
-  yet on the live site.
+- Checked on the live site (2026-12-09): a browser without game data took
+  the default and opened the planner. For a minute or so after a publish
+  the parts can still answer 404 while KV spreads them.
 - ponytail: icons go out as exported, 256 px PNGs, most of the 22 MB;
   scale them down in the script if the download is too slow on a phone.
 
