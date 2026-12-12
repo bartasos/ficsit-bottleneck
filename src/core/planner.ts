@@ -28,8 +28,13 @@ export type PlanInput = {
   resources: Flow[]
   targets: Target[]
   tier: number
-  /** Allow MAM research (and every alternate recipe, in plans without `alternates`). */
+  /**
+   * Allow all MAM research, in plans without `researched` (and every alternate recipe, in
+   * plans without `alternates`). Kept true while any research is done, for older versions.
+   */
   research: boolean
+  /** The research done, by unlock name, or all; missing = all with `research`, else none. */
+  researched?: string[] | 'all'
   /** The alternate recipes the plan may use, by recipe id, or all; missing = all with `research`, else none. */
   alternates?: string[] | 'all'
   /** What one building makes of a recipe's first output, by recipe id, where placement decides it (Air Collector). */

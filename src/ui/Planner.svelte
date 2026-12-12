@@ -14,16 +14,33 @@
     settingsWithout,
     type HandChain,
   } from '../core/hand'
-  import { chosenOf, withAlternates } from '../core/alternates'
+  import { chosenOf, researchedOf, withAlternates } from '../core/alternates'
   import { assign, autoModules, inGraph, type Module } from '../core/modules'
   import type { Flow, Recipe } from '../core/pack'
   import { merge, planChain, type Plan, type RecipeRun, type Target } from '../core/planner'
-  import { changes, madeWith, outdated, stampOf, withEmbed, type PlanDoc } from '../core/plans'
+  import {
+    changes,
+    madeWith,
+    outdated,
+    progressOf,
+    same,
+    stampOf,
+    withEmbed,
+    type PlanDoc,
+    type Progress,
+  } from '../core/plans'
   import { totals } from '../core/totals'
   import { loadSolver } from '../solver'
-  import { app, windowsKey, type LoadedPack } from '../state.svelte'
+  import {
+    app,
+    rememberProgress,
+    storedProgress,
+    windowsKey,
+    type LoadedPack,
+  } from '../state.svelte'
   import { loadPlan } from '../storage'
   import AlternatesPicker from './AlternatesPicker.svelte'
+  import ResearchPicker from './ResearchPicker.svelte'
   import { size, type ChainActions, type Win } from './chain-context'
   import ChainCanvas from './ChainCanvas.svelte'
   import CompareRecipes from './CompareRecipes.svelte'
@@ -160,10 +177,23 @@
         s + (r.recipe.outputs.find((f) => f.itemId === itemId)?.ratePerMin ?? 0) * r.machines,
       0,
     ) || 60
+  // the progress last set in any plan, which new plans start from
+  let mine = $state(storedProgress())
+  /** Changes the plan's progress and keeps it as the user's own. */
+  function setProgress(change: Partial<Progress>) {
+    // a plan saved before research and alternates were chosen keeps the ones it had
+    const now = { researched: researchedOf(input), alternates: chosenOf(input), ...change }
+    Object.assign(input, now)
+    // for versions of the app that know only the one switch
+    input.research = now.researched === 'all' || now.researched.length > 0
+    rememberProgress(input)
+    mine = storedProgress()
+  }
+
   /** Locks a recipe for its main output, alone, and ticks it if an alternate. */
   function useRecipe(recipe: Recipe) {
     if (recipe.alternate) {
-      input.alternates = withAlternates(input, data.pack, [recipe.id], true)
+      setProgress({ alternates: withAlternates(input, data.pack, [recipe.id], true) })
     }
     const main = recipe.outputs[0]?.itemId
     const others = (input.locked ?? []).filter(
@@ -439,23 +469,23 @@
     <section {@attach flash('progress')}>
       <h3>Progress</h3>
       <div class="row">
-        <select bind:value={input.tier} aria-label="Unlocked tier">
+        <select
+          aria-label="Unlocked tier"
+          value={input.tier}
+          onchange={(e) => setProgress({ tier: Number(e.currentTarget.value) })}
+        >
           {#each Array.from({ length: 11 }, (_, t) => t) as t (t)}
             <option value={t}>Tier {t}</option>
           {/each}
         </select>
-        <label title="Recipes MAM research unlocks; alternates are chosen below">
-          <input
-            type="checkbox"
-            checked={input.research}
-            onchange={(e) => {
-              // a plan saved before alternates were chosen keeps the ones it had
-              input.alternates = chosenOf(input)
-              input.research = e.currentTarget.checked
-            }}
-          />
-          MAM research
-        </label>
+        {#if mine && !same(progressOf(input), mine)}
+          <button
+            title="Set this plan's tier, research and alternates to the ones you last set in any plan"
+            onclick={() => setProgress(mine ?? {})}
+          >
+            Use my progress
+          </button>
+        {/if}
       </div>
       <div class="row">
         <select
@@ -469,7 +499,8 @@
           {/each}
         </select>
       </div>
-      <AlternatesPicker {data} {input} onchange={(a) => (input.alternates = a)} />
+      <ResearchPicker {data} {input} onchange={(researched) => setProgress({ researched })} />
+      <AlternatesPicker {data} {input} onchange={(alternates) => setProgress({ alternates })} />
     </section>
 
     {#if plan.hand}
@@ -932,11 +963,6 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-  }
-  label {
-    display: flex;
-    align-items: center;
-    gap: 4px;
   }
   .hint {
     margin: 0;

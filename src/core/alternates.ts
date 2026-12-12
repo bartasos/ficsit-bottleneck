@@ -1,18 +1,34 @@
-import { availableAtTier, type DataPack, type Recipe, type Unlock } from './pack'
+import type { DataPack, Recipe, Unlock } from './pack'
 import type { PlanInput } from './planner'
 
-type Progress = Pick<PlanInput, 'tier' | 'research' | 'alternates'>
+type Progress = Pick<PlanInput, 'tier' | 'research' | 'researched' | 'alternates'>
 
 /** The alternates a plan has chosen: plans saved before the choice have all of them with research on. */
 export const chosenOf = (input: Progress) => input.alternates ?? (input.research ? 'all' : [])
 
+/** The research a plan has done, by name: plans saved before the choice have all of it with research on. */
+export const researchedOf = (input: Progress) => input.researched ?? (input.research ? 'all' : [])
+
+/**
+ * Whether one unlock of a standard recipe counts for the plan: a milestone up to its tier;
+ * research, an alternate schematic or the shop once done (`researched`, by name); an event
+ * never.
+ */
+export function unlockDone(u: Unlock, input: Progress) {
+  if (u.kind === 'milestone') return u.tier <= input.tier
+  if (u.kind === 'event') return false
+  const done = researchedOf(input)
+  return done === 'all' || done.includes(u.name)
+}
+
 /**
  * Whether the plan may use a recipe. An alternate only when chosen and from its tier on
  * (`alternateTiers`); whatever unlocks it then counts as done, research included (SF+
- * unlocks alternates by research). Other recipes go by the tier and `research`.
+ * unlocks alternates by research). Other recipes by one unlock that counts (`unlockDone`),
+ * or none to count.
  */
 export function allowedIn(r: Recipe, input: Progress, pack: DataPack) {
-  if (!r.alternate) return availableAtTier(r, input.tier, input.research)
+  if (!r.alternate) return r.unlocks.length === 0 || r.unlocks.some((u) => unlockDone(u, input))
   const chosen = chosenOf(input)
   return (
     (chosen === 'all' || chosen.includes(r.id)) &&
@@ -118,4 +134,49 @@ export function withAlternates(
   const rest = (was === 'all' ? all : was).filter((id) => !ids.includes(id))
   const now = on ? [...rest, ...ids] : rest
   return all.every((id) => now.includes(id)) ? 'all' : now
+}
+
+/** A research, alternate schematic or shop entry that unlocks standard recipes. */
+export type Research = { name: string; kind: Unlock['kind']; recipes: Recipe[] }
+
+const researches = new WeakMap<DataPack, Research[]>()
+
+/**
+ * Every unlock besides milestones and events that unlocks a standard recipe the planner can
+ * run (one with a building), with those recipes, by name. A recipe that a milestone also
+ * unlocks is listed too: it counts from that tier anyway. Alternates are chosen on their own.
+ */
+export function researchList(pack: DataPack): Research[] {
+  const known = researches.get(pack)
+  if (known) return known
+  const byName = new Map<string, Research>()
+  for (const r of pack.recipes) {
+    if (r.alternate || r.machineIds.length === 0) continue
+    for (const u of r.unlocks) {
+      if (u.kind === 'milestone' || u.kind === 'event') continue
+      const entry = byName.get(u.name) ?? { name: u.name, kind: u.kind, recipes: [] }
+      if (!entry.recipes.includes(r)) entry.recipes.push(r)
+      byName.set(u.name, entry)
+    }
+  }
+  const order = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name)
+  const out = [...byName.values()]
+    .map((e) => ({ ...e, recipes: e.recipes.toSorted(order) }))
+    .toSorted(order)
+  researches.set(pack, out)
+  return out
+}
+
+/** The plan's research done with `names` turned on or off; all of it done is `'all'`. */
+export function withResearch(
+  input: Progress,
+  pack: DataPack,
+  names: string[],
+  on: boolean,
+): string[] | 'all' {
+  const all = researchList(pack).map((e) => e.name)
+  const was = researchedOf(input)
+  const rest = (was === 'all' ? all : was).filter((n) => !names.includes(n))
+  const now = on ? [...rest, ...names] : rest
+  return all.every((n) => now.includes(n)) ? 'all' : now
 }

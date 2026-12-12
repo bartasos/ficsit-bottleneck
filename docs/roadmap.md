@@ -64,7 +64,8 @@ The goal above, as linear programs solved by HiGHS ([planner.md](planner.md)).
 - SF+ special buildings came later, with M6.
 - Simple page: input form, results as tables.
 - Since 2026-12-09: the alternate recipes a plan may use are chosen one
-  by one, apart from MAM research
+  by one, apart from MAM research; since 2026-12-12 MAM research too,
+  node by node, and new plans start from the progress last set
   ([planner.md](planner.md#input-and-output)), from their tier on; the
   recipes for one item compared side by side, each as a whole chain,
   with weights per resource
@@ -151,7 +152,7 @@ Everything the export gives rates for is planned like any recipe
 
 - Farming plots: normal, watered and fertilised recipes, at the export's
   ideal rates; seeds come from the Seed Extractor. In SF+ all of farming is
-  MAM research, so crops are planted only with research on.
+  MAM research, so crops are planted only with that research ticked.
 - Air Collector: what one collector makes where it stands is a setting on
   its card, within the export's range.
 - Turbines: Power is a product in MW; a turbine runs at full RPM and needs

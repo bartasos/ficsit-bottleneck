@@ -14,7 +14,19 @@ WebAssembly loading.
   with a priority. Shares split what the resources allow, relative within
   one priority; priority 1 is served first, priority 2 gets only what is
   left.
-- **Tier** and **research:** recipes come from `availableAtTier`; recipes
+- **Tier** and **research:** a standard recipe counts when one of its
+  unlocks does (`unlockDone` in `src/core/alternates.ts`): a milestone up
+  to the tier, or research done (`researched`: unlock names, or `'all'`).
+  Alternate schematics and AWESOME Shop entries that unlock a standard
+  recipe are ticked the same way; events never count. `researchList`
+  gives what can be ticked: every such unlock with the standard recipes
+  it unlocks that have a building. A plan saved before the choice has no
+  `researched`: all of it with `research` on, none with it off. `research`
+  stays in plans as "any research done", for older versions of the app.
+  Names are the key, so two research nodes of one name are one tick.
+  Partial picture: the research tree (which node needs which) is not
+  read, so nothing stops ticking a node without the ones before it; a
+  research-unlocked building is not checked for standard recipes. Recipes
   without a machine are left out. SF+ special buildings (farming plots, Air
   Collector, turbines) take part like any recipe.
 - **Alternates** (`alternates`: recipe ids, or `'all'`): the alternate
@@ -23,7 +35,7 @@ WebAssembly loading.
   whatever unlocks it counts as done, research included (SF+ unlocks its
   alternates by MAM-like research, "Alternate Recipes: …", several at
   once), and only from **its tier** on. `research` then covers the other
-  recipes only. A plan saved before the choice has no `alternates`: all
+  recipes only (`researched`, above). A plan saved before the choice has no `alternates`: all
   of them with `research` on, none with it off, as the one switch did
   then. The SF+ export has 135 alternates with a building: 88 unlocked by
   research, 39 by an alternate schematic, 8 by both.

@@ -26,8 +26,8 @@ which the user is happy with — but **dark**.
 Until the canvas lands (roadmap M3), the top bar switches between two
 pages:
 
-- **Planner:** inputs on the left (tier, MAM research, overclock, the
-  [alternate recipes](#alternate-recipes), resources,
+- **Planner:** inputs on the left (tier, overclock,
+  [MAM research and alternate recipes](#alternate-recipes), resources,
   products, [plans as buildings](#plans-as-buildings)); the chain in the
   middle as a graph, a table of recipes or a [floor plan](#floor-plan); on
   the right, the clicked recipe's settings ([Recipe settings](#recipe-settings))
@@ -352,9 +352,21 @@ tier 0 up to the plan's tier
 hovering shows its inputs and outputs. Ticks above the tier stay, hidden,
 and All takes later ones too, so raising the tier brings them in ticked.
 Alternates that one research unlocks together (SF+) sit under its name,
-with one tick for the lot (half-ticked when some are). The "MAM research"
-switch beside the tier leaves the ticks alone. What the ticks mean for the
-solve: [planner.md](planner.md#input-and-output).
+with one tick for the lot (half-ticked when some are). What the ticks
+mean for the solve: [planner.md](planner.md#input-and-output).
+
+Above it, "MAM research" with how many are done ("5 of 40") opens the
+same kind of list (`src/ui/ResearchPicker.svelte`) for the standard
+recipes: one tick per research node, the recipes it unlocks under its
+name, alternate schematics and shop entries marked "Alt" and "Shop"; a
+search (research, recipe or item it makes), All and None. Alternates are
+never in it: a research that also unlocks alternates is ticked there.
+
+**Your progress:** each change to the tier, research or alternates is
+kept in `localStorage` (`bottleneck.progress`), and new plans start from
+it. A plan whose progress differs shows "Use my progress" beside the
+tier, which sets the plan's to it. A shared plan's progress stays the
+plan's: opening it changes nothing kept.
 
 ## Comparing recipes
 

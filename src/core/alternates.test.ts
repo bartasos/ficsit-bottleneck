@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { allowedIn, alternateGroups, alternateTiers, withAlternates } from './alternates'
+import {
+  allowedIn,
+  alternateGroups,
+  alternateTiers,
+  researchList,
+  withAlternates,
+  withResearch,
+} from './alternates'
 import type { DataPack, Machine, Recipe, Unlock } from './pack'
 
 const milestone = (tier: number): Unlock => ({ kind: 'milestone', tier, name: `T${tier}` })
@@ -66,6 +73,7 @@ const pack: DataPack = {
     recipe('Plate', ['Ingot'], 'Plate', 'Smelter', [milestone(0)], false),
     recipe('Steel', ['Ingot'], 'Steel', 'Foundry', [milestone(3)], false),
     recipe('Mam Plate', ['Ingot'], 'Plate', 'Smelter', [research('Plates')], false),
+    recipe('Mam Rod', ['Ingot'], 'Rod', 'Smelter', [research('Rods'), milestone(5)], false),
     recipe('Bolted Plate', ['Ingot'], 'Plate', 'Smelter', [alt('Alternate: Bolted Plate')]),
     recipe('Steel Rod', ['Steel'], 'Rod', 'Smelter', [research(steel)]),
     recipe('Steel Screw', ['Ingot'], 'Screw', 'Foundry', [research(steel)]),
@@ -168,5 +176,36 @@ describe('withAlternates', () => {
     expect(rest).not.toContain('Steel Rod')
     expect(rest).toHaveLength(8)
     expect(withAlternates({ ...input, alternates: rest }, pack, ['Steel Rod'], true)).toBe('all')
+  })
+})
+
+describe('research', () => {
+  it('lists what unlocks standard recipes besides milestones, with those recipes', () => {
+    expect(researchList(pack).map((e) => [e.name, e.recipes.map((r) => r.id)])).toEqual([
+      ['Plates', ['Mam Plate']],
+      ['Rods', ['Mam Rod']],
+    ])
+  })
+
+  it('takes a standard recipe by research done, or by its milestone', () => {
+    const input = { tier: 3, research: true, researched: ['Plates'] }
+    expect(allowedIn(byId('Mam Plate'), input, pack)).toBe(true)
+    expect(allowedIn(byId('Mam Rod'), input, pack)).toBe(false)
+    expect(allowedIn(byId('Mam Rod'), { ...input, tier: 5 }, pack)).toBe(true)
+    expect(allowedIn(byId('Mam Plate'), { ...input, researched: [] }, pack)).toBe(false)
+    expect(allowedIn(byId('Mam Rod'), { ...input, researched: 'all' }, pack)).toBe(true)
+  })
+
+  it('reads a plan saved before the choice: all research with the switch on, else none', () => {
+    expect(allowedIn(byId('Mam Plate'), { tier: 0, research: true }, pack)).toBe(true)
+    expect(allowedIn(byId('Mam Plate'), { tier: 0, research: false }, pack)).toBe(false)
+  })
+
+  it('turns research on and off, and calls all of it done all', () => {
+    const input = { tier: 0, research: false }
+    const one = withResearch(input, pack, ['Rods'], true)
+    expect(one).toEqual(['Rods'])
+    expect(withResearch({ ...input, researched: one }, pack, ['Plates'], true)).toBe('all')
+    expect(withResearch({ ...input, researched: 'all' }, pack, ['Rods'], false)).toEqual(['Plates'])
   })
 })

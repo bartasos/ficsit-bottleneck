@@ -1,6 +1,6 @@
 import type { Highs } from 'highs'
-import { allowedIn, alternateTiers } from './alternates'
-import { availableAtTier, type DataPack, type Recipe } from './pack'
+import { allowedIn, alternateTiers, chosenOf } from './alternates'
+import type { DataPack, Recipe } from './pack'
 import { planChain, type Plan, type PlanInput } from './planner'
 import { totals, type Totals } from './totals'
 
@@ -65,14 +65,12 @@ export function compareRecipes(
     (r) =>
       r.machineIds.length > 0 &&
       r.outputs[0]?.itemId === itemId &&
-      (r.alternate
-        ? (tiers.get(r.id) ?? Infinity) <= input.tier
-        : availableAtTier(r, input.tier, input.research)),
+      (r.alternate ? (tiers.get(r.id) ?? Infinity) <= input.tier : allowedIn(r, input, pack)),
   )
   const main = (id: string) => pack.recipes.find((r) => r.id === id)?.outputs[0]?.itemId
   return candidates.map((recipe) => {
     const chosen = allowedIn(recipe, input, pack)
-    const alternates = input.alternates ?? (input.research ? 'all' : [])
+    const alternates = chosenOf(input)
     const each: PlanInput = {
       ...input,
       resources: [],

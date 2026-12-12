@@ -10,13 +10,16 @@ import {
   madeWith,
   planFile,
   readPlan,
+  progressOf,
   readPlanFile,
+  readProgress,
   readShared,
   same,
   sharedOf,
   undoOf,
   type Edit,
   type PlanDoc,
+  type Progress,
   type Shared,
 } from './core/plans'
 import type { PlanInput } from './core/planner'
@@ -52,11 +55,26 @@ export type LoadedPack = {
 const CURRENT_KEY = 'bottleneck.pack'
 const PLAN_KEY = 'bottleneck.plan'
 const ME_KEY = 'bottleneck.me'
+/** The progress last set in any plan: new plans start from it. */
+const PROGRESS_KEY = 'bottleneck.progress'
 /** Where a plan's open windows are kept: they belong to this browser, not to the plan. */
 export const windowsKey = (planId: string) => `bottleneck.windows.${planId}`
 const newId = () => crypto.randomUUID()
 /** A share link: the app's address with the room's key after `#join=`. */
 const JOIN = /^#join=([0-9a-f-]{36})$/
+
+/** The progress last set here, or null: none yet, or unreadable. */
+export function storedProgress(): Progress | null {
+  try {
+    return readProgress(JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? 'null'))
+  } catch {
+    return null // unreadable: new plans start blank
+  }
+}
+
+/** Keeps `progress` as this browser's: new plans start from it. */
+export const rememberProgress = (progress: Progress) =>
+  localStorage.setItem(PROGRESS_KEY, JSON.stringify(progressOf(progress)))
 
 /** This browser's name and colour in shared plans; a random pioneer the first time. */
 function storedMe(): Identity {
@@ -215,7 +233,9 @@ class AppState {
     const last = localStorage.getItem(PLAN_KEY)
     const id = (this.plans.find((p) => p.id === last) ?? this.plans[0])?.id
     if (id) return this.openPlan(id)
-    await this.add(legacyPlan(newId()) ?? blankPlan(newId(), 'Plan 1'))
+    await this.add(
+      legacyPlan(newId()) ?? blankPlan(newId(), 'Plan 1', storedProgress() ?? undefined),
+    )
     localStorage.removeItem('bottleneck.planner')
     localStorage.removeItem('bottleneck.modules')
   }
@@ -400,7 +420,9 @@ class AppState {
   }
 
   newPlan() {
-    return this.guard(() => this.add(blankPlan(newId(), `Plan ${this.plans.length + 1}`)))
+    return this.guard(() =>
+      this.add(blankPlan(newId(), `Plan ${this.plans.length + 1}`, storedProgress() ?? undefined)),
+    )
   }
 
   copyPlan() {

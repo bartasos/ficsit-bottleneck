@@ -27,7 +27,18 @@ export type PlanDoc = {
 /** Recipe id → its name and a hash of its rates and buildings. */
 export type Stamp = Record<string, { name: string; hash: string }>
 
-export const blankPlan = (id: string, name: string): PlanDoc => ({
+/** How far the user has come in the game: what a plan may use. */
+export type Progress = Pick<PlanInput, 'tier' | 'research' | 'researched' | 'alternates'>
+
+export const progressOf = ({ tier, research, researched, alternates }: Progress): Progress => ({
+  tier,
+  research,
+  researched,
+  alternates,
+})
+
+/** A new plan, at `progress` when given. */
+export const blankPlan = (id: string, name: string, progress?: Progress): PlanDoc => ({
   id,
   name,
   input: {
@@ -35,7 +46,9 @@ export const blankPlan = (id: string, name: string): PlanDoc => ({
     targets: [],
     tier: 4,
     research: false,
+    researched: [],
     alternates: [],
+    ...progress,
     rates: {},
     clock: 1,
     locked: [],
@@ -117,6 +130,7 @@ const base = {
   ),
   tier: Num,
   research: v.boolean(),
+  researched: v.optional(v.union([v.literal('all'), v.array(v.string())])),
   alternates: v.optional(v.union([v.literal('all'), v.array(v.string())])),
   rates: v.optional(v.record(v.string(), Num), {}),
   clock: v.optional(v.pipe(Num, v.minValue(1)), 1),
@@ -155,6 +169,19 @@ const embedsOf = (levels: number): v.GenericSchema<unknown, Embed[]> =>
         v.maxLength(0, `Plans used as buildings nest more than ${MAX_NESTING} deep`),
         v.transform((): Embed[] => []),
       )
+const ProgressFields = v.object({
+  tier: base.tier,
+  research: base.research,
+  researched: base.researched,
+  alternates: base.alternates,
+})
+
+/** Progress as kept in this browser, checked; null when unreadable. */
+export function readProgress(value: unknown): Progress | null {
+  const progress = v.safeParse(ProgressFields, value)
+  return progress.success ? progress.output : null
+}
+
 const Input = v.object({
   ...base,
   embeds: v.optional(
@@ -273,8 +300,8 @@ export const madeWith = (pack: DataPack): MadeWith => ({
 })
 
 /** What everyone in a shared plan edits: one field per key, so edits to different fields merge. */
-export type Shared = Required<Omit<PlanInput, 'alternates'>> &
-  Pick<PlanInput, 'alternates'> &
+export type Shared = Required<Omit<PlanInput, 'alternates' | 'researched'>> &
+  Pick<PlanInput, 'alternates' | 'researched'> &
   Pick<PlanDoc, 'name' | 'modules'> & {
     hand: HandChain | null
     floor: Floor | null
@@ -339,6 +366,7 @@ export function changedKeys(was: Shared, now: Shared): Set<string> {
   if (
     was.tier !== now.tier ||
     was.research !== now.research ||
+    !same(was.researched, now.researched) ||
     !same(was.alternates, now.alternates) ||
     was.clock !== now.clock
   ) {

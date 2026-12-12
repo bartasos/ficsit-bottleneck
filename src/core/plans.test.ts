@@ -10,6 +10,7 @@ import {
   madeWith,
   planFile,
   readPlanFile,
+  readProgress,
   readShared,
   same,
   sharedOf,
@@ -144,6 +145,14 @@ describe('plan file', () => {
     expect(readPlanFile(JSON.stringify(file), 'b').input.alternates).toBeUndefined()
     file.plan.input.alternates = 'all'
     expect(readPlanFile(JSON.stringify(file), 'b').input.alternates).toBe('all')
+  })
+
+  it('reads a file saved before research was chosen without it', () => {
+    const file = JSON.parse(planFile(plan))
+    delete file.plan.input.researched
+    expect(readPlanFile(JSON.stringify(file), 'b').input.researched).toBeUndefined()
+    file.plan.input.researched = ['Caterium']
+    expect(readPlanFile(JSON.stringify(file), 'b').input.researched).toEqual(['Caterium'])
   })
 
   it('says what is wrong and where', () => {
@@ -387,5 +396,23 @@ describe('embedded plans', () => {
       input: b.input,
     }))
     expect(() => readShared({ ...sharedOf(a), embeds: many })).toThrow('More than 32 plans')
+  })
+})
+
+describe('progress', () => {
+  it('starts a new plan from the progress kept, else at tier 4 with nothing chosen', () => {
+    const progress = { tier: 6, research: true, researched: ['Caterium'], alternates: ['Bolted'] }
+    expect(blankPlan('a', 'A', progress).input).toMatchObject(progress)
+    expect(blankPlan('a', 'A').input).toMatchObject({ tier: 4, researched: [], alternates: [] })
+  })
+
+  it('reads progress kept in the browser, and nothing from what is not', () => {
+    expect(readProgress({ tier: 2, research: false, researched: 'all' })).toEqual({
+      tier: 2,
+      research: false,
+      researched: 'all',
+    })
+    expect(readProgress({ tier: 'two' })).toBeNull()
+    expect(readProgress(null)).toBeNull()
   })
 })
