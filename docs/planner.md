@@ -82,7 +82,7 @@ WebAssembly loading.
   recipe's max clock (its own or the plan's, within the building's range),
   so a count caps the recipe's machines at count × that clock; with a limit
   on the same recipe, the tighter bound wins.
-- **Importance** (`importance`, per item: plentiful, normal or scarce):
+- **Importance** (`importance`, per item: plentiful, normal, scarce or never):
   how much it matters to take little of the item from outside the chain,
   as supply or as a resource. A unit counts 0, 1 or 5 (`importanceOf`):
   unset is normal, except Water, plentiful until set otherwise
@@ -212,6 +212,11 @@ units: 100 Ore beats 67 Ore with 133 m³ Water.
   no more of it than the chain needs; without that the solver is free to
   supply any amount and leave it over as a byproduct.
 - **Scarce (5):** a unit counts as five.
+- **Never:** the item is not supplied at all, so it leaves "who can be
+  supplied". A chain that can't do without it fails with "No way to make
+  what is asked without …, set to Never" (with a share target too: its
+  per-unit step is infeasible). What the user lists of it as a resource
+  is still used, and saved like a scarce one.
 - **A listed resource** is free up to its rate whatever its importance;
   the importance only orders which resources the last step saves.
 - **Nothing limits:** a share target whose chain can be made of plentiful

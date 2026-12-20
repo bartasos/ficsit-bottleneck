@@ -24,10 +24,13 @@ export type Target =
 export type Limit = { itemId: string; kind: 'exactly' | 'max' | 'min'; ratePerMin: number }
 
 /** How much it matters to use little of an item from outside the chain. */
-export type Importance = 'plentiful' | 'normal' | 'scarce'
+export type Importance = 'plentiful' | 'normal' | 'scarce' | 'never'
 
-/** What a unit counts: a plentiful item never does, a scarce one as several. */
-const COUNTS: Record<Importance, number> = { plentiful: 0, normal: 1, scarce: 5 }
+/**
+ * What a unit counts: a plentiful item never does, a scarce one as several. A `never` item
+ * is not supplied at all; as a listed resource it is saved like a scarce one.
+ */
+const COUNTS: Record<Importance, number> = { plentiful: 0, normal: 1, scarce: 5, never: 5 }
 
 const WATER = '/Game/FactoryGame/Resource/RawResources/Water/Desc_Water'
 
@@ -227,6 +230,7 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth 
   const held = supplyWeight(loops)
   const importance = (id: string) => COUNTS[importanceOf(input, id)]
   const weight = (id: string) => held(id) * importance(id)
+  const never = (id: string) => importanceOf(input, id) === 'never'
 
   // Rows: one balance per item. Columns: sparse entries (row -> coefficient).
   const rows = new Map<string, number>()
@@ -277,7 +281,7 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth 
   const items = [...rows.keys()]
   // raw materials, and items the recipes can't make from them, can be supplied from outside
   const supplyCols = items
-    .filter((id) => raw.has(id) || !makeable.has(id))
+    .filter((id) => (raw.has(id) || !makeable.has(id)) && !never(id))
     .map((id): [string, number] => [id, column([[id, 1]])])
   const surplusCols = items.map((id) => column([[id, -1]]))
 
@@ -288,13 +292,19 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth 
   const rhsFixed = items.map((id) => fixedRate.get(id) ?? 0)
   const rhsZero = items.map(() => 0)
 
-  // infeasible only when limits or counts on recipes clash with what must be made
-  const failed = (step: string, status: number) =>
-    new Error(
-      status === INFEASIBLE && Object.keys({ ...limits, ...counts }).length
-        ? 'The limits on cards leave no way to make what is asked: loosen or remove one'
-        : `Planner: ${step} failed (HiGHS status ${status})`,
+  // infeasible only when limits or counts on recipes clash with what must be made, or
+  // when it takes an item that is never to be supplied
+  const failed = (step: string, status: number) => {
+    const banned = pack.items.filter((i) => never(i.id)).map((i) => i.name)
+    const limited = Object.keys({ ...limits, ...counts }).length > 0
+    if (status !== INFEASIBLE || !(banned.length || limited))
+      return new Error(`Planner: ${step} failed (HiGHS status ${status})`)
+    const without = `No way to make what is asked without ${banned.join(', ')}, set to Never`
+    const cards = 'The limits on cards leave no way to make what is asked: loosen or remove one'
+    return new Error(
+      banned.length ? (limited ? `${without}, within the limits on cards` : without) : cards,
     )
+  }
 
   type Cap = { coefs: Map<number, number>; upper: number }
   const lpOf = (lower: number[], upper: number[], rhs: number[], caps: Cap[]): Lp =>

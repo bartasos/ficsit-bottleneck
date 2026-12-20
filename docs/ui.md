@@ -39,8 +39,8 @@ pages:
   products, buildings per type, build cost, to supply, power drawn and
   made, shards and somersloops when any (a prompt to copy by hand without
   clipboard access). An item's importance
-  ([planner.md](planner.md#importance)) is one select, Plentiful, Normal
-  or Scarce, in three places: on a resource's row, beside each row of "To
+  ([planner.md](planner.md#importance)) is one select, Plentiful, Normal,
+  Scarce or Never, in three places: on a resource's row, beside each row of "To
   supply", and in the Importance section on the left, which lists every
   item that has one set (and Water), resets it with × and adds any item.
   The Weights section below it has one number each for materials,

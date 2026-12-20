@@ -152,7 +152,10 @@ const base = {
     {},
   ),
   counts: v.optional(v.record(v.string(), v.pipe(Num, v.integer(), v.minValue(1))), {}),
-  importance: v.optional(v.record(v.string(), v.picklist(['plentiful', 'normal', 'scarce'])), {}),
+  importance: v.optional(
+    v.record(v.string(), v.picklist(['plentiful', 'normal', 'scarce', 'never'])),
+    {},
+  ),
   weights: v.optional(
     v.partial(
       v.object({ materials: Weight, buildings: Weight, power: Weight, byproducts: Weight }),

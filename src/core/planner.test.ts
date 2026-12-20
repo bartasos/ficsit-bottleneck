@@ -421,6 +421,19 @@ describe('planChain', () => {
     expect(motor({ buildings: 1 })).toEqual({ 'Copper Ore': 20 })
   })
 
+  it('never supplies an item set to Never', () => {
+    const motor = (importance: PlanInput['importance'], resources: Flow[] = []) =>
+      rates(run({ resources, targets: [fixed('Motor', 5)], research: true, importance }).supply)
+    expect(motor({ 'Iron Ore': 'never' })).toEqual({ 'Copper Ore': 20 })
+    // what the user has of it is still used
+    expect(motor({ 'Copper Ore': 'never' }, flows([['Copper Ore', 10]]))).toEqual({
+      'Iron Ore': 10,
+    })
+    expect(() => motor({ 'Iron Ore': 'never', 'Copper Ore': 'never' })).toThrow(
+      'No way to make what is asked without Iron Ore, Copper Ore, set to Never',
+    )
+  })
+
   it('refuses share targets nothing limits', () => {
     expect(() => run({ targets: [share('Plate')] })).toThrow('Nothing limits Plate')
   })

@@ -471,13 +471,14 @@
 {#snippet importance(id: string)}
   <select
     aria-label="Importance"
-    title="Plentiful: never counts, the chain spends it freely. Scarce: counts five times."
+    title="Plentiful: never counts, the chain spends it freely. Scarce: counts five times. Never: not supplied at all."
     value={importanceOf(input, id)}
     onchange={(e) => setImportance(id, e.currentTarget.value as Importance)}
   >
     <option value="plentiful">Plentiful</option>
     <option value="normal">Normal</option>
     <option value="scarce">Scarce</option>
+    <option value="never">Never</option>
   </select>
 {/snippet}
 
@@ -666,8 +667,9 @@
         />
         <p class="hint">
           How much it matters to take little of an item from outside. Plentiful never counts: the
-          chain spends it to save the rest and to make more. Scarce counts five times. Also set on a
-          resource and under To supply.
+          chain spends it to save the rest and to make more. Scarce counts five times. Never is not
+          supplied at all: the plan fails if nothing else does. Also set on a resource and under To
+          supply.
         </p>
       </section>
 
