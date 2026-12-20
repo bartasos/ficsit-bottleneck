@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Highs } from 'highs'
+  import { untrack } from 'svelte'
+  import { moved, resultDeltas, type Delta, type Shot } from '../core/diff'
   import { chainGraph, handGraph, layoutGraph, moduleGraph } from '../core/graph'
   import {
     balanceHand,
@@ -383,6 +385,25 @@
   )
   const sum = $derived(result?.plan ? totals(result.plan, data.pack, input) : null)
   const short = $derived(merge([...(result?.hand?.plan.short.values() ?? [])].flat()))
+
+  // The result before the last change that moved it (or the pinned one), to show what a
+  // change did. An effect, not a derived: it needs the value the result had before.
+  let shown: Shot | null = null
+  let before = $state.raw<Shot | null>(null)
+  let pinned = $state(false)
+  $effect(() => {
+    const now = result?.plan && sum ? { plan: result.plan, sum } : null
+    if (!now) return
+    untrack(() => {
+      if (shown && !pinned && resultDeltas(now, shown).any) before = shown
+      shown = now
+    })
+  })
+  const versus = $derived(
+    before && result?.plan && sum ? resultDeltas({ plan: result.plan, sum }, before) : null,
+  )
+  const signed = (diff: number, text: (n: number) => string) =>
+    `${diff > 0 ? '+' : '−'}${text(Math.abs(diff))}`
   const machine = (id: string) => data.index.machines.get(id)
   const available = $derived(new Map(input.resources.map((r) => [r.itemId, r.ratePerMin] as const)))
 
@@ -482,22 +503,46 @@
   </select>
 {/snippet}
 
-{#snippet flowTable(title: string, flows: Flow[], accent = false, weigh = false)}
-  {#if flows.length}
+<!-- what a change did to a value: green when it went the way `up` says is good -->
+{#snippet change(d: { now: number; was: number }, up: boolean, text: (n: number) => string)}
+  {#if moved(d)}
+    <span class="delta" class:good={d.now > d.was === up} class:error={d.now > d.was !== up}>
+      {d.was ? signed(d.now - d.was, text) : 'new'}
+    </span>
+  {/if}
+{/snippet}
+
+{#snippet flowTable(
+  title: string,
+  flows: Flow[],
+  accent = false,
+  weigh = false,
+  was: Delta<Flow>[] | null = null,
+  up = false,
+)}
+  {@const rows = was ?? flows.map((row) => ({ row, now: row.ratePerMin, was: row.ratePerMin }))}
+  {#if rows.length}
     <h3>{title}</h3>
     <table>
       <tbody>
-        {#each flows as f (f.itemId)}
+        {#each rows as d (d.row.itemId)}
+          {@const f = d.row}
           {@const it = item(f.itemId)}
-          <tr>
-            <td class="name"><Icon path={it?.icon ?? null} size={20} /> {it?.name ?? f.itemId}</td>
+          <tr class:gone={!d.now}>
+            <td class="name">
+              <Icon path={it?.icon ?? null} size={20} />
+              <span>
+                {it?.name ?? f.itemId}
+                {#if weigh}{@render importance(f.itemId)}{/if}
+              </span>
+            </td>
             <td class="num" class:accent>
-              {rate(f.ratePerMin, it?.form)}
+              {rate(d.now || d.was, it?.form)}
+              {#if d.now}{@render change(d, up, (n) => rate(n, it?.form))}{/if}
               {#if available.has(f.itemId) && title === 'Resources used'}
                 <span class="muted">of {rate(available.get(f.itemId) ?? 0, it?.form)}</span>
               {/if}
             </td>
-            {#if weigh}<td class="weigh">{@render importance(f.itemId)}</td>{/if}
           </tr>
         {/each}
       </tbody>
@@ -870,17 +915,61 @@
     {/if}
     {#if result?.plan && sum}
       {@const plan = result.plan}
+      <section class="versus">
+        <span class="summary muted">
+          {#if !versus}
+            Changes show here
+          {:else if !versus.any}
+            {pinned ? 'Pinned: no change yet' : 'No change'}
+          {:else}
+            {pinned ? 'Since pinned' : 'Last change'}:
+            {#if moved(versus.count)}
+              {signed(versus.count.now - versus.count.was, String)} buildings
+            {/if}
+            {#if moved(versus.drawMW)}{signed(versus.drawMW.now - versus.drawMW.was, power)}{/if}
+            {#if moved(versus.supplied)}
+              {signed(versus.supplied.now - versus.supplied.was, (n) => rate(n, 'solid'))} to supply
+            {/if}
+          {/if}
+        </span>
+        <button
+          class:active={pinned}
+          title={pinned
+            ? 'Back to showing what the last change did'
+            : 'Keep this result: every change is then shown against it'}
+          onclick={() => {
+            pinned = !pinned
+            if (pinned) before = shown
+          }}
+        >
+          {pinned ? 'Unpin' : 'Pin'}
+        </button>
+        {#if versus}
+          <button
+            class="remove"
+            aria-label="Clear"
+            title="Stop showing the differences"
+            onclick={() => {
+              before = null
+              pinned = false
+            }}
+          >
+            ×
+          </button>
+        {/if}
+      </section>
       <section>
         {@render flowTable('Short', short, true)}
-        {@render flowTable('Products', plan.products, true)}
-        {@render flowTable('To supply', plan.supply, true, !result.hand)}
-        {@render flowTable('Resources used', plan.used)}
-        {@render flowTable('Byproducts', plan.byproducts)}
+        {@render flowTable('Products', plan.products, true, false, versus?.products, true)}
+        {@render flowTable('To supply', plan.supply, true, !result.hand, versus?.supply)}
+        {@render flowTable('Resources used', plan.used, false, false, versus?.used)}
+        {@render flowTable('Byproducts', plan.byproducts, false, false, versus?.byproducts)}
         {@render flowTable('Sunk', result.hand?.plan.sunk ?? [])}
       </section>
       <section>
         <h3 class="with-action">
           Buildings <span class="accent">{sum.buildings.reduce((n, b) => n + b.count, 0)}</span>
+          {#if versus}{@render change(versus.count, false, String)}{/if}
           <button
             title="Copies products, buildings, build cost, supply and power as text"
             onclick={copyList}
@@ -890,20 +979,35 @@
         </h3>
         <table>
           <tbody>
-            {#each sum.buildings as b (b.machineId)}
-              {@const m = machine(b.machineId)}
-              <tr>
+            {#each versus?.buildings ?? sum.buildings.map( (row) => ({ row, now: row.count, was: row.count }) ) as d (d.row.machineId)}
+              {@const m = machine(d.row.machineId)}
+              <tr class:gone={!d.now}>
                 <td class="name"><Icon path={m?.icon ?? null} size={20} /> {m?.name ?? '?'}</td>
-                <td class="num">{b.count}</td>
+                <td class="num">
+                  {d.now || d.was}
+                  {#if d.now}{@render change(d, false, String)}{/if}
+                </td>
               </tr>
             {/each}
           </tbody>
         </table>
         <table>
           <tbody>
-            <tr><td>Power drawn</td><td class="num">{power(sum.drawMW)}</td></tr>
+            <tr>
+              <td>Power drawn</td>
+              <td class="num">
+                {power(sum.drawMW)}
+                {#if versus}{@render change(versus.drawMW, false, power)}{/if}
+              </td>
+            </tr>
             {#if sum.madeMW}
-              <tr><td>Power made</td><td class="num">{power(sum.madeMW)}</td></tr>
+              <tr>
+                <td>Power made</td>
+                <td class="num">
+                  {power(sum.madeMW)}
+                  {#if versus}{@render change(versus.madeMW, true, power)}{/if}
+                </td>
+              </tr>
               <tr>
                 <td>{sum.madeMW >= sum.drawMW ? 'To spare' : 'Short'}</td>
                 <td
@@ -920,19 +1024,22 @@
           </tbody>
         </table>
       </section>
-      {#if sum.cost.length}
+      {#if sum.cost.length || versus?.cost.length}
         <section>
           <h3>Build cost</h3>
           <table>
             <tbody>
-              {#each sum.cost as c (c.itemId)}
-                {@const it = item(c.itemId)}
-                <tr>
+              {#each versus?.cost ?? sum.cost.map( (row) => ({ row, now: row.amount, was: row.amount }) ) as d (d.row.itemId)}
+                {@const it = item(d.row.itemId)}
+                <tr class:gone={!d.now}>
                   <td class="name">
                     <Icon path={it?.icon ?? null} size={20} />
-                    {it?.name ?? c.itemId}
+                    {it?.name ?? d.row.itemId}
                   </td>
-                  <td class="num">{c.amount.toLocaleString('en')}</td>
+                  <td class="num">
+                    {(d.now || d.was).toLocaleString('en')}
+                    {#if d.now}{@render change(d, false, (n) => n.toLocaleString('en'))}{/if}
+                  </td>
                 </tr>
               {/each}
             </tbody>
@@ -1060,10 +1167,6 @@
   .number {
     width: 48px;
   }
-  .weigh {
-    width: 1%;
-    padding-left: 6px;
-  }
   .remove {
     padding: 2px 8px;
   }
@@ -1094,6 +1197,7 @@
     display: flex;
     gap: 4px;
   }
+  .versus .active,
   .view .active {
     border-color: var(--accent);
     color: var(--accent);
@@ -1110,6 +1214,32 @@
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: var(--muted);
+  }
+  .versus {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .summary {
+    flex: 1;
+  }
+  .versus button {
+    padding: 2px 8px;
+    font-size: 12px;
+  }
+  /* under the value: beside it, a row grows wider than the panel */
+  .delta {
+    display: block;
+    font-size: 12px;
+  }
+  h3 .delta {
+    display: inline;
+    text-transform: none;
+  }
+  .gone {
+    color: var(--muted);
+    text-decoration: line-through;
   }
   .with-action {
     display: flex;
@@ -1128,10 +1258,13 @@
     width: 100%;
     border-collapse: collapse;
   }
+  /* the line is the row's: a cell laid out as flex (.name) would draw its own, higher up */
+  tr {
+    border-bottom: 1px solid var(--border);
+  }
   td,
   th {
     padding: 4px 8px;
-    border-bottom: 1px solid var(--border);
     vertical-align: top;
     text-align: left;
   }
@@ -1142,8 +1275,15 @@
   }
   td.name {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 6px;
+  }
+  /* an item's importance, under its name: beside the rate the row is wider than the panel */
+  td.name select {
+    display: block;
+    margin-top: 2px;
+    padding: 1px 4px;
+    font-size: 12px;
   }
   .num {
     text-align: right;

@@ -40,13 +40,24 @@ pages:
   made, shards and somersloops when any (a prompt to copy by hand without
   clipboard access). An item's importance
   ([planner.md](planner.md#importance)) is one select, Plentiful, Normal,
-  Scarce or Never, in three places: on a resource's row, beside each row of "To
-  supply", and in the Importance section on the left, which lists every
+  Scarce or Never, in three places: on a resource's row, under each item's name in "To
+  supply" (beside its rate the row is wider than the panel), and in the Importance section on the left, which lists every
   item that has one set (and Water), resets it with × and adds any item.
   The Weights section below it has one number each for materials,
   buildings, power and byproducts ([planner.md](planner.md#weights));
   emptying a field brings back its default.
-  A hand-drawn chain shows none of them. Both
+  A hand-drawn chain shows none of them.
+  **What a change did** (`src/core/diff.ts`): the summary keeps the result
+  from before the last change that moved it and marks the difference:
+  under a value, how much it went up or down (green when that is good:
+  more product or power made, less of everything else), "new" on a row
+  that was not there, and a row that is gone stays, struck through, with
+  what it was. Products, to supply, resources used, byproducts, buildings,
+  power and build cost have it; differences within solver tolerance are
+  not shown. A line on top sums it up (buildings, power drawn, supply);
+  Pin keeps the result shown as the one every later change is compared
+  with, until Unpin; × stops showing differences. It lives in the open
+  planner only: not saved, not shared, gone when another plan opens. Both
   side panels collapse and resize with the splitter beside them; sizes are
   kept in `localStorage`.
 - **Game data:** a list on the left (search, items / recipes, tier filter),
