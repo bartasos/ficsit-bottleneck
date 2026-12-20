@@ -82,6 +82,15 @@ WebAssembly loading.
   recipe's max clock (its own or the plan's, within the building's range),
   so a count caps the recipe's machines at count × that clock; with a limit
   on the same recipe, the tighter bound wins.
+- **Importance** (`importance`, per item: plentiful, normal or scarce):
+  how much it matters to take little of the item from outside the chain,
+  as supply or as a resource. A unit counts 0, 1 or 5 (`importanceOf`):
+  unset is normal, except Water, plentiful until set otherwise
+  ([Importance](#importance)).
+- **Weights** (`weights`: materials, buildings, power, byproducts; each 0
+  or more): what a unit of each costs when the last step picks the route
+  (`routeWeightsOf`: materials 1, the rest 0, unless set;
+  [Weights](#weights)).
 - **Plans as buildings** (`embeds`): copies of other saved plans, each its
   name, its whole input (its own embedded plans included) and the id of the
   plan it was copied from ([Plans as buildings](#plans-as-buildings)).
@@ -132,7 +141,8 @@ plain units, the packed form won whenever both forms could be supplied
 (Steam from boilers, Ionized Fuel before its tier): it needs fewer units.
 Weighed, supplying a packed item never beats supplying its contents, so a
 Packaged Steam target at a tier without boilers is planned as supplied
-Steam, packed in tanks the chain makes from raw.
+Steam, packed in tanks the chain makes from raw. That weight is then
+multiplied by the item's [importance](#importance).
 
 The solve:
 
@@ -146,8 +156,80 @@ The solve:
      without limit.
    - Unbounded → error "Nothing limits …": no resource the user listed
      limits the group.
-3. **Scales fixed:** least supply, then least resource use (each resource
-   as a fraction of what the user has), then fewest machines.
+3. **Scales fixed:** least non-raw supply, then the cheapest route by the
+   plan's [weights](#weights) (by default: least raw supply), then least
+   resource use (each resource as a fraction of what the user has, times
+   its importance), then least of what is plentiful, then fewest machines.
+
+### Weights
+
+Step 3 picks the route with the lowest sum of:
+
+| Weight     | Default | Times                                                    |
+| ---------- | ------- | -------------------------------------------------------- |
+| Materials  | 1       | raw supply, weighed as in the supply levels (importance) |
+| Buildings  | 0       | machines at 100 % clock, fractional, each by its ports   |
+| Power      | 0       | MW those machines draw at 100 % clock, somersloops in    |
+| Byproducts | 0       | items per minute left over (not Power)                   |
+
+So buildings at 3 lets a route take 3 more items per minute to save one
+building. With the defaults the sum is the raw supply and the plan is as
+before weights existed.
+
+**A building counts by its ports** (`complexityOf`): half its recipe's
+inputs and outputs, Power aside, so one input and one output make 1. A
+building that only gives something (Air Collector: 0.5) is cheap to place;
+one with four inputs (2.5) is what makes a floor hard. Ten Air Collectors
+weigh as much as two such Manufacturers.
+
+- **Only step 3.** Steps 1 and 2 go by supply alone: what a share target
+  gets is decided by materials, then the weights pick how it is made.
+- **The raw budget goes** from step 3 once buildings, power or byproducts
+  weigh anything: a route with more raw supply must be allowed. Non-raw
+  supply stays first, and its budget stays.
+- **No machine tie-break** when buildings weigh something: they are in
+  the sum, and as a later objective they spent the sum's `1e-6` tolerance
+  on a sliver of the other route (0.005 Oil/min in the test pack). An
+  objective that is all zeros is left out for the same reason.
+- **An embedded plan** counts its machines and its power as built, per
+  copy; inside, it follows its own weights.
+- **Not weighed:** resource use (free up to its rate, as before), build
+  cost, and the rounding up to whole buildings: 2.4 machines weigh 2.4.
+
+Hand-drawn chains ignore the weights.
+
+### Importance
+
+Every unit of supply counts the same unless the item's importance says
+otherwise, so of two routes the planner takes the one needing fewer
+units: 100 Ore beats 67 Ore with 133 m³ Water.
+
+- **Plentiful (0):** the item drops out of the supply levels, in every
+  step. A fixed target takes the route with the least of everything else,
+  whatever it costs in the plentiful item. A share target gets more: the
+  per-unit supply and the budget no longer count the item, so a route that
+  spends it to stretch the resources is allowed. The last step then takes
+  no more of it than the chain needs; without that the solver is free to
+  supply any amount and leave it over as a byproduct.
+- **Scarce (5):** a unit counts as five.
+- **A listed resource** is free up to its rate whatever its importance;
+  the importance only orders which resources the last step saves.
+- **Nothing limits:** a share target whose chain can be made of plentiful
+  items alone has nothing holding it back, and fails with "Nothing limits
+  …" like any share target without a resource that limits it.
+
+Between two routes that both need supply, importance is a dial; between a
+route that needs none and one that needs some (a share target fed by
+listed resources), any weight above 0 picks the first, so there it is a
+switch: only plentiful lets the second in.
+
+On the SF+ export (2026-12-10, tier 6, research on) Water as plentiful
+turns 120 Crude Oil into 216 Plastic with 72 m³ Water, where Water as
+normal gives 100; a Modular Engine at 5/min takes 131 m³ Water in place
+of 55 and 64 Siterite Ore in place of 94, in 86 buildings in place of 79.
+
+Not covered: hand-drawn chains ignore importance, and an embedded plan
+follows its own.
 
 Limits and building counts bound their recipe's column in every step but
 one: the per-unit step of a group leaves out the limits' lower bounds, as
@@ -263,15 +345,20 @@ recipe itself, byproducts, and what goes in from outside, raw materials
 apart from the rest. `scoreOf` weighs it: each unit in times its input
 weight (missing = 1, Water 0.2 by default: the most plentiful resource),
 less each unit of byproduct times its worth (missing = 0); lower is
-better. The weights only score the chains: inside each chain the solver
-still picks the other recipes by plain units, as above.
+better. The plan's [weights](#weights) enter too: the inputs' sum times
+materials, machines by their ports times buildings, power drawn times
+power, each unit of byproduct times byproducts. The per-item weights only
+score the chains: inside each chain the solver picks the other recipes by
+the plan's [importance](#importance) and weights; importance is a setting
+of its own (Water: weight 0.2 here, plentiful there).
 
 ## Known limits
 
-- **Different materials are summed in plain units.** Within a level, 1 m³
-  of Water weighs as much as one Siterite Ore, so of two routes the planner
-  takes the one needing fewer units, not the one easier to supply. Only
-  packed forms are weighed, by what they hold.
+- **Different materials are summed in units, three weights only.** Within
+  a level a unit counts 0, 1 or 5 by its [importance](#importance), and
+  packed forms by what they hold; there is no finer weight per item, and a
+  plentiful item can pull in a long chain to save one unit of another
+  unless buildings [weigh](#weights) something.
 - **One limit per recipe, a clock is a maximum.** A range on one port, or
   limits on two, are not offered. A building count is a maximum too: it
   caps the recipe, and the buildings it sets clock down to what the chain

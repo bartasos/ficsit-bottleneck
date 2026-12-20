@@ -17,7 +17,17 @@
   import { chosenOf, researchedOf, withAlternates } from '../core/alternates'
   import { assign, autoModules, inGraph, type Module } from '../core/modules'
   import type { Flow, Recipe } from '../core/pack'
-  import { merge, planChain, type Plan, type RecipeRun, type Target } from '../core/planner'
+  import {
+    importanceOf,
+    merge,
+    planChain,
+    routeWeightsOf,
+    type Importance,
+    type Plan,
+    type RecipeRun,
+    type RouteWeights,
+    type Target,
+  } from '../core/planner'
   import {
     changes,
     madeWith,
@@ -397,6 +407,33 @@
   const addTarget = () =>
     input.targets.push({ itemId: '', kind: 'share', share: 1, priority: 1 } satisfies Target)
 
+  // items whose importance is set, and those that are not normal unset (Water)
+  const weighed = $derived(
+    items.filter(
+      (i) => input.importance?.[i.id] !== undefined || importanceOf(input, i.id) !== 'normal',
+    ),
+  )
+  const setImportance = (id: string, level: Importance | null) =>
+    (input.importance =
+      level === null ? without(input.importance, id) : { ...input.importance, [id]: level })
+
+  const WEIGHTS: [keyof RouteWeights, string, string][] = [
+    [
+      'materials',
+      'Materials',
+      'One item per minute of raw material to supply, times its importance',
+    ],
+    [
+      'buildings',
+      'Buildings',
+      'One building with one input and one output; others by their ports: an Air Collector half, a four-input Manufacturer 2.5',
+    ],
+    ['power', 'Power', 'One MW drawn, at 100 % clock'],
+    ['byproducts', 'Byproducts', 'One item per minute left over'],
+  ]
+  const setWeight = (key: keyof RouteWeights, value: number) =>
+    (input.weights = value >= 0 ? { ...input.weights, [key]: value } : without(input.weights, key))
+
   // the saved plans the embedded ones were copied from, as they are in this browser now
   let sources = $state.raw(new Map<string, PlanDoc>())
   $effect(() => {
@@ -431,7 +468,20 @@
   />
 {/snippet}
 
-{#snippet flowTable(title: string, flows: Flow[], accent = false)}
+{#snippet importance(id: string)}
+  <select
+    aria-label="Importance"
+    title="Plentiful: never counts, the chain spends it freely. Scarce: counts five times."
+    value={importanceOf(input, id)}
+    onchange={(e) => setImportance(id, e.currentTarget.value as Importance)}
+  >
+    <option value="plentiful">Plentiful</option>
+    <option value="normal">Normal</option>
+    <option value="scarce">Scarce</option>
+  </select>
+{/snippet}
+
+{#snippet flowTable(title: string, flows: Flow[], accent = false, weigh = false)}
   {#if flows.length}
     <h3>{title}</h3>
     <table>
@@ -446,6 +496,7 @@
                 <span class="muted">of {rate(available.get(f.itemId) ?? 0, it?.form)}</span>
               {/if}
             </td>
+            {#if weigh}<td class="weigh">{@render importance(f.itemId)}</td>{/if}
           </tr>
         {/each}
       </tbody>
@@ -522,13 +573,22 @@
       <section {@attach flash('resources')}>
         <h3>Resources you have</h3>
         {#each input.resources as r, i (i)}
-          <div class="row" {@attach flash(`resources:${i}`)}>
-            <ItemPicker {items} value={r.itemId} onpick={(id) => (r.itemId = id)} />
-            {@render number(r.ratePerMin, (v) => (r.ratePerMin = v), 'Rate per minute')}
-            <span class="muted">/min</span>
-            <button class="remove" aria-label="Remove" onclick={() => input.resources.splice(i, 1)}>
-              ×
-            </button>
+          <div class="target" {@attach flash(`resources:${i}`)}>
+            <div class="row">
+              <ItemPicker {items} value={r.itemId} onpick={(id) => (r.itemId = id)} />
+              <button
+                class="remove"
+                aria-label="Remove"
+                onclick={() => input.resources.splice(i, 1)}
+              >
+                ×
+              </button>
+            </div>
+            <div class="row">
+              {@render number(r.ratePerMin, (v) => (r.ratePerMin = v), 'Rate per minute')}
+              <span class="muted">/min</span>
+              {#if known(r)}{@render importance(r.itemId)}{/if}
+            </div>
           </div>
         {/each}
         <button onclick={() => input.resources.push({ itemId: '', ratePerMin: 60 })}>
@@ -578,6 +638,50 @@
         <p class="hint">
           Fixed rates are met exactly. Shares split what your resources allow; priority 1 is served
           first.
+        </p>
+      </section>
+
+      <section {@attach flash('importance')}>
+        <h3>Importance</h3>
+        {#each weighed as i (i.id)}
+          <div class="row">
+            <span class="grow" title={i.name}><Icon path={i.icon} size={16} /> {i.name}</span>
+            {@render importance(i.id)}
+            <button
+              class="remove"
+              aria-label="Reset"
+              title="Back to what it is unset"
+              disabled={input.importance?.[i.id] === undefined}
+              onclick={() => setImportance(i.id, null)}
+            >
+              ×
+            </button>
+          </div>
+        {/each}
+        <ItemPicker
+          {items}
+          value=""
+          placeholder="Add an item…"
+          onpick={(id) => setImportance(id, 'plentiful')}
+        />
+        <p class="hint">
+          How much it matters to take little of an item from outside. Plentiful never counts: the
+          chain spends it to save the rest and to make more. Scarce counts five times. Also set on a
+          resource and under To supply.
+        </p>
+      </section>
+
+      <section {@attach flash('weights')}>
+        <h3>Weights</h3>
+        {#each WEIGHTS as [key, label, title] (key)}
+          <label class="row" {title}>
+            <span class="grow">{label}</span>
+            {@render number(routeWeightsOf(input)[key], (v) => setWeight(key, v), label)}
+          </label>
+        {/each}
+        <p class="hint">
+          What a unit of each costs; the chain with the lowest sum is planned. Buildings at 3: a
+          route may take 3 more materials per minute to save a building. Empty: back to the default.
         </p>
       </section>
 
@@ -767,7 +871,7 @@
       <section>
         {@render flowTable('Short', short, true)}
         {@render flowTable('Products', plan.products, true)}
-        {@render flowTable('To supply', plan.supply, true)}
+        {@render flowTable('To supply', plan.supply, true, !result.hand)}
         {@render flowTable('Resources used', plan.used)}
         {@render flowTable('Byproducts', plan.byproducts)}
         {@render flowTable('Sunk', result.hand?.plan.sunk ?? [])}
@@ -953,6 +1057,10 @@
   }
   .number {
     width: 48px;
+  }
+  .weigh {
+    width: 1%;
+    padding-left: 6px;
   }
   .remove {
     padding: 2px 8px;

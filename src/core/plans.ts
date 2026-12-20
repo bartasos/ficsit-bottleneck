@@ -57,6 +57,8 @@ export const blankPlan = (id: string, name: string, progress?: Progress): PlanDo
     limits: {},
     counts: {},
     embeds: [],
+    importance: {},
+    weights: {},
   },
   modules: null,
   hand: null,
@@ -120,6 +122,7 @@ export const planFile = ({ name, input, modules, hand, floor, built, stamp }: Pl
   )
 
 const Num = v.pipe(v.number(), v.finite())
+const Weight = v.pipe(Num, v.minValue(0))
 const base = {
   resources: v.array(v.object({ itemId: v.string(), ratePerMin: Num })),
   targets: v.array(
@@ -149,6 +152,13 @@ const base = {
     {},
   ),
   counts: v.optional(v.record(v.string(), v.pipe(Num, v.integer(), v.minValue(1))), {}),
+  importance: v.optional(v.record(v.string(), v.picklist(['plentiful', 'normal', 'scarce'])), {}),
+  weights: v.optional(
+    v.partial(
+      v.object({ materials: Weight, buildings: Weight, power: Weight, byproducts: Weight }),
+    ),
+    {},
+  ),
 }
 /** Each plan solves every plan it holds, so the whole tree is kept small. */
 const MAX_EMBEDS = 32
@@ -320,6 +330,8 @@ export const sharedOf = ({ name, input, modules, hand, floor, built }: PlanDoc):
   limits: input.limits ?? {},
   counts: input.counts ?? {},
   embeds: input.embeds ?? [],
+  importance: input.importance ?? {},
+  weights: input.weights ?? {},
   modules,
   hand: hand ?? null,
   floor: floor ?? null,
@@ -395,6 +407,8 @@ export function changedKeys(was: Shared, now: Shared): Set<string> {
   for (const m of now.modules ?? []) {
     if (!same(m, before.get(m.id))) keys.add(`node:module:${m.id}`)
   }
+  if (!same(was.importance, now.importance)) keys.add('importance')
+  if (!same(was.weights, now.weights)) keys.add('weights')
   if (now.embeds.length < was.embeds.length) keys.add('embeds')
   const drawn = new Map((was.hand?.nodes ?? []).map((n) => [n.id, n]))
   for (const n of now.hand?.nodes ?? []) {

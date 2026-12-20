@@ -28,7 +28,8 @@ pages:
 
 - **Planner:** inputs on the left (tier, overclock,
   [MAM research and alternate recipes](#alternate-recipes), resources,
-  products, [plans as buildings](#plans-as-buildings)); the chain in the
+  products, importance, weights, [plans as buildings](#plans-as-buildings)); the
+  chain in the
   middle as a graph, a table of recipes or a [floor plan](#floor-plan); on
   the right, the clicked recipe's settings ([Recipe settings](#recipe-settings))
   above the summary: products, to supply, resources used, byproducts;
@@ -37,7 +38,15 @@ pages:
   Buildings puts a shopping list on the clipboard as plain text: plan name,
   products, buildings per type, build cost, to supply, power drawn and
   made, shards and somersloops when any (a prompt to copy by hand without
-  clipboard access). Both
+  clipboard access). An item's importance
+  ([planner.md](planner.md#importance)) is one select, Plentiful, Normal
+  or Scarce, in three places: on a resource's row, beside each row of "To
+  supply", and in the Importance section on the left, which lists every
+  item that has one set (and Water), resets it with × and adds any item.
+  The Weights section below it has one number each for materials,
+  buildings, power and byproducts ([planner.md](planner.md#weights));
+  emptying a field brings back its default.
+  A hand-drawn chain shows none of them. Both
   side panels collapse and resize with the splitter beside them; sizes are
   kept in `localStorage`.
 - **Game data:** a list on the left (search, items / recipes, tier filter),
@@ -386,7 +395,7 @@ plan makes of the item now (60/min when nothing), changed in the head.
 - **Weights:** per item, an input weight (1 = an ore; Water 0.2 by
   default) and a byproduct's worth (0 by default), for the items the
   chains show; kept per browser in `localStorage`, Reset brings back the
-  defaults.
+  defaults. The plan's own weights count in the score as well.
 - **Use this:** locks the recipe for the item in the plan, alone, and
   ticks it if an alternate; the dialog closes.
 

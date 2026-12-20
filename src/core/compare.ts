@@ -1,7 +1,14 @@
 import type { Highs } from 'highs'
 import { allowedIn, alternateTiers, chosenOf } from './alternates'
-import type { DataPack, Recipe } from './pack'
-import { planChain, type Plan, type PlanInput } from './planner'
+import { POWER, type DataPack, type Flow, type Recipe } from './pack'
+import {
+  complexityIn,
+  DEFAULT_ROUTE_WEIGHTS,
+  planChain,
+  type Plan,
+  type PlanInput,
+  type RouteWeights,
+} from './planner'
 import { totals, type Totals } from './totals'
 
 /**
@@ -28,17 +35,31 @@ export type RecipeOption = {
 
 /**
  * What a chain takes in from outside, raw materials apart from the rest (imports), and its
- * score: the inputs weighed, less the byproducts weighed. Lower is better.
+ * score: the inputs weighed, less the byproducts weighed, and what the plan's own weights
+ * (`route`) make of its materials, buildings, power and byproducts. Lower is better.
  */
-export function scoreOf(plan: Plan, pack: DataPack, weights: Weights) {
+export function scoreOf(
+  plan: Plan,
+  pack: DataPack,
+  weights: Weights,
+  route: RouteWeights = DEFAULT_ROUTE_WEIGHTS,
+  drawMW = 0,
+) {
   const raw = new Set(pack.raw)
   const sum = new Map<string, number>()
   for (const f of [...plan.used, ...plan.supply])
     sum.set(f.itemId, (sum.get(f.itemId) ?? 0) + f.ratePerMin)
   const inflow = [...sum].map(([itemId, ratePerMin]) => ({ itemId, ratePerMin }))
+  const left = (f: Flow) => (f.itemId === POWER ? 0 : route.byproducts)
   const score =
-    inflow.reduce((s, f) => s + f.ratePerMin * (weights.inputs[f.itemId] ?? 1), 0) -
-    plan.byproducts.reduce((s, f) => s + f.ratePerMin * (weights.outputs[f.itemId] ?? 0), 0)
+    route.materials *
+      inflow.reduce((s, f) => s + f.ratePerMin * (weights.inputs[f.itemId] ?? 1), 0) +
+    route.buildings * complexityIn(plan) +
+    route.power * drawMW +
+    plan.byproducts.reduce(
+      (s, f) => s + f.ratePerMin * (left(f) - (weights.outputs[f.itemId] ?? 0)),
+      0,
+    )
   return {
     raw: inflow.filter((f) => raw.has(f.itemId)),
     imports: inflow.filter((f) => !raw.has(f.itemId)),

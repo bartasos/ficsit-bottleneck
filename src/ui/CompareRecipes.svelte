@@ -2,7 +2,7 @@
   import type { Highs } from 'highs'
   import { compareRecipes, DEFAULT_WEIGHTS, scoreOf, type Weights } from '../core/compare'
   import type { Flow, Recipe } from '../core/pack'
-  import type { PlanInput } from '../core/planner'
+  import { routeWeightsOf, type PlanInput } from '../core/planner'
   import type { LoadedPack } from '../state.svelte'
   import { power, rate } from './format'
   import Icon from './Icon.svelte'
@@ -48,7 +48,13 @@
     options.map((o) => {
       if ('error' in o.result) return { ...o, error: o.result.error, view: null }
       const { plan, totals } = o.result
-      const { raw, imports, score } = scoreOf(plan, data.pack, weights)
+      const { raw, imports, score } = scoreOf(
+        plan,
+        data.pack,
+        weights,
+        routeWeightsOf(input),
+        totals.drawMW,
+      )
       const sum = (fs: { ratePerMin?: number; amount?: number }[]) =>
         fs.reduce((s, f) => s + (f.ratePerMin ?? f.amount ?? 0), 0)
       const values: Record<Key, number> = {
@@ -136,7 +142,8 @@
   <p class="hint">
     Each row is the whole chain from raw materials with that recipe making the item, the rest as the
     plan has it (tier, research, alternates, clocks). Best in each column is green; click a heading
-    to sort. Score: what goes in, each item times its weight, less what byproducts are worth.
+    to sort. Score: what goes in, each item times its weight, less what byproducts are worth, plus
+    buildings, power and byproducts by the plan's weights.
   </p>
 
   {#if weighing}

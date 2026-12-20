@@ -130,6 +130,18 @@ const pack: DataPack = {
     recipe('Direct Press', [['Iron Ore', 10]], [['Plate', 10]], {
       unlocks: [{ kind: 'milestone', tier: 5, name: 'T5' }],
     }),
+    recipe(
+      'Wet Press',
+      [
+        ['Iron Ore', 10],
+        ['Oil', 20],
+      ],
+      [['Plate', 15]],
+      { unlocks: [{ kind: 'milestone', tier: 7, name: 'T7' }] },
+    ),
+    recipe('Cast', [['Iron Ore', 50]], [['Plate', 30]], {
+      unlocks: [{ kind: 'milestone', tier: 8, name: 'T8' }],
+    }),
     recipe('Wire Farm', [], [['Wire', 100]], {
       special: true,
       rateRange: { min: 50, max: 200 },
@@ -360,6 +372,53 @@ describe('planChain', () => {
       count: 5,
       clock: 0.5,
     })
+  })
+
+  it('weighs supply by importance: plentiful never counts, scarce counts more', () => {
+    const motor = (importance: PlanInput['importance']) =>
+      rates(run({ targets: [fixed('Motor', 5)], research: true, importance }).supply)
+    // only as much of the plentiful as the chain needs
+    expect(motor({ 'Copper Ore': 'plentiful' })).toEqual({ 'Copper Ore': 20 })
+    expect(motor({ 'Copper Ore': 'scarce' })).toEqual({ 'Iron Ore': 10, 'Copper Ore': 10 })
+  })
+
+  it('spends what is plentiful to make more of the resources', () => {
+    const plate = (importance: PlanInput['importance']) =>
+      run({ resources: flows([['Iron Ore', 30]]), targets: [share('Plate')], tier: 7, importance })
+    expect(rates(plate({}).products)).toEqual({ Plate: 30 })
+    const wet = plate({ Oil: 'plentiful' })
+    expect(rates(wet.products)).toEqual({ Plate: 45 })
+    expect(rates(wet.supply)).toEqual({ Oil: 60 })
+    // a listed resource can be plentiful too: the others are saved first
+    const both = run({
+      resources: flows([
+        ['Iron Ore', 30],
+        ['Oil', 100],
+      ]),
+      targets: [fixed('Plate', 15)],
+      tier: 7,
+      importance: { Oil: 'plentiful' },
+    })
+    expect(rates(both.used)).toEqual({ 'Iron Ore': 10, Oil: 20 })
+  })
+
+  it('trades materials for buildings by the weights', () => {
+    // Direct Press: 30 ore in 3 machines; Cast: 50 ore in 1
+    const plate = (weights: PlanInput['weights']) =>
+      rates(run({ targets: [fixed('Plate', 30)], tier: 8, weights }).supply)
+    expect(plate({})).toEqual({ 'Iron Ore': 30 })
+    expect(plate({ buildings: 5 })).toEqual({ 'Iron Ore': 30 })
+    expect(plate({ buildings: 20 })).toEqual({ 'Iron Ore': 50 })
+    expect(() => plate({ buildings: -1 })).toThrow('Invalid weight -1')
+  })
+
+  it('weighs a building by its ports', () => {
+    // 20 supplied either way. Assemble (3 ports) with Smelt and Draw: 2 machines, 2.67 by
+    // ports; Copper Motor (2 ports) with more Draw: 2.33 machines, 2.33 by ports
+    const motor = (weights: PlanInput['weights']) =>
+      rates(run({ targets: [fixed('Motor', 5)], research: true, weights }).supply)
+    expect(motor({})).toEqual({ 'Iron Ore': 10, 'Copper Ore': 10 })
+    expect(motor({ buildings: 1 })).toEqual({ 'Copper Ore': 20 })
   })
 
   it('refuses share targets nothing limits', () => {

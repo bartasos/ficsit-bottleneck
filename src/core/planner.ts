@@ -12,7 +12,7 @@ import {
 } from './lp'
 import { boost, buildOf, clockOf, type Build } from './machines'
 import { allowedIn } from './alternates'
-import type { DataPack, Flow, Recipe } from './pack'
+import { POWER, type DataPack, type Flow, type Recipe } from './pack'
 
 /** A product to make: a fixed rate (a breakpoint), or a share of what the resources allow. */
 export type Target =
@@ -22,6 +22,47 @@ export type Target =
 
 /** A bound on one port of a recipe: all of a recipe's ports scale together, so it bounds the recipe. */
 export type Limit = { itemId: string; kind: 'exactly' | 'max' | 'min'; ratePerMin: number }
+
+/** How much it matters to use little of an item from outside the chain. */
+export type Importance = 'plentiful' | 'normal' | 'scarce'
+
+/** What a unit counts: a plentiful item never does, a scarce one as several. */
+const COUNTS: Record<Importance, number> = { plentiful: 0, normal: 1, scarce: 5 }
+
+const WATER = '/Game/FactoryGame/Resource/RawResources/Water/Desc_Water'
+
+/** An item's importance in a plan: as set, else normal; Water is plentiful until set. */
+export const importanceOf = (input: Pick<PlanInput, 'importance'>, itemId: string): Importance =>
+  input.importance?.[itemId] ?? (itemId === WATER ? 'plentiful' : 'normal')
+
+/**
+ * What a unit of each thing costs when the plan picks a route; the route with the lowest
+ * sum wins (docs/planner.md#weights).
+ */
+export type RouteWeights = {
+  /** An item per minute of raw material supplied, times the item's importance. */
+  materials: number
+  /** A building with one input and one output (`complexityOf`): a machine at 100 % clock, fractional. */
+  buildings: number
+  /** A MW drawn at 100 % clock. */
+  power: number
+  /** An item per minute left over. */
+  byproducts: number
+}
+
+/** Materials alone decide; buildings then only break ties. */
+export const DEFAULT_ROUTE_WEIGHTS: RouteWeights = {
+  materials: 1,
+  buildings: 0,
+  power: 0,
+  byproducts: 0,
+}
+
+/** A plan's weights: as set, else the defaults. */
+export const routeWeightsOf = (input: Pick<PlanInput, 'weights'>): RouteWeights => ({
+  ...DEFAULT_ROUTE_WEIGHTS,
+  ...input.weights,
+})
 
 export type PlanInput = {
   /** What you have; anything else the chain needs becomes material to supply. */
@@ -53,6 +94,10 @@ export type PlanInput = {
   counts?: Record<string, number>
   /** Other saved plans used as buildings, each a copy (docs/planner.md). */
   embeds?: Embed[]
+  /** Importance of items taken from outside, by item id (`importanceOf` for the rest). */
+  importance?: Record<string, Importance>
+  /** What the route is picked by (`routeWeightsOf` for the rest). */
+  weights?: Partial<RouteWeights>
 }
 
 /** A saved plan used as a building: a copy of its name and input, and the id of the plan it came from. */
@@ -119,6 +164,10 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth 
   for (const count of Object.values(counts)) {
     if (!(Number.isInteger(count) && count >= 1)) throw new Error(`Invalid building count ${count}`)
   }
+  const weights = routeWeightsOf(input)
+  for (const w of Object.values(weights)) {
+    if (!(w >= 0 && Number.isFinite(w))) throw new Error(`Invalid weight ${w}`)
+  }
   const clockFor = (r: Recipe) => input.clocks?.[r.id] ?? maxClock
 
   const machines = new Map(pack.machines.map((m) => [m.id, m]))
@@ -175,7 +224,9 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth 
     [...recipes, ...embeds].filter((r) => !loops.has(r)),
     raw,
   )
-  const weight = supplyWeight(loops)
+  const held = supplyWeight(loops)
+  const importance = (id: string) => COUNTS[importanceOf(input, id)]
+  const weight = (id: string) => held(id) * importance(id)
 
   // Rows: one balance per item. Columns: sparse entries (row -> coefficient).
   const rows = new Map<string, number>()
@@ -297,7 +348,8 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth 
   })
   // Supply levels: first avoid supplying anything but raw materials (items locked at
   // this tier, or made only by buildings the export has no rates for, like Steam from
-  // boilers), then supply as little raw as possible. Each unit weighs what it holds.
+  // boilers), then supply as little raw as possible. Each unit weighs what it holds,
+  // times its importance: a plentiful item weighs nothing.
   const levels = [false, true].map((isRaw) => {
     const cost = zeros()
     supplyCols.forEach(([id, c]) => (cost[c] = raw.has(id) === isRaw ? weight(id) : 0))
@@ -346,24 +398,60 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth 
     scale.push(most.value)
   })
 
-  // 3. With the outputs fixed: least supply, then least of the resources, then fewest machines.
+  // 3. With the outputs fixed: least supply of what isn't raw, then the cheapest route by
+  //    the plan's weights (by default: least raw supply), then least of the resources,
+  //    then least of what is plentiful (or the chain would take more of it than it
+  //    needs), then fewest machines.
   const lower = lowerBase.slice()
   const upper = upperBase.slice()
   fixScale(lower, upper)
   const useCost = zeros()
+  const plentyCost = zeros()
   useCols.forEach((c, j) => {
-    const limit = resources[j]?.ratePerMin ?? 0
-    useCost[c] = limit > 0 ? 1 / limit : 0
+    const { itemId = '', ratePerMin: limit = 0 } = resources[j] ?? {}
+    if (limit <= 0) return
+    useCost[c] = importance(itemId) / limit
+    if (!importance(itemId)) plentyCost[c] = 1 / limit
+  })
+  supplyCols.forEach(([id, c]) => {
+    if (!importance(id)) plentyCost[c] = held(id)
   })
   const runCost = zeros()
   runCols.forEach((c) => (runCost[c] = 1))
   embedCols.forEach((c, i) => (runCost[c] = machinesIn(embeds[i]?.plan)))
+  const routeCost = (levels[1] ?? zeros()).map((v) => v * weights.materials)
+  runCols.forEach((c, i) => {
+    const r = recipes[i]
+    if (!r) return
+    const m = machineOf(r)
+    const n = input.sloops?.[r.id] ?? 0
+    const drawMW = Math.max(0, m?.powerMW ?? 0) * boost(m, n) ** (m?.amplifier?.powerExponent ?? 1)
+    routeCost[c] = weights.buildings * complexityOf(r) + weights.power * drawMW
+  })
+  embedCols.forEach((c, i) => {
+    const plan = embeds[i]?.plan
+    routeCost[c] = weights.buildings * complexityIn(plan) + weights.power * drawIn(plan)
+  })
+  items.forEach((id, i) => {
+    if (id !== POWER) routeCost[surplusCols[i] ?? -1] = weights.byproducts
+  })
+  // a route that takes more raw supply for fewer buildings must be allowed to: the raw
+  // budget goes, the outputs are fixed already
+  const trades = weights.buildings > 0 || weights.power > 0 || weights.byproducts > 0
   const { x } = lexMin(
     lower,
     upper,
     rhsFixed,
-    budgetCaps(),
-    [...levels, useCost, runCost],
+    budgetCaps().slice(0, trades ? 1 : 2),
+    // weighed buildings need no tie-break: it would spend the route's tolerance on a mix.
+    // An all-zero objective goes too: its solve returns any point within that tolerance
+    [
+      levels[0] ?? zeros(),
+      routeCost,
+      useCost,
+      plentyCost,
+      ...(weights.buildings ? [] : [runCost]),
+    ].filter((cost) => cost.some(Boolean)),
     'final plan',
   )
 
@@ -406,6 +494,24 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth 
 const machinesIn = (plan: Plan | undefined): number =>
   (plan?.runs.reduce((sum, r) => sum + r.machines, 0) ?? 0) +
   (plan?.embeds.reduce((sum, e) => sum + e.copies * machinesIn(e.plan), 0) ?? 0)
+
+/**
+ * What one building of a recipe adds to a design, in buildings with one input and one
+ * output: half its ports, Power aside. An Air Collector (one output) counts 0.5, a
+ * Manufacturer with four inputs 2.5.
+ */
+export const complexityOf = (recipe: Ports) =>
+  [...recipe.inputs, ...recipe.outputs].filter((f) => f.itemId !== POWER).length / 2
+
+/** `complexityOf` over a solved chain's machines (at 100 % clock, fractional), its embedded plans' included. */
+export const complexityIn = (plan: Plan | undefined): number =>
+  (plan?.runs.reduce((sum, r) => sum + r.machines * complexityOf(r.recipe), 0) ?? 0) +
+  (plan?.embeds.reduce((sum, e) => sum + e.copies * complexityIn(e.plan), 0) ?? 0)
+
+/** Power a solved chain draws as built, MW, its embedded plans' included. */
+const drawIn = (plan: Plan | undefined): number =>
+  (plan?.runs.reduce((sum, r) => sum + r.build.powerMW, 0) ?? 0) +
+  (plan?.embeds.reduce((sum, e) => sum + e.copies * drawIn(e.plan), 0) ?? 0)
 
 /**
  * Loop recipes, which don't count as a first source of anything: one that needs
