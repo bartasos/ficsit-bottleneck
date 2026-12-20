@@ -8,8 +8,10 @@ WebAssembly loading.
 
 ## Input and output
 
-- **Resources:** items and rates the user has. Anything else the chain needs
-  is a material to supply.
+- **Resources:** items and rates the user has, each a hard limit: the
+  chain takes at most that much of the item and none is supplied on top
+  (0 keeps the item out). Any other item the chain needs is a material to
+  supply.
 - **Targets:** a **fixed** rate (a breakpoint, met exactly) or a **share**
   with a priority. Shares split what the resources allow, relative within
   one priority; priority 1 is served first, priority 2 gets only what is
@@ -123,7 +125,8 @@ the rest). A group's scale is its total output; its column takes
 
 **Who can be supplied:** raw materials (the export's
 `special.json` `resourceSources`, see [game-data.md](game-data.md)) and
-items the allowed recipes cannot make from them. Loop recipes don't count
+items the allowed recipes cannot make from them, except items the user
+lists as a resource and items set to Never. Loop recipes don't count
 as a way to make something: one that needs its own output (Coolant in, less
 Coolant out) or one that undoes another (Unpackage Steam). Without this
 rule, intermediates like Computers would be supplied outright.
@@ -214,11 +217,13 @@ units: 100 Ore beats 67 Ore with 133 m³ Water.
 - **Scarce (5):** a unit counts as five.
 - **Never:** the item is not supplied at all, so it leaves "who can be
   supplied". A chain that can't do without it fails with "No way to make
-  what is asked without …, set to Never" (with a share target too: its
-  per-unit step is infeasible). What the user lists of it as a resource
-  is still used, and saved like a scarce one.
-- **A listed resource** is free up to its rate whatever its importance;
-  the importance only orders which resources the last step saves.
+  what is asked without …" (with a share target too: its per-unit step
+  is infeasible).
+- **A listed resource** is free up to its rate and never supplied beyond
+  it. A fixed target that needs more fails with the same message, the
+  item named "more …". Its importance only orders which resources the
+  last step saves; the UI sets none on a resource (one setting per item:
+  an amount or an importance), plans from before may carry one.
 - **Nothing limits:** a share target whose chain can be made of plentiful
   items alone has nothing holding it back, and fails with "Nothing limits
   …" like any share target without a resource that limits it.
@@ -364,6 +369,12 @@ of its own (Water: weight 0.2 here, plentiful there).
   packed forms by what they hold; there is no finer weight per item, and a
   plentiful item can pull in a long chain to save one unit of another
   unless buildings [weigh](#weights) something.
+- **Machines sit within the tolerance.** A later objective spends the
+  `1e-6` an earlier optimum was loosened by, so a recipe can come out at
+  1.000001 or 1.999999 machines (seen once a resource became a hard
+  limit: before, a sliver of supply absorbed it). `planMachines` rounds
+  the building count with an epsilon of `1e-5`, so that is still 1 or 2
+  buildings.
 - **One limit per recipe, a clock is a maximum.** A range on one port, or
   limits on two, are not offered. A building count is a maximum too: it
   caps the recipe, and the buildings it sets clock down to what the chain

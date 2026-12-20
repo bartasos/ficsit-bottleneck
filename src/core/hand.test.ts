@@ -230,7 +230,7 @@ describe('balanceHand', () => {
   it('reproduces the rates of the solved chain it was frozen from', () => {
     const input: PlanInput = {
       ...base,
-      resources: [{ itemId: 'Ore', ratePerMin: 30 }],
+      resources: [{ itemId: 'Ore', ratePerMin: 100 }],
       targets: [{ itemId: 'Plate', kind: 'fixed', ratePerMin: 40 }],
       counts: { Press: 2 },
     }
@@ -243,15 +243,14 @@ describe('balanceHand', () => {
     )
     expect(hand.nodes.map((n) => n.kind)).toEqual([
       'supply',
-      'supply',
       'recipe',
       'recipe',
       'product',
       'product',
     ])
     // the resource is a supply capped at what the plan has
-    expect(hand.nodes[0]).toMatchObject({ kind: 'supply', itemId: 'Ore', ratePerMin: 30 })
-    expect(settings.counts).toEqual({ Press: 2, n4: 2 })
+    expect(hand.nodes[0]).toMatchObject({ kind: 'supply', itemId: 'Ore', ratePerMin: 100 })
+    expect(settings.counts).toEqual({ Press: 2, n3: 2 })
     const plan = balance(hand, settings)
     const byRecipe = Object.fromEntries(plan.runs.map((r) => [r.recipe.id, r.machines]))
     expect(byRecipe).toEqual(Object.fromEntries(solved.runs.map((r) => [r.recipe.id, r.machines])))

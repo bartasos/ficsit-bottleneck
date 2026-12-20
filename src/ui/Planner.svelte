@@ -438,6 +438,34 @@
     (input.importance =
       level === null ? without(input.importance, id) : { ...input.importance, [id]: level })
 
+  // One setting per material: an amount (a resource: all the chain may take) or an importance.
+  type Mode = Importance | 'limit'
+  const limitOf = (id: string) => input.resources.find((r) => r.itemId === id)
+  const materials = $derived(
+    [...new Set([...input.resources.map((r) => r.itemId), ...weighed.map((i) => i.id)])]
+      .filter(Boolean)
+      .map((id) => item(id) ?? { id, name: id, icon: null }),
+  )
+  /** What the chain takes of an item from outside now, rounded up: where a new limit starts. */
+  const taken = (id: string) =>
+    Math.ceil(
+      [...(result?.plan?.supply ?? []), ...(result?.plan?.used ?? [])]
+        .filter((f) => f.itemId === id)
+        .reduce((sum, f) => sum + f.ratePerMin, 0) * 100,
+    ) / 100
+  function setMode(id: string, mode: Mode) {
+    if (mode !== 'limit') {
+      input.resources = input.resources.filter((r) => r.itemId !== id)
+      return setImportance(id, mode)
+    }
+    if (!limitOf(id)) input.resources.push({ itemId: id, ratePerMin: taken(id) })
+    setImportance(id, null)
+  }
+  function dropMaterial(id: string) {
+    input.resources = input.resources.filter((r) => r.itemId !== id)
+    setImportance(id, null)
+  }
+
   const WEIGHTS: [keyof RouteWeights, string, string][] = [
     [
       'materials',
@@ -489,13 +517,14 @@
   />
 {/snippet}
 
-{#snippet importance(id: string)}
+{#snippet amount(id: string)}
   <select
-    aria-label="Importance"
-    title="Plentiful: never counts, the chain spends it freely. Scarce: counts five times. Never: not supplied at all."
-    value={importanceOf(input, id)}
-    onchange={(e) => setImportance(id, e.currentTarget.value as Importance)}
+    aria-label="How much of it"
+    title="At most: all the chain may take, per minute. Plentiful: never counts, the chain spends it freely. Scarce: counts five times. Never: not supplied at all."
+    value={limitOf(id) ? 'limit' : importanceOf(input, id)}
+    onchange={(e) => setMode(id, e.currentTarget.value as Mode)}
   >
+    <option value="limit">At most</option>
     <option value="plentiful">Plentiful</option>
     <option value="normal">Normal</option>
     <option value="scarce">Scarce</option>
@@ -533,15 +562,15 @@
               <Icon path={it?.icon ?? null} size={20} />
               <span>
                 {it?.name ?? f.itemId}
-                {#if weigh}{@render importance(f.itemId)}{/if}
+                {#if weigh}{@render amount(f.itemId)}{/if}
               </span>
             </td>
             <td class="num" class:accent>
               {rate(d.now || d.was, it?.form)}
-              {#if d.now}{@render change(d, up, (n) => rate(n, it?.form))}{/if}
-              {#if available.has(f.itemId) && title === 'Resources used'}
-                <span class="muted">of {rate(available.get(f.itemId) ?? 0, it?.form)}</span>
+              {#if d.now && available.has(f.itemId) && title === 'Resources used'}
+                <span class="delta muted">of {rate(available.get(f.itemId) ?? 0, it?.form)}</span>
               {/if}
+              {#if d.now}{@render change(d, up, (n) => rate(n, it?.form))}{/if}
             </td>
           </tr>
         {/each}
@@ -616,30 +645,43 @@
         </button>
       </section>
     {:else}
-      <section {@attach flash('resources')}>
-        <h3>Resources you have</h3>
-        {#each input.resources as r, i (i)}
-          <div class="target" {@attach flash(`resources:${i}`)}>
-            <div class="row">
-              <ItemPicker {items} value={r.itemId} onpick={(id) => (r.itemId = id)} />
-              <button
-                class="remove"
-                aria-label="Remove"
-                onclick={() => input.resources.splice(i, 1)}
-              >
-                ×
-              </button>
-            </div>
-            <div class="row">
-              {@render number(r.ratePerMin, (v) => (r.ratePerMin = v), 'Rate per minute')}
-              <span class="muted">/min</span>
-              {#if known(r)}{@render importance(r.itemId)}{/if}
-            </div>
+      <section {@attach flash('resources')} {@attach flash('importance')}>
+        <h3>Materials</h3>
+        {#each materials as m (m.id)}
+          {@const limit = limitOf(m.id)}
+          <div class="row" {@attach limit && flash(`resources:${input.resources.indexOf(limit)}`)}>
+            <span class="grow" title={m.name}><Icon path={m.icon} size={16} /> {m.name}</span>
+            {@render amount(m.id)}
+            {#if limit}
+              {@render number(
+                limit.ratePerMin,
+                (v) => (limit.ratePerMin = v),
+                'At most, per minute',
+              )}
+            {/if}
+            <button
+              class="remove"
+              aria-label="Remove"
+              title="Back to what it is unset"
+              disabled={!limit && input.importance?.[m.id] === undefined}
+              onclick={() => dropMaterial(m.id)}
+            >
+              ×
+            </button>
           </div>
         {/each}
-        <button onclick={() => input.resources.push({ itemId: '', ratePerMin: 60 })}>
-          Add resource
-        </button>
+        <ItemPicker
+          {items}
+          value=""
+          placeholder="Add a material…"
+          onpick={(id) => materials.some((m) => m.id === id) || setMode(id, 'limit')}
+        />
+        <p class="hint">
+          What the chain may take of an item from outside. At most: all you have of it, per minute;
+          the plan fails if it needs more, and 0 keeps the item out. Plentiful never counts: the
+          chain spends it to save the rest and to make more. Scarce counts five times. Never is not
+          supplied at all. Also set under To supply.
+        </p>
       </section>
 
       <section {@attach flash('targets')}>
@@ -682,39 +724,8 @@
         {/each}
         <button onclick={addTarget}>Add product</button>
         <p class="hint">
-          Fixed rates are met exactly. Shares split what your resources allow; priority 1 is served
-          first.
-        </p>
-      </section>
-
-      <section {@attach flash('importance')}>
-        <h3>Importance</h3>
-        {#each weighed as i (i.id)}
-          <div class="row">
-            <span class="grow" title={i.name}><Icon path={i.icon} size={16} /> {i.name}</span>
-            {@render importance(i.id)}
-            <button
-              class="remove"
-              aria-label="Reset"
-              title="Back to what it is unset"
-              disabled={input.importance?.[i.id] === undefined}
-              onclick={() => setImportance(i.id, null)}
-            >
-              ×
-            </button>
-          </div>
-        {/each}
-        <ItemPicker
-          {items}
-          value=""
-          placeholder="Add an item…"
-          onpick={(id) => setImportance(id, 'plentiful')}
-        />
-        <p class="hint">
-          How much it matters to take little of an item from outside. Plentiful never counts: the
-          chain spends it to save the rest and to make more. Scarce counts five times. Never is not
-          supplied at all: the plan fails if nothing else does. Also set on a resource and under To
-          supply.
+          Fixed rates are met exactly. Shares split what your At most materials allow; priority 1 is
+          served first.
         </p>
       </section>
 

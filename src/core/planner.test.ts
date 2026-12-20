@@ -214,10 +214,15 @@ describe('planChain', () => {
     expect(rates(plan.supply)).toEqual({ 'Copper Ore': 30 })
   })
 
-  it('supplies the rest when a fixed target outgrows the resources', () => {
-    const plan = run({ resources: flows([['Iron Ore', 10]]), targets: [fixed('Plate', 20)] })
-    expect(rates(plan.used)).toEqual({ 'Iron Ore': 10 })
-    expect(rates(plan.supply)).toEqual({ 'Iron Ore': 20 })
+  it('takes no more of an item than the resources list', () => {
+    const plate = (ore: number, tier = 0) =>
+      run({ resources: flows([['Iron Ore', ore]]), targets: [fixed('Plate', 20)], tier })
+    expect(() => plate(10)).toThrow('No way to make what is asked without more Iron Ore')
+    // 0 keeps the item out: Wet Press would take 13.3 Ore, nothing else makes Plate
+    expect(() => plate(0, 7)).toThrow('without more Iron Ore')
+    const plan = plate(40)
+    expect(rates(plan.used)).toEqual({ 'Iron Ore': 30 })
+    expect(plan.supply).toEqual([])
   })
 
   it('uses only recipes unlocked at the tier', () => {
@@ -339,8 +344,9 @@ describe('planChain', () => {
     // 2 Assemblers make 10 Motor, the alternate the other 5, from more copper
     const plan = motors(15, { research: true, counts: { Assemble: 2 } })
     const capped = runs(plan)
-    expect(capped.Assemble?.build).toMatchObject({ count: 2, clock: 1 })
-    expect(capped['Copper Motor']?.machines).toBe(1)
+    expect(capped.Assemble?.build).toMatchObject({ count: 2, clock: expect.closeTo(1, 5) })
+    expect(capped['Copper Motor']?.machines).toBeCloseTo(1, 5)
+    expect(capped['Copper Motor']?.build.count).toBe(1)
     expect(rates(plan.supply)).toEqual({ 'Copper Ore': 40 })
     // the tighter of a count and a limit
     const limited = motors(15, {
@@ -348,7 +354,7 @@ describe('planChain', () => {
       counts: { Assemble: 2 },
       limits: { Assemble: { itemId: 'Motor', kind: 'max', ratePerMin: 7.5 } },
     })
-    expect(runs(limited).Assemble?.machines).toBe(1.5)
+    expect(runs(limited).Assemble?.machines).toBeCloseTo(1.5, 5)
     // more buildings than needed run slower
     expect(runs(motors(10, { counts: { Assemble: 3 } })).Assemble?.build).toMatchObject({
       count: 3,
@@ -430,7 +436,7 @@ describe('planChain', () => {
       'Iron Ore': 10,
     })
     expect(() => motor({ 'Iron Ore': 'never', 'Copper Ore': 'never' })).toThrow(
-      'No way to make what is asked without Iron Ore, Copper Ore, set to Never',
+      'No way to make what is asked without Iron Ore, Copper Ore',
     )
   })
 

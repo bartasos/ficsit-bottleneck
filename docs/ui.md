@@ -27,8 +27,8 @@ Until the canvas lands (roadmap M3), the top bar switches between two
 pages:
 
 - **Planner:** inputs on the left (tier, overclock,
-  [MAM research and alternate recipes](#alternate-recipes), resources,
-  products, importance, weights, [plans as buildings](#plans-as-buildings)); the
+  [MAM research and alternate recipes](#alternate-recipes), materials,
+  products, weights, [plans as buildings](#plans-as-buildings)); the
   chain in the
   middle as a graph, a table of recipes or a [floor plan](#floor-plan); on
   the right, the clicked recipe's settings ([Recipe settings](#recipe-settings))
@@ -38,11 +38,15 @@ pages:
   Buildings puts a shopping list on the clipboard as plain text: plan name,
   products, buildings per type, build cost, to supply, power drawn and
   made, shards and somersloops when any (a prompt to copy by hand without
-  clipboard access). An item's importance
-  ([planner.md](planner.md#importance)) is one select, Plentiful, Normal,
-  Scarce or Never, in three places: on a resource's row, under each item's name in "To
-  supply" (beside its rate the row is wider than the panel), and in the Importance section on the left, which lists every
-  item that has one set (and Water), resets it with × and adds any item.
+  clipboard access). The Materials section holds what the chain may take from
+  outside, one row and one setting per item: a select with At most (a
+  resource: a rate beside it, all the chain may take) or an importance,
+  Plentiful, Normal, Scarce or Never
+  ([planner.md](planner.md#importance)). It lists the resources, the items
+  with an importance set and Water; × brings an item back to unset, the
+  picker below adds one as At most, at what the chain takes of it now.
+  The same select sits under each item's name in "To supply" (beside its
+  rate the row is wider than the panel).
   The Weights section below it has one number each for materials,
   buildings, power and byproducts ([planner.md](planner.md#weights));
   emptying a field brings back its default.

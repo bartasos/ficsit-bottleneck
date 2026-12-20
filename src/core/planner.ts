@@ -68,7 +68,7 @@ export const routeWeightsOf = (input: Pick<PlanInput, 'weights'>): RouteWeights 
 })
 
 export type PlanInput = {
-  /** What you have; anything else the chain needs becomes material to supply. */
+  /** What you have of an item, and all the chain may take of it; other items it needs are supplied. */
   resources: Flow[]
   targets: Target[]
   tier: number
@@ -231,6 +231,8 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth 
   const importance = (id: string) => COUNTS[importanceOf(input, id)]
   const weight = (id: string) => held(id) * importance(id)
   const never = (id: string) => importanceOf(input, id) === 'never'
+  // what the user lists is all there is of it: nothing more is supplied
+  const listed = new Set(input.resources.map((r) => r.itemId))
 
   // Rows: one balance per item. Columns: sparse entries (row -> coefficient).
   const rows = new Map<string, number>()
@@ -281,7 +283,7 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth 
   const items = [...rows.keys()]
   // raw materials, and items the recipes can't make from them, can be supplied from outside
   const supplyCols = items
-    .filter((id) => (raw.has(id) || !makeable.has(id)) && !never(id))
+    .filter((id) => (raw.has(id) || !makeable.has(id)) && !never(id) && !listed.has(id))
     .map((id): [string, number] => [id, column([[id, 1]])])
   const surplusCols = items.map((id) => column([[id, -1]]))
 
@@ -293,13 +295,15 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth 
   const rhsZero = items.map(() => 0)
 
   // infeasible only when limits or counts on recipes clash with what must be made, or
-  // when it takes an item that is never to be supplied
+  // when it takes an item that is never to be supplied, or more of one than the user has
   const failed = (step: string, status: number) => {
-    const banned = pack.items.filter((i) => never(i.id)).map((i) => i.name)
+    const banned = pack.items
+      .filter((i) => never(i.id) || listed.has(i.id))
+      .map((i) => (listed.has(i.id) ? `more ${i.name}` : i.name))
     const limited = Object.keys({ ...limits, ...counts }).length > 0
     if (status !== INFEASIBLE || !(banned.length || limited))
       return new Error(`Planner: ${step} failed (HiGHS status ${status})`)
-    const without = `No way to make what is asked without ${banned.join(', ')}, set to Never`
+    const without = `No way to make what is asked without ${banned.join(', ')}`
     const cards = 'The limits on cards leave no way to make what is asked: loosen or remove one'
     return new Error(
       banned.length ? (limited ? `${without}, within the limits on cards` : without) : cards,

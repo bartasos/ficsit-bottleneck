@@ -25,7 +25,9 @@ export function planMachines(
   if (!(maxClock > 0)) throw new Error(`Invalid max clock ${maxClock}`)
   if (ratePerMin === 0) return []
 
-  const count = Math.ceil(ratePerMin / (perMachinePerMin * maxClock))
+  // the epsilon keeps a rate a hair over a whole count (the solver's tolerance: 1.000001
+  // machines) from taking one more building
+  const count = Math.max(1, Math.ceil(ratePerMin / (perMachinePerMin * maxClock) - 1e-5))
   return [{ count, clock: ratePerMin / (count * perMachinePerMin) }]
 }
 
