@@ -37,7 +37,9 @@ its own game data.
   its nodes (with their positions) and links. Two people changing the
   drawing at the same moment, even different nodes, keep one of the two
   edits. Its recipe settings travel in `rates`, `clocks` and the rest,
-  under node ids.
+  under node ids, and the plans its nodes use as buildings in `embeds`.
+  An app from before plans could be drawn (2026-12-25) refuses a drawing
+  that holds one, as not valid.
 - The parts moved by hand on the [floor plan](floor-plan.md#moving-parts-by-hand)
   are one key too, `floor`: two people moving rows at the same moment
   keep one of the two moves. So are the build list's ticks, `built`;

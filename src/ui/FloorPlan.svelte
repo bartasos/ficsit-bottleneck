@@ -86,7 +86,10 @@
       ? 'with one splitter or merger where a line feeds or takes several'
       : `with ${factory.joints.length || 'no'} splitters and mergers where lines feed or take several`,
   )
-  const embeds = $derived(graph.nodes.flatMap((n) => (n.kind === 'plan' ? [n.run.embed.name] : [])))
+  // a hand-drawn chain may hold one plan several times
+  const embeds = $derived([
+    ...new Set(graph.nodes.flatMap((n) => (n.kind === 'plan' ? [n.run.embed.name] : []))),
+  ])
   const alone = $derived(
     [...laidOut.values()].reduce((n, r) => n + r.foundations.x * r.foundations.y, 0),
   )

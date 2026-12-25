@@ -35,8 +35,8 @@ export type ChainActions = {
   limit: (key: string, limit: Limit | null) => void
   /** How many buildings a recipe has; null: as many as needed. */
   count: (key: string, count: number | null) => void
-  /** Exactly how many copies of an embedded plan run; null: as many as needed. */
-  copies: (planId: string, copies: number | null) => void
+  /** Exactly how many copies of an embedded plan run, by its `key` (EmbedRun); null: as many as needed. */
+  copies: (key: string, copies: number | null) => void
   /** Shows a recipe's settings in the side panel; null closes them. */
   inspect: (key: string | null) => void
   /** Opens or closes a window: a module's, by its id, or an embedded plan's (`windowOf`). */
@@ -55,7 +55,7 @@ export type ChainActions = {
   draw: () => void
   /** Drops the hand-drawn chain: the solver builds it again. */
   undraw: () => void
-  /** Adds a recipe (by id) or a node of an item, top left at `at`; freezes the solved chain first. */
+  /** Adds a recipe or a saved plan (by id) or a node of an item, top left at `at`; freezes the solved chain first. */
   add: (kind: HandNode['kind'], ref: string, at: At) => void
   connect: (from: string, to: string, itemId: string) => void
   /** Deletes nodes, with their links, and links (by edge id). */

@@ -174,6 +174,7 @@ describe('collapsed modules', () => {
 
 describe('embedAt', () => {
   const copy = (planId: string, plan: Plan): EmbedRun => ({
+    key: planId,
     embed: {
       planId,
       name: planId,

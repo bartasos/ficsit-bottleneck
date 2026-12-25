@@ -120,9 +120,17 @@ export type RecipeRun = { key: string; recipe: Recipe; machines: number; build: 
 
 /**
  * An embedded plan in the chain: `copies`, fractional, each one `plan` (the embed solved
- * alone), which takes in `inputs` and puts out `outputs` per copy, power included.
+ * alone), which takes in `inputs` and puts out `outputs` per copy, power included. `key` is
+ * the id of the plan it came from, or a hand-drawn node's id.
  */
-export type EmbedRun = { embed: Embed; copies: number; plan: Plan; inputs: Flow[]; outputs: Flow[] }
+export type EmbedRun = {
+  key: string
+  embed: Embed
+  copies: number
+  plan: Plan
+  inputs: Flow[]
+  outputs: Flow[]
+}
 
 export type Plan = {
   runs: RecipeRun[]
@@ -199,36 +207,7 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth 
     .map((r) =>
       amplify(withRate(r, input.rates?.[r.id]), boost(machineOf(r), input.sloops?.[r.id] ?? 0)),
     )
-  const known = new Set(pack.items.map((i) => i.id))
-  // an embedded plan is solved alone; a copy of it then enters the chain like a recipe run
-  const embeds = (input.embeds ?? []).map((embed) => {
-    let plan: Plan
-    try {
-      if (depth >= MAX_NESTING) throw new Error(`plans nest more than ${MAX_NESTING} deep`)
-      const lacking = [...embed.input.targets, ...embed.input.resources].filter(
-        (f) => !known.has(f.itemId),
-      ).length
-      if (lacking)
-        throw new Error(`${lacking} of its products or resources are not in this game data`)
-      plan = planChain(highs, pack, embed.input, depth + 1)
-    } catch (e) {
-      throw new Error(
-        `In "${embed.name}", used as a building: ${e instanceof Error ? e.message : e}`,
-      )
-    }
-    const negative = (f: Flow) => ({ itemId: f.itemId, ratePerMin: -f.ratePerMin })
-    const net = merge([
-      ...plan.products,
-      ...plan.byproducts,
-      ...[...plan.used, ...plan.supply].map(negative),
-    ])
-    return {
-      embed,
-      plan,
-      inputs: net.filter((f) => f.ratePerMin < -SHOWN).map(negative),
-      outputs: net.filter((f) => f.ratePerMin > SHOWN),
-    }
-  })
+  const embeds = solveEmbeds(highs, pack, input.embeds ?? [], depth)
   const raw = new Set(pack.raw)
   const loops = loopsOf([...recipes, ...embeds])
   const makeable = reachable(
@@ -512,13 +491,57 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth 
     used: flows(resources.map((f, j) => [f.itemId, useCols[j] ?? -1])),
     byproducts: flows(items.map((id, i) => [id, surplusCols[i] ?? -1])),
     embeds: embeds
-      .map((e, i) => ({ ...e, copies: value(embedCols[i] ?? -1) }))
+      .map((e, i) => ({ ...e, key: e.embed.planId, copies: value(embedCols[i] ?? -1) }))
       .filter((e) => e.copies > SHOWN),
   }
 }
 
+/** An embedded plan solved alone: what one copy takes in and puts out, net, power included. */
+export type EmbedSolved = Omit<EmbedRun, 'key' | 'copies'>
+
+/**
+ * Solves each of `embeds` alone; a copy of one then enters a chain like a recipe run.
+ * Throws when one fails, naming it. `depth`: how deep the plan that holds them is embedded.
+ */
+export function solveEmbeds(
+  highs: Highs,
+  pack: DataPack,
+  embeds: Embed[],
+  depth = 0,
+): EmbedSolved[] {
+  const known = new Set(pack.items.map((i) => i.id))
+  return embeds.map((embed) => {
+    let plan: Plan
+    try {
+      if (depth >= MAX_NESTING) throw new Error(`plans nest more than ${MAX_NESTING} deep`)
+      const lacking = [...embed.input.targets, ...embed.input.resources].filter(
+        (f) => !known.has(f.itemId),
+      ).length
+      if (lacking)
+        throw new Error(`${lacking} of its products or resources are not in this game data`)
+      plan = planChain(highs, pack, embed.input, depth + 1)
+    } catch (e) {
+      throw new Error(
+        `In "${embed.name}", used as a building: ${e instanceof Error ? e.message : e}`,
+      )
+    }
+    const negative = (f: Flow) => ({ itemId: f.itemId, ratePerMin: -f.ratePerMin })
+    const net = merge([
+      ...plan.products,
+      ...plan.byproducts,
+      ...[...plan.used, ...plan.supply].map(negative),
+    ])
+    return {
+      embed,
+      plan,
+      inputs: net.filter((f) => f.ratePerMin < -SHOWN).map(negative),
+      outputs: net.filter((f) => f.ratePerMin > SHOWN),
+    }
+  })
+}
+
 /** Machines at 100 % clock in a solved chain, its embedded plans' included. */
-const machinesIn = (plan: Plan | undefined): number =>
+export const machinesIn = (plan: Plan | undefined): number =>
   (plan?.runs.reduce((sum, r) => sum + r.machines, 0) ?? 0) +
   (plan?.embeds.reduce((sum, e) => sum + e.copies * machinesIn(e.plan), 0) ?? 0)
 

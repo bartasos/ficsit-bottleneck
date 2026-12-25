@@ -13,7 +13,8 @@
   const chain = getChain()
   const node = $derived(data.node)
   const run = $derived(node.run)
-  const fixed = $derived(run.embed.copies)
+  // drawn by hand, each card has its own number
+  const fixed = $derived(chain.hand ? node.fixed : run.embed.copies)
   const windowId = $derived(chain.windowOf(id))
   const open = $derived(chain.open.has(windowId))
   const index = $derived(app.current?.index)
@@ -22,7 +23,7 @@
   const item = $derived(index?.items.get(main?.itemId ?? ''))
 </script>
 
-<Card {id} inputs={node.inputs} outputs={node.outputs} stack active={open}>
+<Card {id} inputs={node.inputs} outputs={node.outputs} short={node.short} stack active={open}>
   {#snippet header()}
     <span class="head-icon"><Icon path={item?.icon ?? null} size={32} /></span>
     <div class="title">
@@ -68,10 +69,7 @@
           step="1"
           placeholder={copyCount(run.copies)}
           value={fixed ?? ''}
-          onchange={(e) => {
-            const n = wholeCopies(e.currentTarget)
-            chain.actions.copies(run.embed.planId, n)
-          }}
+          onchange={(e) => chain.actions.copies(run.key, wholeCopies(e.currentTarget))}
         />
         copies
       </label>

@@ -304,10 +304,21 @@ the user drew (roadmap M4). Its nodes and links are given; the solver finds
 how many machines each recipe node runs and what each link carries, and so
 how splitters split.
 
-- **Nodes:** recipe nodes, and one-item nodes. A supply has a cap or none
+- **Nodes:** recipe nodes, plan nodes (one of the plan's `embeds`, by its
+  `planId`), and one-item nodes. A supply has a cap or none
   (as much as needed); a product has a target or none (it takes what
   reaches it, a byproduct); a sink takes any amount; a splitter or merger
   passes on what comes in, with any number of links (no 3-port limit).
+- **Plan nodes** are balanced like recipe nodes, one copy of the plan
+  ([solved alone](#plans-as-buildings), only when drawn) in place of a
+  machine: ports for its net inputs and outputs, shortfalls and leftovers
+  the same. Several nodes can use one plan. A node's `copies` runs
+  exactly that many, needed or not; without it, as many as the links ask
+  for. The card takes whole numbers from 1; only freezing sets a part copy
+  (Power, below). A node whose plan is
+  not among the `embeds` is left out like one the game data lacks; a plan
+  that fails to solve fails the chain. "B alone makes its products" has no
+  meaning here: the links say who makes what.
 - **Links** go from an output port to an input port of the same item; a
   port takes any number of them. A link between ports that don't exist, a
   self link or a repeat is left out.
@@ -321,19 +332,28 @@ how splitters split.
   resources become supply capped at what the plan has, materials to supply
   uncapped supply, products products at their rate, byproducts products
   without one; each recipe's settings are copied to its node's id. Going
-  back to the solved chain drops the drawing and the node-keyed settings.
+  back to the solved chain drops the drawing and the node-keyed settings;
+  the `embeds` stay. **Power has no links**, so nothing would pull a
+  generator: where Power is a product, a recipe that makes it is frozen
+  with a limit of at least the power it makes (unless it has a limit), a
+  plan that makes it with its copies fixed. [Copies fixed](#fixed-copies)
+  in the solved chain stay fixed on the node.
+- **Copy and paste** take the plans that copied nodes use along; pasting
+  into another plan adds those it lacks (`withEmbeds` in
+  `src/core/plans.ts`), refused like any plan that can't go in.
 
 The model: one row per recipe port and per other node, what comes in equals
 what leaves. Columns: machines per recipe node (bounded by its limit and
-building count as in [Input and output](#input-and-output)), a shortfall
-per recipe input, an excess per recipe output, one per supply, product and
+building count as in [Input and output](#input-and-output)), copies per
+plan node (weighing its machines), a shortfall per input and an excess per
+output of both, one per supply, product and
 sink, one per link.
 
 The solve, lexicographic:
 
 1. **Most of the product targets**, each at most its target. Each product
    then keeps exactly what it got.
-2. **Least shortfall** on recipe inputs; each keeps exactly what it got. So
+2. **Least shortfall** on recipe and plan inputs; each keeps exactly what it got. So
    a target can be met while an input up the chain is short: the chain
    shows what it makes once fed, and the port shows what it misses.
 3. **The rest in order** (`lexMin`, loosened by `1e-6` as above): least
@@ -344,8 +364,8 @@ The solve, lexicographic:
 Steps 1 and 2 fix each column rather than keep a sum within `loosen`: with
 a sum, the later steps shaved met targets to 0.999999 machines.
 
-Output: a plan (runs keyed by node id), flow per link, what each one-item
-node carries, what each node misses (recipe inputs; a product's target
+Output: a plan (runs and embedded plans keyed by node id), flow per link, what each one-item
+node carries, what each node misses (recipe and plan inputs; a product's target
 less what it got), the sink flows, and how many nodes this game data lacks
 (left out). Limits or counts that clash fail with "The limits on cards
 leave no way to balance the chain".
@@ -407,4 +427,6 @@ of its own (Water: weight 0.2 here, plentiful there).
   tolerance, so a sink may get 4.999999/min where 5 fits. A drawn recipe is
   not checked against the tier. A plan with a hand-drawn chain used as a
   building is planned from its products and resources, not from its
-  drawing; a chain that uses plans as buildings can't be frozen.
+  drawing. A limit of at most on a recipe that makes a Power product is
+  kept when frozen, so nothing makes it run: set it to at least. Links to
+  a port that an updated plan no longer has are left out, uncounted.
