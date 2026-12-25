@@ -64,6 +64,7 @@ export function totals(
     if (u && !(u.kind === 'milestone' && u.tier === 0)) unlocks.set(`${u.kind} ${u.name}`, u)
   }
   for (const e of plan.embeds) {
+    if (!e.copies) continue // a hand-drawn node that does nothing
     const each = totals(e.plan, pack, e.embed.input)
     // the epsilon keeps 2 copies of 3 buildings at 6, solver tolerance or not
     const whole = (n: number) => Math.max(0, Math.ceil(n * e.copies - 1e-6))

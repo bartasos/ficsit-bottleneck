@@ -53,7 +53,7 @@ export type ChainActions = {
   draw: () => void
   /** Drops the hand-drawn chain: the solver builds it again. */
   undraw: () => void
-  /** Adds a recipe (by id) or a node of an item, top left at `at`; freezes the solved chain first. */
+  /** Adds a recipe or a saved plan (by id) or a node of an item, top left at `at`; freezes the solved chain first. */
   add: (kind: HandNode['kind'], ref: string, at: At) => void
   connect: (from: string, to: string, itemId: string) => void
   /** Deletes nodes, with their links, and links (by edge id). */
@@ -62,6 +62,8 @@ export type ChainActions = {
   copy: (nodeIds: string[]) => void
   /** Pastes what was copied, a little apart; gives the new nodes' ids. */
   paste: () => string[]
+  /** How many copies of a hand-drawn plan run; null: as many as needed. */
+  copies: (nodeId: string, copies: number | null) => void
   /** A hand-drawn supply's cap or product's target; null: none. */
   target: (nodeId: string, rate: number | null) => void
 }

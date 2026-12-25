@@ -18,6 +18,7 @@ import {
   outdated,
   undoOf,
   withEmbed,
+  withEmbeds,
 } from './plans'
 
 const recipe = (id: string, ratePerMin: number): Recipe => ({
@@ -380,6 +381,30 @@ describe('embedded plans', () => {
     const holder = { ...b, input: { ...b.input, embeds: withEmbed(b, a) } }
     expect(() => withEmbed(a, holder)).toThrow('"Plates" holds this plan already')
     expect(() => withEmbed(a, a)).toThrow('holds this plan already')
+  })
+
+  it('adds the plans pasted nodes need, keeping a copy it has', () => {
+    const [copy] = withEmbed(a, b)
+    if (!copy) throw new Error('no copy')
+    expect(withEmbeds(a, [copy])).toEqual([copy])
+    const mine = { ...copy, name: 'My plates' }
+    const into = { ...a, input: { ...a.input, embeds: [mine] } }
+    expect(withEmbeds(into, [copy])).toEqual([mine])
+    expect(() => withEmbeds(b, [copy])).toThrow('holds this plan already')
+  })
+
+  it('keeps plan cards of a hand-drawn chain, and marks those whose plan changed', () => {
+    const hand = {
+      nodes: [{ id: 'n1', x: 0, y: 0, kind: 'plan' as const, planId: 'b', copies: 2 }],
+      links: [],
+    }
+    const embeds = withEmbed(a, b)
+    const doc = { ...a, hand, input: { ...a.input, embeds } }
+    expect(readPlanFile(planFile(doc), 'x').hand).toEqual(hand)
+    const was = sharedOf(doc)
+    expect(readShared(JSON.parse(JSON.stringify(was))).hand).toEqual(hand)
+    const now = { ...was, embeds: embeds.map((e) => ({ ...e, name: 'Iron plates' })) }
+    expect([...changedKeys(was, now)]).toEqual(['node:plan:b', 'node:plan:n1'])
   })
 
   it('refuses plans nested too deep or too many, also from someone else', () => {

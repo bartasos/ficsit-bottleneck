@@ -20,6 +20,7 @@
   const chain = getChain()
   const KINDS = {
     recipe: 'Recipe',
+    plan: 'Plan',
     splitter: 'Splitter',
     merger: 'Merger',
     sink: 'Sink',
@@ -47,6 +48,17 @@
         search: [r.name, ...[...r.outputs, ...r.inputs].map((f) => name(f.itemId))].join('\n'),
       }))
       .toSorted(byName)
+  })
+
+  // the plans used in this one already (their saved plan may be gone), then the other saved ones
+  const plans = $derived.by(() => {
+    const used = (chain.input.embeds ?? []).map((e) => ({ id: e.planId, name: e.name }))
+    const known = new Set([app.plan?.id, ...used.map((p) => p.id)])
+    return [...used, ...app.plans.filter((p) => !known.has(p.id))].map(({ id, name }) => ({
+      id,
+      name,
+      icon: null,
+    }))
   })
 
   function add(id: string) {
@@ -89,11 +101,13 @@
   </select>
   <span class="pick">
     <ItemPicker
-      items={kind === 'recipe' ? recipes : items}
+      items={kind === 'recipe' ? recipes : kind === 'plan' ? plans : items}
       value=""
       placeholder={kind === 'recipe'
         ? 'Add a recipe: name or item…'
-        : `Add a ${KINDS[kind].toLowerCase()} of…`}
+        : kind === 'plan'
+          ? 'Add a saved plan…'
+          : `Add a ${KINDS[kind].toLowerCase()} of…`}
       onpick={add}
     />
   </span>

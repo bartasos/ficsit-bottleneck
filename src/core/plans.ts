@@ -220,6 +220,12 @@ const Hand = v.nullish(
         v.object({ ...Place, kind: v.literal('recipe'), recipeId: v.string() }),
         v.object({
           ...Place,
+          kind: v.literal('plan'),
+          planId: v.string(),
+          copies: v.optional(v.pipe(Num, v.minValue(0))),
+        }),
+        v.object({
+          ...Place,
           kind: v.picklist(['splitter', 'merger', 'sink', 'supply', 'product']),
           itemId: v.string(),
           ratePerMin: v.optional(v.pipe(Num, v.minValue(0))),
@@ -280,16 +286,33 @@ export function readPlan(value: unknown): Omit<PlanDoc, 'id'> {
 export function withEmbed(into: PlanDoc, doc: PlanDoc): Embed[] {
   const input = v.safeParse(Input, doc.input) // defaults filled in, as a peer would get it
   if (!input.success) throw new Error(`"${doc.name}" can't be used: ${input.issues[0].message}`)
-  const embed = { planId: doc.id, name: doc.name, input: input.output }
-  if (tree([embed]).some((e) => e.planId === into.id)) {
-    throw new Error(`"${doc.name}" holds this plan already, so it can't be used in it`)
+  return put(into.id, into.input.embeds ?? [], {
+    planId: doc.id,
+    name: doc.name,
+    input: input.output,
+  })
+}
+
+/**
+ * The embedded plans of `into` with those of `embeds` it doesn't have yet, as pasted nodes
+ * need them; a copy it has stays as it is. Throws like `withEmbed`.
+ */
+export const withEmbeds = (into: PlanDoc, embeds: Embed[]): Embed[] =>
+  embeds.reduce(
+    (list, e) => (list.some((x) => x.planId === e.planId) ? list : put(into.id, list, e)),
+    into.input.embeds ?? [],
+  )
+
+/** `list`, the embedded plans of plan `intoId`, with `embed` added or in place of its old copy. */
+function put(intoId: string, list: Embed[], embed: Embed): Embed[] {
+  if (tree([embed]).some((e) => e.planId === intoId)) {
+    throw new Error(`"${embed.name}" holds this plan already, so it can't be used in it`)
   }
-  const list = into.input.embeds ?? []
-  const embeds = list.some((e) => e.planId === doc.id)
-    ? list.map((e) => (e.planId === doc.id ? embed : e))
+  const embeds = list.some((e) => e.planId === embed.planId)
+    ? list.map((e) => (e.planId === embed.planId ? embed : e))
     : [...list, embed]
   const fits = v.safeParse(Input.entries.embeds, embeds)
-  if (!fits.success) throw new Error(`"${doc.name}" can't be used: ${fits.issues[0].message}`)
+  if (!fits.success) throw new Error(`"${embed.name}" can't be used: ${fits.issues[0].message}`)
   return embeds
 }
 
@@ -419,7 +442,12 @@ export function changedKeys(was: Shared, now: Shared): Set<string> {
   }
   const copied = new Map(was.embeds.map((e) => [e.planId, e]))
   for (const e of now.embeds) {
-    if (!same(e, copied.get(e.planId))) keys.add(`node:plan:${e.planId}`)
+    if (same(e, copied.get(e.planId))) continue
+    keys.add(`node:plan:${e.planId}`)
+    // the cards drawn by hand that use it
+    for (const n of now.hand?.nodes ?? []) {
+      if (n.kind === 'plan' && n.planId === e.planId) keys.add(`node:plan:${n.id}`)
+    }
   }
   return keys
 }

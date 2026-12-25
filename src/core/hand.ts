@@ -3,17 +3,34 @@ import type { ChainGraph } from './graph'
 import { INFEASIBLE, lexMin, OPTIMAL, SHOWN, solveLp } from './lp'
 import { boost, buildOf, clockOf } from './machines'
 import { POWER, type DataPack, type Flow, type Recipe } from './pack'
-import { amplify, merge, withRate, type Plan, type PlanInput, type RecipeRun } from './planner'
+import {
+  amplify,
+  machinesIn,
+  merge,
+  solveEmbeds,
+  withRate,
+  type Embed,
+  type EmbedRun,
+  type EmbedSolved,
+  type Limit,
+  type Plan,
+  type PlanInput,
+  type RecipeRun,
+} from './planner'
 
 /** Nodes of one item: they conserve it, put it in or take it out. */
 export type ItemKind = 'splitter' | 'merger' | 'sink' | 'supply' | 'product'
 
 /**
  * One node of a hand-drawn chain, top-left at x, y. `ratePerMin` caps a supply (none:
- * as much as needed) and is a product's target (none: it takes what reaches it).
+ * as much as needed) and is a product's target (none: it takes what reaches it). A plan
+ * used as a building is one of the input's `embeds`; `copies` fixes how many run (none:
+ * as many as needed).
  */
 export type HandNode = { id: string; x: number; y: number } & (
-  { kind: 'recipe'; recipeId: string } | { kind: ItemKind; itemId: string; ratePerMin?: number }
+  | { kind: 'recipe'; recipeId: string }
+  | { kind: 'plan'; planId: string; copies?: number }
+  | { kind: ItemKind; itemId: string; ratePerMin?: number }
 )
 
 /** An item going from an output of node `from` to an input of node `to`. */
@@ -72,8 +89,9 @@ export const settingsWithout = (s: Settings, ids: Iterable<string>) => {
  * A solved chain (`graph`, without modules) as a hand-drawn one, nodes at `at`:
  * resources become supply capped at what the plan has, materials to supply uncapped
  * supply, products products at their rate, byproducts products without one. Each
- * recipe node gets its recipe's settings, under its own id. Throws on a plan used as
- * a building.
+ * recipe node gets its recipe's settings, under its own id. Power has no links to pull
+ * it, so where it is a product, what makes it keeps running as it does: a recipe gets a
+ * limit (unless it has one), a plan used as a building a fixed number of copies.
  */
 export function freeze(
   graph: ChainGraph,
@@ -84,15 +102,32 @@ export function freeze(
   const recipes = new Map<string, string>()
   const have = new Map<string, number>()
   for (const r of input.resources) have.set(r.itemId, (have.get(r.itemId) ?? 0) + r.ratePerMin)
+  const powered = input.targets.some((t) => t.itemId === POWER)
+  const limits: Record<string, Limit> = {}
   const nodes = graph.nodes.map((n): HandNode => {
     const id = ids.get(n.id) ?? ''
     const { x = 0, y = 0 } = at.get(n.id) ?? {}
     const place = { id, x: Math.round(x), y: Math.round(y) }
     const itemId = (n.outputs[0] ?? n.inputs[0])?.itemId ?? ''
     switch (n.kind) {
-      case 'recipe':
+      case 'recipe': {
         recipes.set(n.recipe.id, id)
+        const made = n.recipe.outputs.find((f) => f.itemId === POWER)
+        // rounded down: above what a building count allows, the limits would clash
+        if (powered && made)
+          limits[id] = {
+            itemId: POWER,
+            kind: 'min',
+            ratePerMin: Math.floor(made.ratePerMin * n.machines * 1e3 + 1e-3) / 1e3,
+          }
         return { ...place, kind: 'recipe', recipeId: n.recipe.id }
+      }
+      case 'plan': {
+        const { planId } = n.run.embed
+        const fixed = powered && n.run.outputs.some((f) => f.itemId === POWER)
+        const copies = Math.round(n.run.copies * 1e6) / 1e6
+        return { ...place, kind: 'plan', planId, ...(fixed ? { copies } : {}) }
+      }
       case 'resource':
         return { ...place, kind: 'supply', itemId, ratePerMin: have.get(itemId) ?? 0 }
       case 'supply':
@@ -102,7 +137,7 @@ export function freeze(
       case 'byproduct':
         return { ...place, kind: 'product', itemId }
       default:
-        throw new Error('A chain that uses plans as buildings cannot be drawn by hand yet')
+        throw new Error(`A ${n.kind} node is not part of a solved chain`)
     }
   })
   const links = graph.edges.map((e) => ({
@@ -113,7 +148,7 @@ export function freeze(
   return {
     hand: { nodes, links },
     settings: mergeSettings(
-      input,
+      { ...input, limits: { ...input.limits, ...limits } },
       settingsWith(input, (map) => copied(map, recipes)),
     ),
   }
@@ -139,19 +174,32 @@ export function removeFrom(
   }
 }
 
-/** Nodes, the links among them and their settings: what copy puts aside for paste. */
-export type Clip = HandChain & { settings: Required<Settings> }
+/**
+ * Nodes, the links among them, their settings and the plans they use as buildings: what
+ * copy puts aside for paste.
+ */
+export type Clip = HandChain & { settings: Required<Settings>; embeds: Embed[] }
 
-export function copyOf(hand: HandChain, input: Settings, nodeIds: string[]): Clip {
+export function copyOf(
+  hand: HandChain,
+  input: Settings & Pick<PlanInput, 'embeds'>,
+  nodeIds: string[],
+): Clip {
   const ids = new Set(nodeIds)
+  const nodes = hand.nodes.filter((n) => ids.has(n.id))
+  const plans = new Set(nodes.map((n) => (n.kind === 'plan' ? n.planId : '')))
   return {
-    nodes: hand.nodes.filter((n) => ids.has(n.id)),
+    nodes,
+    embeds: (input.embeds ?? []).filter((e) => plans.has(e.planId)),
     links: hand.links.filter((l) => ids.has(l.from) && ids.has(l.to)),
     settings: settingsWith(input, (map) => copied(map, new Map(nodeIds.map((id) => [id, id])))),
   }
 }
 
-/** The chain with a copy of `clip` added, moved by `offset`, under new ids (returned), and their settings. */
+/**
+ * The chain with a copy of `clip` added, moved by `offset`, under new ids (returned), and
+ * their settings. The clip's embedded plans are the caller's to add (`withEmbeds`).
+ */
 export function pasteInto(
   hand: HandChain,
   input: Settings,
@@ -181,24 +229,25 @@ export function pasteInto(
   }
 }
 
-/** A balanced hand-drawn chain: a plan (runs keyed by node id, every recipe node), plus its flows. */
+/** A balanced hand-drawn chain: a plan (runs keyed by node id, every recipe node, embeds too), plus its flows. */
 export type HandPlan = Plan & {
   /** Flow on each link, by `linkId`. */
   links: Map<string, number>
-  /** What each node other than a recipe carries: supply out, products and sinks in, splitters and mergers through. */
+  /** What each one-item node carries: supply out, products and sinks in, splitters and mergers through. */
   through: Map<string, number>
-  /** What input ports miss, by node id: a recipe's inputs not fed, a product's target not met. */
+  /** What input ports miss, by node id: a recipe's or plan's inputs not fed, a product's target not met. */
   short: Map<string, Flow[]>
   sunk: Flow[]
-  /** Nodes left out because their recipe or item is not in this game data. */
+  /** Nodes left out because their recipe or item is not in this game data, or their plan not in `embeds`. */
   lost: number
 }
 
 /**
  * Balances a hand-drawn chain (docs/planner.md): its nodes and links stay as they are;
- * the solver finds machines per recipe node, flow per link and so the splits. Least
+ * the solver finds machines per recipe node, copies per plan used as a building, flow per link and so the splits. Least
  * shortfall first (product targets, then recipe inputs), then least supply, then fewest
- * machines. Settings are keyed by node id. Throws when limits on cards clash.
+ * machines. Settings are keyed by node id. Throws when limits on cards
+ * clash, or a plan used as a building fails, naming it.
  */
 export function balanceHand(
   highs: Highs,
@@ -215,8 +264,16 @@ export function balanceHand(
 
   type Kept =
     | { node: Extract<HandNode, { kind: 'recipe' }>; recipe: Recipe }
+    | { node: Extract<HandNode, { kind: 'plan' }>; solved: EmbedSolved }
     | { node: Extract<HandNode, { kind: ItemKind }> }
+  const drawn = new Set(hand.nodes.map((n) => (n.kind === 'plan' ? n.planId : '')))
+  const used = (input.embeds ?? []).filter((e) => drawn.has(e.planId))
+  const solvedById = new Map(solveEmbeds(highs, pack, used).map((s) => [s.embed.planId, s]))
   const kept = hand.nodes.flatMap((node): Kept[] => {
+    if (node.kind === 'plan') {
+      const solved = solvedById.get(node.planId)
+      return solved ? [{ node, solved }] : []
+    }
     if (node.kind !== 'recipe') return items.has(node.itemId) ? [{ node }] : []
     const r = recipesById.get(node.recipeId)
     if (!r) return []
@@ -224,17 +281,18 @@ export function balanceHand(
     return [{ node, recipe: amplify(withRate(r, input.rates?.[node.id]), sloops) }]
   })
   const byId = new Map(kept.map((k) => [k.node.id, k]))
-  /** The row of an input or output port of a node: each port of a recipe has its own; other nodes have one. */
+  /** The row of an input or output port of a node: each port of a recipe or plan has its own; other nodes have one. */
   const portOf = (id: string, side: 'in' | 'out', itemId: string) => {
     const k = byId.get(id)
     if (!k) return null
-    if (!('recipe' in k)) {
+    if (!('recipe' in k) && !('solved' in k)) {
       const { kind } = k.node
       const through = kind === 'splitter' || kind === 'merger'
       const fits = side === 'in' ? kind !== 'supply' : kind === 'supply' || through
       return fits && k.node.itemId === itemId ? id : null
     }
-    const flows = side === 'in' ? k.recipe.inputs : k.recipe.outputs
+    const ports = 'recipe' in k ? k.recipe : k.solved
+    const flows = side === 'in' ? ports.inputs : ports.outputs
     return flows.some((f) => f.itemId === itemId && goods(f)) ? `${id}|${side}|${itemId}` : null
   }
 
@@ -263,15 +321,51 @@ export function balanceHand(
     flow: new Map<number, number>(),
   }
   const runs: { node: HandNode; recipe: Recipe; col: number }[] = []
+  const embeds: { node: HandNode; solved: EmbedSolved; col: number }[] = []
   const shortCols: { id: string; itemId: string; col: number }[] = []
   const excessCols: { itemId: string; col: number }[] = []
   const ends: { node: Extract<HandNode, { kind: ItemKind }>; col: number }[] = []
+  /** The column of a recipe's machines or a plan's copies, with what its ports miss and leave over. */
+  const runColumn = (
+    id: string,
+    ports: Pick<Recipe, 'inputs' | 'outputs'>,
+    lo: number,
+    up: number,
+    machines: number,
+  ) => {
+    const ins = ports.inputs.filter(goods)
+    const outs = ports.outputs.filter(goods)
+    const col = column(
+      [
+        ...ins.map((f): [string, number] => [`${id}|in|${f.itemId}`, -f.ratePerMin]),
+        ...outs.map((f): [string, number] => [`${id}|out|${f.itemId}`, f.ratePerMin]),
+      ],
+      up,
+      lo,
+    )
+    cost.machines.set(col, machines)
+    for (const f of ins) {
+      const c = column([[`${id}|in|${f.itemId}`, 1]])
+      cost.short.set(c, 1)
+      shortCols.push({ id, itemId: f.itemId, col: c })
+    }
+    for (const f of outs) {
+      const c = column([[`${id}|out|${f.itemId}`, -1]])
+      cost.excess.set(c, 1)
+      excessCols.push({ itemId: f.itemId, col: c })
+    }
+    return col
+  }
   for (const k of kept) {
     const { node } = k
-    if ('recipe' in k) {
+    if ('solved' in k) {
+      const { copies } = k.node
+      // a copy without machines still weighs something, or any number of them would do
+      const machines = machinesIn(k.solved.plan) || 1
+      const col = runColumn(node.id, k.solved, copies ?? 0, copies ?? Infinity, machines)
+      embeds.push({ node, solved: k.solved, col })
+    } else if ('recipe' in k) {
       const r = k.recipe
-      const ins = r.inputs.filter(goods)
-      const outs = r.outputs.filter(goods)
       // a limit on a port bounds the node's machines, and so does a building count
       let lo = 0
       let up = Infinity
@@ -284,26 +378,7 @@ export function balanceHand(
       }
       const count = input.counts?.[node.id]
       if (count) up = Math.min(up, count * clockOf(machineOf(r), clockFor(node.id)))
-      const col = column(
-        [
-          ...ins.map((f): [string, number] => [`${node.id}|in|${f.itemId}`, -f.ratePerMin]),
-          ...outs.map((f): [string, number] => [`${node.id}|out|${f.itemId}`, f.ratePerMin]),
-        ],
-        up,
-        lo,
-      )
-      cost.machines.set(col, 1)
-      runs.push({ node, recipe: r, col })
-      for (const f of ins) {
-        const c = column([[`${node.id}|in|${f.itemId}`, 1]])
-        cost.short.set(c, 1)
-        shortCols.push({ id: node.id, itemId: f.itemId, col: c })
-      }
-      for (const f of outs) {
-        const c = column([[`${node.id}|out|${f.itemId}`, -1]])
-        cost.excess.set(c, 1)
-        excessCols.push({ itemId: f.itemId, col: c })
-      }
+      runs.push({ node, recipe: r, col: runColumn(node.id, r, lo, up, 1) })
     } else if (node.kind === 'supply') {
       const col = column([[node.id, 1]], node.ratePerMin ?? Infinity)
       if (node.ratePerMin === undefined) cost.supply.set(col, 1)
@@ -413,7 +488,11 @@ export function balanceHand(
       ...flows('product', (node) => !rated(node)),
       ...excessCols.map(({ itemId, col }) => ({ itemId, ratePerMin: value(col) })),
     ]).filter((f) => f.ratePerMin > 0),
-    embeds: [],
+    embeds: embeds.map(({ node, solved, col }): EmbedRun => ({
+      ...solved,
+      key: node.id,
+      copies: value(col),
+    })),
     links,
     through,
     short,

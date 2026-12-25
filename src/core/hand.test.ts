@@ -15,7 +15,8 @@ import {
   type HandPlan,
 } from './hand'
 import type { DataPack, Flow, Recipe } from './pack'
-import { planChain, type PlanInput } from './planner'
+import { planChain, type Embed, type PlanInput } from './planner'
+import { totals } from './totals'
 
 const highs = await loadHighs()
 
@@ -38,7 +39,7 @@ const pack: DataPack = {
   schemaVersion: 5,
   source: { format: 'kdata', formatVersion: 2, dataVersion: 'test' },
   mods: ['Test'],
-  items: ['Ore', 'Ingot', 'Slag', 'Plate'].map((id) => ({
+  items: ['Ore', 'Ingot', 'Slag', 'Plate', 'power'].map((id) => ({
     id,
     name: id,
     form: 'solid',
@@ -58,6 +59,7 @@ const pack: DataPack = {
       ],
     ),
     recipe('Press', [['Ingot', 30]], [['Plate', 20]]),
+    recipe('Burn', [['Slag', 10]], [['power', 50]]),
   ],
   machines: [],
   transports: [],
@@ -258,6 +260,149 @@ describe('balanceHand', () => {
       expect(rates(plan[key])).toEqual(rates(solved[key]))
     }
     expect(plan.short.size).toBe(0)
+  })
+})
+
+describe('plans used as buildings in a hand-drawn chain', () => {
+  /** One copy: 30 Ore in; 30 Ingot and 5 Slag out. */
+  const ingots: Embed = {
+    planId: 'p1',
+    name: 'Ingots',
+    input: { ...base, targets: [{ itemId: 'Ingot', kind: 'fixed', ratePerMin: 30 }] },
+  }
+  /** One copy: 10 Slag in, 50 MW out. */
+  const plant: Embed = {
+    planId: 'p2',
+    name: 'Plant',
+    input: {
+      ...base,
+      resources: [{ itemId: 'Slag', ratePerMin: 10 }],
+      targets: [{ itemId: 'power', kind: 'fixed', ratePerMin: 50 }],
+    },
+  }
+  const frozen = (input: PlanInput) => {
+    const solved = planChain(highs, pack, input)
+    const graph = chainGraph(solved, pack, 0)
+    const at = layoutGraph(graph, () => ({ width: 100, height: 50 }))
+    return { solved, ...freeze(graph, at, input) }
+  }
+  const copies = (plan: HandPlan) => Object.fromEntries(plan.embeds.map((e) => [e.key, e.copies]))
+  const input: PlanInput = {
+    ...base,
+    resources: [{ itemId: 'Ore', ratePerMin: 100 }],
+    targets: [{ itemId: 'Plate', kind: 'fixed', ratePerMin: 50 }],
+    embeds: [ingots],
+  }
+
+  it('reproduces the solved chain it was frozen from', () => {
+    const { solved, hand, settings } = frozen(input)
+    expect(solved.embeds[0]?.copies).toBe(2.5)
+    const drawn = hand.nodes.find((n) => n.kind === 'plan')
+    expect(drawn).toMatchObject({ planId: 'p1' })
+    expect(drawn).not.toHaveProperty('copies')
+
+    const plan = balance(hand, { ...input, ...settings })
+    expect(copies(plan)).toEqual({ [drawn?.id ?? '']: 2.5 })
+    for (const key of ['products', 'supply', 'used', 'byproducts'] as const) {
+      expect(rates(plan[key])).toEqual(rates(solved[key]))
+    }
+    expect(plan.short.size).toBe(0)
+    expect(plan.lost).toBe(0)
+    expect(totals(plan, pack, base)).toEqual(totals(solved, pack, base))
+    const card = handGraph(plan, hand, pack, 0).nodes.find((n) => n.kind === 'plan')
+    expect(card?.id).toBe(`plan:${drawn?.id}`)
+    expect(rates(card?.inputs ?? [])).toEqual({ Ore: 75 })
+    expect(rates(card?.outputs ?? [])).toEqual({ Ingot: 75, Slag: 12.5 })
+  })
+
+  it('stays balanced as the drawing is edited', () => {
+    const { hand, settings } = frozen(input)
+    const all = { ...input, ...settings }
+    const id = hand.nodes.find((n) => n.kind === 'plan')?.id ?? ''
+    const plate = hand.nodes.find((n) => n.kind === 'product' && n.itemId === 'Plate')
+    // a new target
+    const less = {
+      ...hand,
+      nodes: hand.nodes.map((n) => (n === plate ? { ...plate, ratePerMin: 20 } : n)),
+    }
+    expect(copies(balance(less, all))).toEqual({ [id]: 1 })
+    // a link cut: the plan has nowhere to send its Ingot, the Press misses it
+    const press = hand.nodes.find((n) => n.kind === 'recipe')?.id ?? ''
+    const cut = removeFrom(hand, all, [], [linkId(link(id, press, 'Ingot'))])
+    const without = balance(cut.hand, all)
+    expect(copies(without)).toEqual({ [id]: 0 })
+    expect(without.short.get(press)).toEqual([{ itemId: 'Ingot', ratePerMin: 75 }])
+    // the plan's buildings and unlocks go with its copies
+    expect(totals(without, pack, base).buildings).toEqual(
+      totals({ ...without, embeds: [] }, pack, base).buildings,
+    )
+  })
+
+  it('says which inputs of a plan are short, and what a fixed number of copies leaves over', () => {
+    const hand: HandChain = {
+      nodes: [
+        node('ore', 'supply', 'Ore', 40),
+        { id: 'b', x: 0, y: 0, kind: 'plan', planId: 'p1', copies: 2 },
+      ],
+      links: [link('ore', 'b', 'Ore')],
+    }
+    const plan = balance(hand, { embeds: [ingots] })
+    expect(copies(plan)).toEqual({ b: 2 })
+    expect(plan.short.get('b')).toEqual([{ itemId: 'Ore', ratePerMin: 20 }])
+    expect(rates(plan.byproducts)).toEqual({ Ingot: 60, Slag: 10 })
+    expect(handGraph(plan, hand, pack, 0).nodes.at(-1)).toMatchObject({ kind: 'plan', fixed: 2 })
+  })
+
+  it('keeps what makes a Power product running, though no link pulls it', () => {
+    const power = (ratePerMin: number): PlanInput => ({
+      ...base,
+      targets: [{ itemId: 'power', kind: 'fixed', ratePerMin }],
+    })
+    const plants = { ...power(125), embeds: [plant] }
+    const byPlan = frozen(plants)
+    const drawn = byPlan.hand.nodes.find((n) => n.kind === 'plan')
+    expect(drawn).toMatchObject({ planId: 'p2', copies: 2.5 })
+    expect(copies(balance(byPlan.hand, { ...plants, ...byPlan.settings }))).toEqual({
+      [drawn?.id ?? '']: 2.5,
+    })
+    const byRecipe = frozen(power(125))
+    const burn = balance(byRecipe.hand, byRecipe.settings).runs.find((r) => r.recipe.id === 'Burn')
+    expect(burn?.machines).toBe(2.5)
+  })
+
+  it('leaves out a plan that is not among the embedded ones, and names one that fails', () => {
+    const hand: HandChain = {
+      nodes: [{ id: 'b', x: 0, y: 0, kind: 'plan', planId: 'p1' }],
+      links: [],
+    }
+    expect(balance(hand).lost).toBe(1)
+    const gone: Embed = {
+      ...ingots,
+      input: { ...base, targets: [{ itemId: 'Desc_Modded', kind: 'fixed', ratePerMin: 1 }] },
+    }
+    expect(() => balance(hand, { embeds: [gone] })).toThrow('In "Ingots", used as a building')
+    // one not drawn is not solved
+    expect(balance({ nodes: [], links: [] }, { embeds: [gone] }).embeds).toEqual([])
+  })
+
+  it('copies a plan node with the plan it uses', () => {
+    const hand: HandChain = {
+      nodes: [{ id: 'n1', x: 0, y: 0, kind: 'plan', planId: 'p1', copies: 2 }],
+      links: [],
+    }
+    const clip = copyOf(hand, { embeds: [ingots, plant] }, ['n1'])
+    expect(clip.embeds).toEqual([ingots])
+    const out = pasteInto(hand, {}, clip, 40)
+    expect(out.hand.nodes[1]).toEqual({
+      id: 'n2',
+      x: 40,
+      y: 40,
+      kind: 'plan',
+      planId: 'p1',
+      copies: 2,
+    })
+    const twice = balance(out.hand, { embeds: [ingots] })
+    expect(copies(twice)).toEqual({ n1: 2, n2: 2 })
   })
 })
 

@@ -15,6 +15,7 @@
     removeFrom,
     settingsWithout,
     type HandChain,
+    type HandNode,
   } from '../core/hand'
   import { chosenOf, researchedOf, withAlternates } from '../core/alternates'
   import { assign, autoModules, inGraph, type Module } from '../core/modules'
@@ -24,6 +25,7 @@
     merge,
     planChain,
     routeWeightsOf,
+    type Embed,
     type Importance,
     type Plan,
     type RecipeRun,
@@ -38,6 +40,7 @@
     same,
     stampOf,
     withEmbed,
+    withEmbeds,
     type PlanDoc,
     type Progress,
   } from '../core/plans'
@@ -249,6 +252,29 @@
   function redraw(change: (hand: HandChain) => HandChain) {
     if (plan.hand) plan.hand = change($state.snapshot(plan.hand))
   }
+  /** Draws a saved plan as a building; one used here already goes in as the copy this plan has. */
+  async function addPlan(planId: string, at: { x: number; y: number }) {
+    try {
+      const has = input.embeds?.some((e) => e.planId === planId)
+      const doc = has ? null : await loadPlan(planId)
+      if (!has && !doc) return
+      // before the chain is frozen: a plan that can't be used changes nothing
+      const embeds = doc ? withEmbed($state.snapshot(plan), doc) : null
+      const hand = drawn()
+      if (!hand) return
+      if (embeds) input.embeds = embeds
+      const node: HandNode = {
+        id: nextId(hand),
+        x: Math.round(at.x),
+        y: Math.round(at.y),
+        kind: 'plan',
+        planId,
+      }
+      plan.hand = { ...hand, nodes: [...hand.nodes, node] }
+    } catch (e) {
+      app.error = message(e)
+    }
+  }
   // pasting the same nodes again moves each copy a little further
   let pastes = 0
   const actions: ChainActions = {
@@ -315,6 +341,7 @@
       inspected = null
     },
     add: (kind, ref, at) => {
+      if (kind === 'plan') return void addPlan(ref, at)
       const hand = drawn()
       if (!hand) return
       const place = { id: nextId(hand), x: Math.round(at.x), y: Math.round(at.y) }
@@ -356,18 +383,36 @@
     },
     paste: () => {
       const clip = app.clip
-      const hand = clip && drawn()
-      if (!clip || !hand) return []
+      if (!clip) return []
+      let embeds: Embed[]
+      try {
+        embeds = withEmbeds($state.snapshot(plan), clip.embeds)
+      } catch (e) {
+        app.error = message(e)
+        return []
+      }
+      const hand = drawn()
+      if (!hand) return []
+      input.embeds = embeds
       const out = pasteInto(hand, $state.snapshot(input), clip, 40 * ++pastes)
       Object.assign(input, out.settings)
       plan.hand = out.hand
       return out.hand.nodes.filter((n) => out.ids.includes(n.id)).map(canvasId)
     },
+    copies: (nodeId, count) =>
+      redraw((hand) => ({
+        ...hand,
+        nodes: hand.nodes.map((n) => {
+          if (n.id !== handId(nodeId) || n.kind !== 'plan') return n
+          const { copies: _, ...rest } = n
+          return count === null ? rest : { ...rest, copies: count }
+        }),
+      })),
     target: (nodeId, rate) =>
       redraw((hand) => ({
         ...hand,
         nodes: hand.nodes.map((n) => {
-          if (n.id !== handId(nodeId) || n.kind === 'recipe') return n
+          if (n.id !== handId(nodeId) || n.kind === 'recipe' || n.kind === 'plan') return n
           const { ratePerMin: _, ...rest } = n
           return rate === null ? rest : { ...rest, ratePerMin: rate }
         }),
@@ -494,6 +539,14 @@
   const others = $derived(
     app.plans.filter((p) => p.id !== plan.id && !input.embeds?.some((e) => e.planId === p.id)),
   )
+  const copiesOf = (planId: string) =>
+    (result?.plan?.embeds ?? []).reduce((n, r) => n + (r.embed.planId === planId ? r.copies : 0), 0)
+  /** Takes an embedded plan out, and its cards out of a chain drawn by hand. */
+  function dropEmbed(planId: string) {
+    input.embeds = (input.embeds ?? []).filter((e) => e.planId !== planId)
+    const cards = plan.hand?.nodes.filter((n) => n.kind === 'plan' && n.planId === planId) ?? []
+    if (cards.length) actions.remove(cards.map(canvasId), [])
+  }
   /** Copies the saved plan `id` into this one, or again over its old copy. */
   async function embed(id: string) {
     try {
@@ -742,16 +795,18 @@
           route may take 3 more materials per minute to save a building. Empty: back to the default.
         </p>
       </section>
+    {/if}
 
+    {#if !plan.hand || input.embeds?.length}
       <section {@attach flash('embeds')}>
         <h3>Plans as buildings</h3>
-        {#each input.embeds ?? [] as e, i (e.planId)}
-          {@const used = result?.plan?.embeds.find((r) => r.embed.planId === e.planId)}
+        {#each input.embeds ?? [] as e (e.planId)}
+          {@const used = copiesOf(e.planId)}
           {@const source = sources.get(e.planId)}
           <div class="row" {@attach flash(`node:plan:${e.planId}`)}>
             <span class="grow" title={e.name}>{e.name}</span>
             {#if result?.plan}
-              <span class="muted">{used ? copies(used.copies) : 'not used'}</span>
+              <span class="muted">{used ? copies(used) : 'not used'}</span>
             {/if}
             {#if source && outdated(e, source)}
               <button
@@ -761,12 +816,12 @@
                 Update
               </button>
             {/if}
-            <button class="remove" aria-label="Remove" onclick={() => input.embeds?.splice(i, 1)}>
+            <button class="remove" aria-label="Remove" onclick={() => dropEmbed(e.planId)}>
               ×
             </button>
           </div>
         {/each}
-        {#if others.length}
+        {#if others.length && !plan.hand}
           <select
             aria-label="Use a plan as a building"
             value=""
@@ -781,8 +836,12 @@
           </select>
         {/if}
         <p class="hint">
-          The chain uses as many copies of a plan as it needs, each one built as that plan is. A
-          copy goes in: later changes to that plan come with Update.
+          {#if plan.hand}
+            Add a plan with the toolbar's Plan. Removing one here deletes its cards.
+          {:else}
+            The chain uses as many copies of a plan as it needs, each one built as that plan is.
+          {/if}
+          A copy goes in: later changes to that plan come with Update.
         </p>
       </section>
     {/if}
@@ -856,7 +915,7 @@
                   <td>{@render flowList(run.recipe.outputs, run.machines)}</td>
                 </tr>
               {/each}
-              {#each result.plan?.embeds ?? [] as e (e.embed.planId)}
+              {#each result.plan?.embeds ?? [] as e (e.key)}
                 <tr>
                   <td>{e.embed.name}</td>
                   <td class="muted">Plan</td>

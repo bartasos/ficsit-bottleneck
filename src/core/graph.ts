@@ -13,6 +13,8 @@ type Power = { powerMW: number }
 /** `key`: what its settings are keyed by (RecipeRun). */
 type RecipeNode = Ports &
   Power & { kind: 'recipe'; key: string; recipe: Recipe; machines: number; build: Build }
+/** An embedded plan, all its copies; `buildings` per copy. `fixed`: the copies set on a hand-drawn node. */
+type PlanNode = Ports & Power & { kind: 'plan'; run: EmbedRun; buildings: number; fixed?: number }
 /**
  * `in` and `out` are what crosses a module's edge, in the module's own graph; splitters,
  * mergers and sinks are drawn by hand.
@@ -28,8 +30,7 @@ type IoKind =
 export type ChainNode =
   | RecipeNode
   | (Ports & Power & { kind: 'module'; module: Module; members: RecipeNode[] })
-  /** An embedded plan, all its copies; `buildings` per copy. */
-  | (Ports & Power & { kind: 'plan'; run: EmbedRun; buildings: number })
+  | PlanNode
   /** `limit`: a hand-drawn supply's cap, or a product's target. */
   | (Ports & { kind: IoKind; limit?: number })
 
@@ -82,6 +83,20 @@ function recipeNode(r: RecipeRun): RecipeNode {
   }
 }
 const recipeNodes = (plan: Plan) => plan.runs.map(recipeNode)
+
+/** An embedded plan's copies as a node with actual rates and net power. */
+function planNode(run: EmbedRun, pack: DataPack): PlanNode {
+  const each = totals(run.plan, pack, run.embed.input)
+  return {
+    id: `plan:${run.key}`,
+    kind: 'plan',
+    run,
+    inputs: times(run.inputs, run.copies),
+    outputs: times(run.outputs, run.copies),
+    powerMW: (each.drawMW - each.madeMW) * run.copies,
+    buildings: each.buildings.reduce((n, b) => n + b.count, 0),
+  }
+}
 
 /** What recipes take in and put out together, net, and their net power. */
 function net(members: RecipeNode[]): Pick<Ports, 'inputs' | 'outputs'> & Power {
@@ -173,24 +188,12 @@ export function chainGraph(
     const id = `module:${module.id}`
     return members.length ? [{ id, kind: 'module', module, members, ...net(members) }] : []
   })
-  const plans = plan.embeds.map((run): ChainNode => {
-    const each = totals(run.plan, pack, run.embed.input)
-    return {
-      id: `plan:${run.embed.planId}`,
-      kind: 'plan',
-      run,
-      inputs: times(run.inputs, run.copies),
-      outputs: times(run.outputs, run.copies),
-      powerMW: (each.drawMW - each.madeMW) * run.copies,
-      buildings: each.buildings.reduce((n, b) => n + b.count, 0),
-    }
-  })
   const nodes: ChainNode[] = [
     ...plan.used.filter(goods).map((f) => io('resource', f)),
     ...plan.supply.filter(goods).map((f) => io('supply', f)),
     ...recipes.filter((n) => !hidden.has(n.id)),
     ...boxes,
-    ...plans,
+    ...plan.embeds.map((run) => planNode(run, pack)),
     ...plan.products.filter(goods).map((f) => io('product', f)),
     ...plan.byproducts.filter(goods).map((f) => io('byproduct', f)),
   ]
@@ -220,6 +223,7 @@ export function handGraph(
   tier: number,
 ): ChainGraph {
   const runs = new Map(plan.runs.map((r) => [r.key, r]))
+  const embeds = new Map(plan.embeds.map((e) => [e.key, e]))
   const ids = new Map<string, string>()
   const at = new Map<string, { x: number; y: number }>()
   const nodes = hand.nodes.flatMap((n): ChainNode[] => {
@@ -229,6 +233,9 @@ export function handGraph(
     if (n.kind === 'recipe') {
       const run = runs.get(n.id)
       if (run) node = { ...recipeNode(run), short }
+    } else if (n.kind === 'plan') {
+      const run = embeds.get(n.id)
+      if (run) node = { ...planNode(run, pack), short, fixed: n.copies }
     } else {
       const rate = plan.through.get(n.id)
       const f = [{ itemId: n.itemId, ratePerMin: rate ?? 0 }]

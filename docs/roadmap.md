@@ -104,11 +104,13 @@ describe:
   sinks (with sink points); copy / paste; a port that misses input is
   highlighted with the amount. The solver only balances the flows. "Back
   to solved" throws the drawing away.
+- Since 2026-12-25: plans as buildings in a hand-drawn chain: frozen with
+  it, added, copied and linked like recipes, with a fixed number of copies
+  if wanted.
 
 Later:
 
-- Modules in a hand-drawn chain (it is shown without them), and plans as
-  buildings in one (a chain using them can't be frozen yet).
+- Modules in a hand-drawn chain (it is shown without them).
 - Copy in a solved chain (paste there freezes it first), find and arrange.
 - A splitter's or merger's 3 ports; the tier checked on drawn recipes.
 
@@ -198,7 +200,7 @@ game ([game-data.md](game-data.md#what-the-importer-keeps)).
 
 Later:
 
-- A fixed number of copies, set by hand.
+- A fixed number of copies in a solved chain (a hand-drawn one has it).
 - Open an embedded plan's chain from its card, in a window or as a plan.
 - A plan card in a module; "Changed" for recipes inside an embedded plan.
 - Keep each embedded plan's solve between solves of the plan that uses it.

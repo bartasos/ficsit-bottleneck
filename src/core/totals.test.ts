@@ -91,6 +91,7 @@ describe('totals', () => {
       runs: [],
       embeds: [
         {
+          key: 'p',
           embed: {
             planId: 'B',
             name: 'B',

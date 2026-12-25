@@ -421,9 +421,10 @@ only balances the flows ([planner.md](planner.md#hand-drawn-chains)).
 
 - **Toolbar** (top centre of the chain): "Edit by hand" freezes the solved
   chain as it is laid out; a plan without products offers "draw a chain by
-  hand", an empty one. Then a kind (Recipe, Splitter, Merger, Sink,
+  hand", an empty one. Then a kind (Recipe, Plan, Splitter, Merger, Sink,
   Supply, Product) and a picker: recipes the plan's tier, research and
-  alternates allow, found by name or by any item they make or use; items for the
+  alternates allow, found by name or by any item they make or use; for Plan,
+  the plans used here already, then the other saved ones; items for the
   rest. The new node lands in the middle of the view. Copy, Paste and
   Delete act on the selection; Ctrl+C, Ctrl+V and Delete (Backspace) do
   too, outside a text field. A paste lands a little apart from the last,
@@ -436,14 +437,16 @@ only balances the flows ([planner.md](planner.md#hand-drawn-chains)).
   takes any number of links. Nodes stay where they are dragged; a selected
   link deletes like a node.
 - **Cards:** recipe cards as in a solved chain; their settings work, Lock
-  aside. Splitters and mergers are one-item cards with a dashed border and
+  aside. A [plan's card](#plans-as-buildings) gets a Copies field: how many
+  run, empty for "any". Splitters and mergers are one-item cards with a dashed border and
   what passes through. Supply and product cards get a rate field: a
   supply's cap and a product's target, empty for "any"; a product without
   a target reads "Byproduct". A sink shows what it takes and its sink
   points per minute. A product short of its target gets the danger style.
 - **Left panel:** "Drawn by hand" with a line on how it works and "Back to
-  the solved chain" in place of resources, products and plans as
-  buildings. The right panel adds "Short" (what each port misses) and
+  the solved chain" in place of materials, products and weights. Plans as
+  buildings stay when there are any, for Update and ×, which also deletes
+  the plan's cards. The right panel adds "Short" (what each port misses) and
   "Sunk" to the summary; nodes the game data lacks are left out and
   counted.
 - No modules: the chain shows every recipe, and "Auto groups" and "Close
@@ -497,7 +500,8 @@ chain needs ([planner.md](planner.md#plans-as-buildings)).
   first product's icon, its name, "Plan · 2.5 copies", the first product's
   rate in the pill; the net inputs and outputs of all copies, net power, and
   the buildings in one copy. It connects like a recipe card; it has no
-  settings and joins no module.
+  settings (but Copies in a [hand-drawn chain](#hand-drawn-chains)) and
+  joins no module.
 - **Table:** a row per plan used: name, "Plan", copies, its inputs and
   outputs.
 - A plan that fails to solve fails this one too: the canvas shows the error,
