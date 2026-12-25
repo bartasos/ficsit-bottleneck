@@ -70,6 +70,8 @@ The goal above, as linear programs solved by HiGHS ([planner.md](planner.md)).
   recipes for one item compared side by side, each as a whole chain,
   with weights per resource
   ([planner.md](planner.md#comparing-recipes)).
+- Since 2026-12-25: tier, research and alternates read from a save file
+  ([game-data.md](game-data.md#save-files)).
 
 Numbers rest on the imported data, so M2 counts as proven: no chain is
 checked in game one by one.
@@ -290,7 +292,9 @@ blueprint anyway.
   - Modular Reactor, Solar Tower, Icarus: not in the export. FaxIT and the
     Dimensional Depot move items, they don't make them.
 
-- Save-file import: unlocked recipes read from the save instead of a tier.
+- A plan that skips a milestone within its tier: a save import knows which
+  ones are open, a plan only has whole tiers
+  ([game-data.md](game-data.md#save-files)).
 
 ## Reference projects
 

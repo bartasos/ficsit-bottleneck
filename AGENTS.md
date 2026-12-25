@@ -98,7 +98,7 @@ src/
   core/            framework-free TypeScript: schema, importers, solver
     pack.ts        internal schema (data pack) and its helpers
     default-data.ts  the hosted default game data: a pack and icons in parts
-    import/        one importer per export format
+    import/        one importer per export format; save.ts reads a save's unlocks
       game-files/  ports, Filtrator and boiler recipes from the game folder: IoStore, packages
     planner.ts     builds a production chain (linear programs)
     alternates.ts  which recipes a plan may use: research and alternates chosen

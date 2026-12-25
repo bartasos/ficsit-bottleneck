@@ -561,7 +561,7 @@ describe('importKdata', () => {
 
   it('gives recipes without unlocks their building’s unlocks', () => {
     expect(byId.get('Recipe_Turbine')?.unlocks).toEqual([
-      { kind: 'milestone', tier: 2, name: 'Part Assembly' },
+      { kind: 'milestone', tier: 2, name: 'Part Assembly', id: T2 },
     ])
     expect(byId.get('Recipe_Crop')?.unlocks).toEqual([])
   })
@@ -590,7 +590,7 @@ describe('importKdata', () => {
       },
     ])
     expect(pack.machines.find((m) => m.id === TURBINE)?.unlocks).toEqual([
-      { kind: 'milestone', tier: 2, name: 'Part Assembly' },
+      { kind: 'milestone', tier: 2, name: 'Part Assembly', id: T2 },
     ])
   })
 
@@ -608,8 +608,8 @@ describe('importKdata', () => {
         mk: 1,
         ratePerMin: 60,
         unlocks: [
-          { kind: 'milestone', tier: 0, name: 'Onboarding' },
-          { kind: 'milestone', tier: 0, name: 'Onboarding' },
+          { kind: 'milestone', tier: 0, name: 'Onboarding', id: T0 },
+          { kind: 'milestone', tier: 0, name: 'Onboarding', id: T0 },
         ],
         lift: { name: 'Conveyor Lift Mk.1', cost: [{ itemId: ROTOR, amount: 2 }] },
         built: { name: 'Conveyor Belt Mk.1', cost: [{ itemId: ROTOR, amount: 1 }] },
@@ -619,8 +619,13 @@ describe('importKdata', () => {
         mk: 1,
         ratePerMin: 150,
         unlocks: [
-          { kind: 'shop', tier: 1, name: 'Clean Pipeline' },
-          { kind: 'milestone', tier: 2, name: 'Part Assembly' },
+          {
+            kind: 'shop',
+            tier: 1,
+            name: 'Clean Pipeline',
+            id: SHOP,
+          },
+          { kind: 'milestone', tier: 2, name: 'Part Assembly', id: T2 },
         ],
         built: { name: 'Pipeline Mk.1', cost: [] },
       },

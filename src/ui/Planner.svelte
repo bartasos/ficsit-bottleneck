@@ -202,6 +202,32 @@
     mine = storedProgress()
   }
 
+  let readingSave = $state(false)
+  let saveNote = $state<{ text: string; more?: string; error?: boolean } | null>(null)
+  /** Sets the progress to what a save has unlocked. */
+  async function fromSave(file: File) {
+    readingSave = true
+    saveNote = null
+    try {
+      const { progressFromSave, readSave } = await import('../core/import/save')
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      const { progress, notYet } = progressFromSave(readSave(bytes), data.pack)
+      setProgress(progress)
+      saveNote = {
+        text:
+          `Tier ${progress.tier}, research and alternates set from ${file.name}.` +
+          (notYet.length
+            ? ` ${notYet.length} recipes your save doesn't have yet count as unlocked too: a plan takes whole tiers.`
+            : ''),
+        more: notYet.map((r) => r.name).join(', '),
+      }
+    } catch (e) {
+      saveNote = { text: e instanceof Error ? e.message : String(e), error: true }
+    } finally {
+      readingSave = false
+    }
+  }
+
   /** Locks a recipe for its main output, alone, and ticks it if an alternate. */
   function useRecipe(recipe: Recipe) {
     if (recipe.alternate) {
@@ -612,7 +638,29 @@
             Use my progress
           </button>
         {/if}
+        <label
+          class="button"
+          title="Set the tier, research and alternates to what a save has unlocked. Saves are in %LOCALAPPDATA%\FactoryGame\Saved\SaveGames. The file is read in the browser, not uploaded."
+        >
+          {readingSave ? 'Reading…' : 'From save…'}
+          <input
+            type="file"
+            accept=".sav"
+            hidden
+            disabled={readingSave}
+            onchange={(e) => {
+              const file = e.currentTarget.files?.[0]
+              e.currentTarget.value = ''
+              if (file) fromSave(file)
+            }}
+          />
+        </label>
       </div>
+      {#if saveNote}
+        <p class="hint" class:error={saveNote.error} title={saveNote.more} role="status">
+          {saveNote.text}
+        </p>
+      {/if}
       <div class="row">
         <select
           aria-label="Overclock"

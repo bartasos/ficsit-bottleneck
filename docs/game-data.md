@@ -490,6 +490,42 @@ export above:
 - Not checked: items, buildings' power, clock and costs, `special.json`,
   icons, translations.
 
+## Save files
+
+`readSave` (`src/core/import/save.ts`) reads what a player has unlocked
+from a `.sav`; `progressFromSave` turns it into a plan's tier, research
+and alternates. Checked (2026-12-25) on the user's saves of game 1.2 (save
+version 60), SF+ and vanilla, against the SF+ export above.
+
+- **The file:** a header (`int32` header version, save version, build,
+  then names and the mod list), then zlib chunks of up to 128 KiB, each
+  with a 49-byte header: tag `C1 83 2A 9E`, `0x22222222`, chunk size
+  (`int64`), algorithm (1 byte), packed and full size (`int64` each),
+  both again. A 6.4 MB save inflates to 115 MB, so chunks are inflated
+  one at a time and dropped.
+- **Two lists are searched for by name,** nothing else is parsed:
+  `mAvailableRecipes` (the recipe manager) and `mPurchasedSchematics` (the
+  schematic manager: milestones, MAM research, alternates and shop
+  alike). Each name is in a save once. Their tag has carried the full type
+  (`ArrayProperty` of `ObjectProperty`) since save version 53; older saves
+  are refused, load and save them in the game. An entry is a level (empty)
+  and a class, `<id>.<name>_C`, where `<id>` is the export's id.
+- **They fit the export:** in the SF+ saves all bought schematics (246 in
+  the larger one) are in `progression.json`, and a usable recipe is in
+  `mAvailableRecipes` exactly when one of its `progressionIds` is bought.
+- **Tier:** the highest with a milestone bought. Milestones can be bought
+  in any order within the reached tiers, and a plan knows only whole
+  tiers, so it allows some recipes the save lacks: 15 in the SF+ save at
+  tier 6, 12 by two open tier 6 milestones and 3 by research nodes that
+  share a name. Nothing the save has is left out, except FICSMAS recipes,
+  which a plan never uses.
+- **Research** is ticked by the schematics, not the recipes: recipes the
+  importer makes up (Filtrator, boilers, slugs) are not in the save's list.
+  That needs `Unlock.id`, which game data imported before 2026-12-25 lacks;
+  it must be imported (the default: published) again.
+- **A save of other mods** has none of the game data's tier 0 milestones
+  and is refused; both vanilla saves were.
+
 ## Slugs
 
 A Slug Terrarium and a Slug Hatchery take no `FGRecipe`: KLib keeps one

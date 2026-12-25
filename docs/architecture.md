@@ -71,7 +71,8 @@ plus the mod list and a source stamp.
 - **Item:** solid, liquid or gas; icon, stack size, sink points. One
   synthetic item, `power` (form `power`, MW), is what generators output.
 - **Recipe:** inputs and outputs as rates at 100 % clock, the machines that
-  run it, its unlocks (kind and tier; none = available from the start), a
+  run it, its unlocks (kind, tier and the schematic's id, absent in data
+  imported before it was read; none = available from the start), a
   `special` flag for recipes on SF+ special buildings, a `note` when the
   rates are an ideal case, and a `rateRange` when placement decides the
   rate (Air Collector).
