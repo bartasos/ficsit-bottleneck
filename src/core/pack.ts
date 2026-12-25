@@ -20,7 +20,13 @@ export type Item = {
 
 /** What unlocks a recipe. `tier` matters for milestones only: research entries mostly carry tier 0. */
 export type UnlockKind = 'milestone' | 'research' | 'alternate' | 'shop' | 'event'
-export type Unlock = { kind: UnlockKind; tier: number; name: string }
+export type Unlock = {
+  kind: UnlockKind
+  tier: number
+  name: string
+  /** The schematic's asset path, as a save names it; absent in data imported before it was read. */
+  id?: string
+}
 
 /** An item flow at 100 % clock. Fluids in m³, power in MW. */
 export type Flow = { itemId: string; ratePerMin: number }

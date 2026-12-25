@@ -14,6 +14,8 @@
   function importFiles(files: FileList | null | undefined) {
     const file = files?.[0]
     if (file?.name.endsWith('.json')) app.importPlan(file)
+    else if (file?.name.endsWith('.sav'))
+      app.error = 'To read a save, use "From save…" under Progress in the planner.'
     else if (file) app.importFile(file)
   }
 

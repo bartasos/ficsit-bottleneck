@@ -298,7 +298,7 @@ export function importKdata(zip: Uint8Array, folder: Partial<FolderData> = {}): 
     ids.flatMap((id) => {
       const p = progression.get(id)
       if (!p) warnings.push(`${what}: unknown unlock ${id}`)
-      return p ? [{ kind: unlockKind(id), tier: p.tier, name: p.name }] : []
+      return p ? [{ kind: unlockKind(id), tier: p.tier, name: p.name, id }] : []
     })
   const items = new Map<string, Item>()
   const energy = new Map<string, number>()

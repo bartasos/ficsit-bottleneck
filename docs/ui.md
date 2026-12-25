@@ -392,6 +392,14 @@ it. A plan whose progress differs shows "Use my progress" beside the
 tier, which sets the plan's to it. A shared plan's progress stays the
 plan's: opening it changes nothing kept.
 
+**From a save:** "From save…" beside the tier picks a `.sav` and sets all
+three to what it has unlocked
+([game-data.md](game-data.md#save-files)). A line under it says so, and
+how many recipes the plan's whole tier allows that the save doesn't have
+yet; hovering names them. A file that can't be read, or a save that
+doesn't fit the game data, says why there and changes nothing. Undo takes
+it back like any edit.
+
 ## Comparing recipes
 
 "Compare" beside a product, or "Compare recipes" in a recipe's settings,
