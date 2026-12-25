@@ -36,6 +36,21 @@ The SBCR style, in English: **very brief**. Not Conventional Commits.
 - Larger work: `feature/<topic>` or `fix/<topic>` from `main`. Unfinished
   work pushed as a backup goes on `wip/<topic>`, renamed when ready.
 
+## Linear history
+
+`main` is one straight line: no merge commits. Every push to `main`
+deploys the live site ([build.md](build.md#deploy)), so each commit on it
+passes [the gate](build.md#the-gate).
+
+- **Pull requests** go in one at a time, never with "Create a merge commit":
+  - **Rebase and merge** when each commit stands on its own.
+  - **Squash and merge** when the branch has fix-up commits or a merge of
+    `main`; the squashed message follows the style above.
+- **Conflicts:** bring the branch up to date with `main` and run the gate
+  on the result before merging. Merging `main` into the branch is fine,
+  as squashing drops that merge.
+- **Locally:** `git pull --rebase`, `git merge --ff-only`.
+
 ## For AI agents
 
 - Read `git log --oneline -20` before drafting a message; mirror it.
