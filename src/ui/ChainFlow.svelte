@@ -28,7 +28,7 @@
     graph: ChainGraph
     index: PackIndex
     modules: Module[]
-    /** Which canvas this is, for cursors and selections in a shared plan: `chain` or a module id. */
+    /** Which canvas this is, for cursors and selections in a shared plan: `chain` or a window's id. */
     canvas: string
     /** The main canvas: a minimap, and recipe cards dropped on a module card join it. */
     main?: boolean
@@ -38,6 +38,8 @@
   let { graph, index, modules, canvas, main = false, idle }: Props = $props()
 
   const chain = getChain()
+  // recipes are grouped here: not drawn by hand, nor inside an embedded plan
+  const editable = $derived(!chain.hand && !chain.readonly)
   const nodeTypes = { recipe: RecipeNode, module: ModuleNode, plan: PlanNode, io: IoNode }
 
   // one node selected: light up what feeds it and what it feeds
@@ -128,8 +130,11 @@
         if (!main) chain.actions.raise(canvas)
         app.jump = null
       } else if (main && !chain.open.has(to.canvas)) {
-        if (modules.some((m) => m.id === to.canvas)) chain.actions.toggle(to.canvas)
-        else app.jump = null // a module this browser doesn't have
+        // an embedded plan's window is named after the cards on the way to it
+        const card = to.canvas.split('>')[0]
+        if (modules.some((m) => m.id === to.canvas) || byId.has(card ?? ''))
+          chain.actions.toggle(to.canvas)
+        else app.jump = null // a module or plan this browser doesn't have
       }
     })
   })
@@ -208,7 +213,8 @@
         app.room?.select(canvas, ids)
         // one recipe card picked: its settings open; picking anything else leaves them
         const [one] = ids
-        if (ids.length === 1 && one?.startsWith('recipe:')) chain.actions.inspect(one.slice(7))
+        if (!chain.readonly && ids.length === 1 && one?.startsWith('recipe:'))
+          chain.actions.inspect(one.slice(7))
       })
     }}
     onpaneclick={() => chain.actions.inspect(null)}
@@ -227,10 +233,10 @@
         />
       </Panel>
     {/if}
-    {#if (picked.length && !chain.hand) || idle}
+    {#if (picked.length && editable) || idle}
       <Panel position="top-right">
         <div class="toolbar">
-          {#if picked.length && !chain.hand}
+          {#if picked.length && editable}
             <span class="muted">{recipes(picked.length)}</span>
             <button onclick={() => chain.actions.assign(picked, 'new')}>Group</button>
             {#if modules.length}

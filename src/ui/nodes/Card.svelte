@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import type { Flow } from '../../core/pack'
-  import { getTrace } from '../chain-context'
+  import { getChain, getTrace } from '../chain-context'
   import { flash } from '../flash'
   import Port from './Port.svelte'
 
@@ -12,7 +12,7 @@
     outputs: Flow[]
     /** What input ports miss (hand-drawn chains). */
     short?: Flow[]
-    /** A collapsed module: drawn as a stack of cards. */
+    /** A collapsed module or an embedded plan: drawn as a stack of cards. */
     stack?: boolean
     /** Its window is open. */
     active?: boolean
@@ -30,6 +30,7 @@
     footer,
   }: Props = $props()
 
+  const chain = getChain()
   const trace = getTrace()
   const dim = $derived(!!trace.related && !trace.related.has(id))
   const peer = $derived(trace.peers.get(id))
@@ -42,7 +43,7 @@
   class:active
   class:peer={peer !== undefined}
   style:--peer={peer === undefined ? undefined : `var(--person-${peer})`}
-  {@attach flash(`node:${id}`)}
+  {@attach !chain.readonly && flash(`node:${id}`)}
 >
   <header>{@render header()}</header>
   <div class="labels">

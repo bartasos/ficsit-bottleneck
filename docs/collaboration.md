@@ -54,8 +54,9 @@ its own game data.
 - What comes from the others is checked with Valibot (`readShared` in
   `src/core/plans.ts`) before it touches the plan; an invalid change is
   left out, with an error. Plans used as buildings travel whole in
-  `embeds`, as copies: the others need none of your saved plans. The check
-  refuses copies nested more than 4 deep or more than 32 in all.
+  `embeds`, as copies, each with the number of copies fixed by hand: the
+  others need none of your saved plans. The check refuses copies nested
+  more than 4 deep or more than 32 in all.
 - `madeWith` is the sharer's game data: its mod list and a hash of every
   recipe's rates and buildings. Whoever's hash differs sees "Other game
   data" with the mods only one side has.

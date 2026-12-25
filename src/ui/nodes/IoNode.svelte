@@ -57,7 +57,7 @@
   class:short={!!short}
   style:--peer={peer === undefined ? undefined : `var(--person-${peer})`}
   title={short ? `${rate(short, item?.form)} short of the target` : undefined}
-  {@attach flash(`node:${id}`)}
+  {@attach !chain.readonly && flash(`node:${id}`)}
 >
   {#if takes}
     <Handle type="target" position={Position.Left} id="in:{flow?.itemId}" />

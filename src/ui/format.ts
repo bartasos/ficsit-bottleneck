@@ -22,7 +22,18 @@ export const linesLabel = (l: Lines | null) =>
 
 export const metres = (cm: number) => `${number.format(cm / 100)} m`
 
-export const copies = (n: number) => `${number.format(n)} ${n === 1 ? 'copy' : 'copies'}`
+export const copyCount = (n: number) => number.format(n)
+
+export const copies = (n: number) => `${copyCount(n)} ${n === 1 ? 'copy' : 'copies'}`
+
+/** The number of copies typed into a field, whole and at least 1; null, and the field emptied, for none. */
+export function wholeCopies(field: { value: string; valueAsNumber: number }): number | null {
+  const n = Math.round(field.valueAsNumber)
+  const whole = Number.isFinite(n) ? Math.max(1, n) : null
+  // typed 0 when it is 1 already changes nothing, so the field would keep the 0
+  field.value = whole === null ? '' : String(whole)
+  return whole
+}
 
 const UNLOCK_LABELS = { research: 'MAM', alternate: 'Alt', shop: 'Shop', event: 'Event' } as const
 

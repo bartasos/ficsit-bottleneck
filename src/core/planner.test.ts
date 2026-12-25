@@ -457,6 +457,7 @@ describe('embedded plans', () => {
     name,
     input: { resources: [], targets: [], tier: 0, research: false, ...input },
   })
+  const none = { itemId: 'Wire', kind: 'max' as const, ratePerMin: 0 }
   const plates = embed('Plates', { targets: [fixed('Plate', 20)] })
 
   it('uses copies of a plan like recipe runs, its byproducts carried through', () => {
@@ -491,6 +492,66 @@ describe('embedded plans', () => {
 
   it('leaves a plan out when nothing needs it', () => {
     expect(run({ targets: [fixed('Wire', 30)], embeds: [plates] }).embeds).toEqual([])
+  })
+
+  it('runs exactly the copies set by hand, what is over left as a byproduct', () => {
+    const plan = run({ targets: [fixed('Plate', 50)], embeds: [{ ...plates, copies: 3 }] })
+    expect(plan.runs).toEqual([])
+    expect(plan.embeds[0]?.copies).toBe(3)
+    expect(rates(plan.products)).toEqual({ Plate: 50 })
+    expect(rates(plan.byproducts)).toEqual({ Plate: 10, Slag: 15 })
+    expect(rates(plan.supply)).toEqual({ 'Iron Ore': 90 })
+    const idle = run({ targets: [fixed('Wire', 30)], embeds: [{ ...plates, copies: 1 }] })
+    expect(idle.embeds[0]?.copies).toBe(1)
+    expect(rates(idle.byproducts)).toEqual({ Plate: 20, Slag: 5 })
+  })
+
+  it('makes with recipes what a fixed number of copies does not', () => {
+    const embeds = [{ ...plates, copies: 2 }]
+    const plan = run({ targets: [fixed('Plate', 50)], embeds })
+    expect(plan.embeds[0]?.copies).toBe(2)
+    expect(plan.runs.find((r) => r.recipe.id === 'Press')?.machines).toBeCloseTo(0.5)
+    expect(rates(plan.supply)).toEqual({ 'Iron Ore': 75 })
+    // a share takes the copies' output and what the rest of the resources makes
+    const most = run({
+      targets: [share('Plate')],
+      resources: [{ itemId: 'Iron Ore', ratePerMin: 150 }],
+      embeds,
+    })
+    expect(most.embeds[0]?.copies).toBe(2)
+    expect(most.products[0]?.ratePerMin).toBeCloseTo(100, 3)
+  })
+
+  it('says so when a fixed number of copies cannot make a target or be fed', () => {
+    // the plan makes Wire at its own tier; here the only recipe for it is kept at 0
+    const farm = embed('Farm', { targets: [fixed('Wire', 100)], tier: 9 })
+    const targets = [fixed('Wire', 150)]
+    const only = { targets, limits: { Draw: none }, embeds: [farm] }
+    expect(run(only).embeds[0]?.copies).toBe(1.5)
+    expect(() => run({ ...only, embeds: [{ ...farm, copies: 1 }] })).toThrow(
+      'The limits on cards leave no way to make what is asked',
+    )
+    const ore = [{ itemId: 'Iron Ore', ratePerMin: 50 }]
+    expect(() =>
+      run({
+        targets: [fixed('Plate', 20)],
+        resources: ore,
+        embeds: [{ ...plates, copies: 2 }],
+      }),
+    ).toThrow('without more Iron Ore, within the limits on cards')
+  })
+
+  it('refuses an invalid number of copies, and keeps to one set inside a plan', () => {
+    for (const copies of [0, 1.5, -1, NaN])
+      expect(() => run({ embeds: [{ ...plates, copies }] })).toThrow('Invalid number of copies')
+    const outer = embed('Outer', {
+      targets: [fixed('Plate', 20)],
+      embeds: [{ ...plates, copies: 2 }],
+    })
+    const plan = run({ targets: [fixed('Plate', 40)], embeds: [outer] })
+    // one copy of Outer: 2 of Plates, so 40 Plate
+    expect(plan.embeds[0]?.copies).toBe(1)
+    expect(plan.embeds[0]?.plan.embeds[0]?.copies).toBe(2)
   })
 
   it('names the plan that fails', () => {
