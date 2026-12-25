@@ -4,7 +4,7 @@ import type { HandNode } from '../core/hand'
 import type { Limit, PlanInput } from '../core/planner'
 
 export type Box = { x: number; y: number; width: number; height: number }
-/** An open module window: where it floats over the canvas (px), and its stacking order. */
+/** An open window, a module's or an embedded plan's: where it floats over the canvas (px), and its stacking order. */
 export type Win = Box & { id: string; z: number }
 type At = { x: number; y: number }
 
@@ -35,18 +35,20 @@ export type ChainActions = {
   limit: (key: string, limit: Limit | null) => void
   /** How many buildings a recipe has; null: as many as needed. */
   count: (key: string, count: number | null) => void
+  /** Exactly how many copies of an embedded plan run; null: as many as needed. */
+  copies: (planId: string, copies: number | null) => void
   /** Shows a recipe's settings in the side panel; null closes them. */
   inspect: (key: string | null) => void
-  /** Opens or closes the module's window. */
-  toggle: (moduleId: string) => void
+  /** Opens or closes a window: a module's, by its id, or an embedded plan's (`windowOf`). */
+  toggle: (windowId: string) => void
   rename: (moduleId: string, name: string) => void
   dissolve: (moduleId: string) => void
   /** Moves recipe nodes into a module, a `'new'` one, or out of every module (null). */
   assign: (nodeIds: string[], target: string | null) => void
   /** Keeps where a window was moved or resized to. */
-  place: (moduleId: string, box: Box) => void
+  place: (windowId: string, box: Box) => void
   /** Brings a window to the front. */
-  raise: (moduleId: string) => void
+  raise: (windowId: string) => void
   closeAll: () => void
   reset: () => void
   /** Freezes the solved chain into a hand-drawn one. */
@@ -75,6 +77,10 @@ export type ChainView = {
   readonly changed: ReadonlySet<string>
   /** The chain is drawn by hand: nodes and links are edited on the canvas. */
   readonly hand: boolean
+  /** The chain inside an embedded plan: shown, not edited. */
+  readonly readonly: boolean
+  /** The window a plan card of this canvas opens. */
+  readonly windowOf: (nodeId: string) => string
 }
 export const [getChain, setChain] = createContext<ChainView>()
 

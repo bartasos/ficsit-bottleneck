@@ -6,7 +6,7 @@ export const COLORS = 8
 /**
  * What one person in a shared plan shows the others, live and never stored. Canvas
  * positions are in that canvas's own coordinates, so they land on the same spot
- * whatever each person's zoom; `canvas` is `chain` or the id of a module's window.
+ * whatever each person's zoom; `canvas` is `chain` or the id of a window.
  */
 export type Presence = {
   name: string
