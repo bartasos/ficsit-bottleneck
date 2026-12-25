@@ -222,7 +222,7 @@ const Hand = v.nullish(
           ...Place,
           kind: v.literal('plan'),
           planId: v.string(),
-          copies: v.optional(v.pipe(Num, v.minValue(0))),
+          copies: v.optional(v.pipe(Num, v.gtValue(0))),
         }),
         v.object({
           ...Place,

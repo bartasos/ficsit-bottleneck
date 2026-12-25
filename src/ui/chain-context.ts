@@ -62,8 +62,8 @@ export type ChainActions = {
   copy: (nodeIds: string[]) => void
   /** Pastes what was copied, a little apart; gives the new nodes' ids. */
   paste: () => string[]
-  /** How many copies of a hand-drawn plan run; null: as many as needed. */
-  copies: (nodeId: string, copies: number | null) => void
+  /** Exactly how many copies of a hand-drawn plan run, by its `key` (EmbedRun); null: as many as needed. */
+  copies: (key: string, copies: number | null) => void
   /** A hand-drawn supply's cap or product's target; null: none. */
   target: (nodeId: string, rate: number | null) => void
 }

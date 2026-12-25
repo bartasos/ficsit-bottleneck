@@ -399,11 +399,11 @@
       plan.hand = out.hand
       return out.hand.nodes.filter((n) => out.ids.includes(n.id)).map(canvasId)
     },
-    copies: (nodeId, count) =>
+    copies: (key, count) =>
       redraw((hand) => ({
         ...hand,
         nodes: hand.nodes.map((n) => {
-          if (n.id !== handId(nodeId) || n.kind !== 'plan') return n
+          if (n.id !== key || n.kind !== 'plan') return n
           const { copies: _, ...rest } = n
           return count === null ? rest : { ...rest, copies: count }
         }),

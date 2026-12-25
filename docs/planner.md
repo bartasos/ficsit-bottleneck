@@ -296,8 +296,10 @@ how splitters split.
 - **Plan nodes** are balanced like recipe nodes, one copy of the plan
   ([solved alone](#plans-as-buildings), only when drawn) in place of a
   machine: ports for its net inputs and outputs, shortfalls and leftovers
-  the same. Several nodes can use one plan. A node's `copies` fixes how
-  many run; without it, as many as the links ask for. A node whose plan is
+  the same. Several nodes can use one plan. A node's `copies` runs
+  exactly that many, needed or not; without it, as many as the links ask
+  for. The card takes whole numbers from 1; only freezing sets a part copy
+  (Power, below). A node whose plan is
   not among the `embeds` is left out like one the game data lacks; a plan
   that fails to solve fails the chain. "B alone makes its products" has no
   meaning here: the links say who makes what.

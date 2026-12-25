@@ -437,8 +437,9 @@ only balances the flows ([planner.md](planner.md#hand-drawn-chains)).
   takes any number of links. Nodes stay where they are dragged; a selected
   link deletes like a node.
 - **Cards:** recipe cards as in a solved chain; their settings work, Lock
-  aside. A [plan's card](#plans-as-buildings) gets a Copies field: how many
-  run, empty for "any". Splitters and mergers are one-item cards with a dashed border and
+  aside. A [plan's card](#plans-as-buildings) gets a copies field: a
+  whole number from 1 runs exactly that many ("· Fixed"); empty, the
+  placeholder shows how many the chain takes. Splitters and mergers are one-item cards with a dashed border and
   what passes through. Supply and product cards get a rate field: a
   supply's cap and a product's target, empty for "any"; a product without
   a target reads "Byproduct". A sink shows what it takes and its sink
