@@ -197,11 +197,12 @@ game ([game-data.md](game-data.md#what-the-importer-keeps)).
   many copies. Checked with SF+ data: a Reinforced Iron Plate plan (5/min,
   tier 2) in a Modular Frame plan ran as 2.5 copies, its 10 buildings ×
   2.5 rounded up per type in the totals.
+- A fixed number of copies, set by hand on the card or in the left panel.
+- An embedded plan's chain opens from its card, in a window, and from there
+  the saved plan it came from.
 
 Later:
 
-- A fixed number of copies in a solved chain (a hand-drawn one has it).
-- Open an embedded plan's chain from its card, in a window or as a plan.
 - A plan card in a module; "Changed" for recipes inside an embedded plan.
 - Keep each embedded plan's solve between solves of the plan that uses it.
 

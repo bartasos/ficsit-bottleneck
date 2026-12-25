@@ -369,6 +369,23 @@ describe('embedded plans', () => {
     ])
   })
 
+  it('keeps the number of copies set by hand, in a file and when copied again', () => {
+    const embeds = withEmbed(a, b).map((e) => ({ ...e, copies: 3 }))
+    const into = { ...a, input: { ...a.input, embeds } }
+    expect(outdated(embeds[0]!, b)).toBe(false)
+    expect(withEmbed(into, { ...b, name: 'Iron plates' })).toMatchObject([
+      { name: 'Iron plates', copies: 3 },
+    ])
+    expect(readPlanFile(planFile(into), 'c').input.embeds).toEqual(embeds)
+    const shared = sharedOf(into)
+    expect(readShared(JSON.parse(JSON.stringify(shared))).embeds).toEqual(embeds)
+    expect([
+      ...changedKeys(sharedOf({ ...a, input: { ...a.input, embeds: withEmbed(a, b) } }), shared),
+    ]).toEqual(['node:plan:b'])
+    const half = { ...shared, embeds: [{ ...embeds[0], copies: 1.5 }] }
+    expect(() => readShared(half)).toThrow('Not a valid shared plan')
+  })
+
   it('fills in what an older plan lacks, so it is not taken for changed', () => {
     const { limits: _, embeds: __, ...old } = b.input
     const older = { ...b, input: old }

@@ -2,7 +2,7 @@
   import type { Highs } from 'highs'
   import { untrack } from 'svelte'
   import { moved, resultDeltas, type Delta, type Shot } from '../core/diff'
-  import { chainGraph, handGraph, layoutGraph, moduleGraph } from '../core/graph'
+  import { chainGraph, embedAt, handGraph, layoutGraph, moduleGraph } from '../core/graph'
   import {
     balanceHand,
     canvasId,
@@ -62,7 +62,16 @@
   import { flash } from './flash'
   import FloorPlan from './FloorPlan.svelte'
   import { copyText } from './clipboard'
-  import { copies, percent, power, rate, shoppingList, unlockLabel } from './format'
+  import {
+    copies,
+    copyCount,
+    percent,
+    power,
+    rate,
+    shoppingList,
+    unlockLabel,
+    wholeCopies,
+  } from './format'
   import Icon from './Icon.svelte'
   import ItemPicker from './ItemPicker.svelte'
   import RecipeSettings from './RecipeSettings.svelte'
@@ -171,6 +180,10 @@
   const inner = (id: string) => {
     const module = modules.find((m) => m.id === id)
     return module && result?.plan ? moduleGraph(result.plan, data.pack, input.tier, module) : null
+  }
+  const embedded = (id: string) => {
+    const run = result?.plan ? embedAt(result.plan, id) : undefined
+    return run ? { run, graph: chainGraph(run.plan, data.pack, run.embed.input.tier) } : null
   }
   // a new set of recipes gets a fresh canvas, fitted to view; rates and grouping keep the
   // viewport, and so does every change to a chain drawn by hand
@@ -291,6 +304,16 @@
     limit: (id, l) => (input.limits = l ? { ...input.limits, [id]: l } : without(input.limits, id)),
     count: (id, n) =>
       (input.counts = n === null ? without(input.counts, id) : { ...input.counts, [id]: n }),
+    copies: (key, count) => {
+      const set = <T extends { copies?: number }>({ copies: _, ...rest }: T) =>
+        count === null ? rest : { ...rest, copies: count }
+      if (plan.hand)
+        return redraw((hand) => ({
+          ...hand,
+          nodes: hand.nodes.map((n) => (n.id === key && n.kind === 'plan' ? set(n) : n)),
+        }))
+      input.embeds = $state.snapshot(input.embeds ?? []).map((e) => (e.planId === key ? set(e) : e))
+    },
     inspect: (id) => (inspected = id),
     toggle: (id) => {
       if (win(id)) return close(id)
@@ -399,15 +422,6 @@
       plan.hand = out.hand
       return out.hand.nodes.filter((n) => out.ids.includes(n.id)).map(canvasId)
     },
-    copies: (key, count) =>
-      redraw((hand) => ({
-        ...hand,
-        nodes: hand.nodes.map((n) => {
-          if (n.id !== key || n.kind !== 'plan') return n
-          const { copies: _, ...rest } = n
-          return count === null ? rest : { ...rest, copies: count }
-        }),
-      })),
     target: (nodeId, rate) =>
       redraw((hand) => ({
         ...hand,
@@ -541,11 +555,14 @@
   )
   const copiesOf = (planId: string) =>
     (result?.plan?.embeds ?? []).reduce((n, r) => n + (r.embed.planId === planId ? r.copies : 0), 0)
-  /** Takes an embedded plan out, and its cards out of a chain drawn by hand. */
+  /** Takes an embedded plan out, with its windows, and its cards out of a chain drawn by hand. */
   function dropEmbed(planId: string) {
+    const cards = plan.hand
+      ? plan.hand.nodes.filter((n) => n.kind === 'plan' && n.planId === planId).map(canvasId)
+      : [`plan:${planId}`]
+    view.windows = view.windows.filter((w) => !cards.includes(w.id.split('>')[0] ?? ''))
     input.embeds = (input.embeds ?? []).filter((e) => e.planId !== planId)
-    const cards = plan.hand?.nodes.filter((n) => n.kind === 'plan' && n.planId === planId) ?? []
-    if (cards.length) actions.remove(cards.map(canvasId), [])
+    if (plan.hand && cards.length) actions.remove(cards, [])
   }
   /** Copies the saved plan `id` into this one, or again over its old copy. */
   async function embed(id: string) {
@@ -805,8 +822,23 @@
           {@const source = sources.get(e.planId)}
           <div class="row" {@attach flash(`node:plan:${e.planId}`)}>
             <span class="grow" title={e.name}>{e.name}</span>
+            {#if !plan.hand}
+              <input
+                class="number"
+                type="number"
+                min="1"
+                step="1"
+                aria-label="Copies of {e.name}"
+                title="Run exactly this many copies; empty: as many as the chain needs"
+                placeholder={used ? copyCount(used) : ''}
+                value={e.copies ?? ''}
+                onchange={(ev) => actions.copies(e.planId, wholeCopies(ev.currentTarget))}
+              />
+            {/if}
             {#if result?.plan}
-              <span class="muted">{used ? copies(used) : 'not used'}</span>
+              <span class="muted">
+                {!used ? 'not used' : plan.hand ? copies(used) : 'copies'}
+              </span>
             {/if}
             {#if source && outdated(e, source)}
               <button
@@ -837,11 +869,14 @@
         {/if}
         <p class="hint">
           {#if plan.hand}
-            Add a plan with the toolbar's Plan. Removing one here deletes its cards.
+            Add a plan with the toolbar's Plan. Removing one here deletes its cards. A copy goes in:
+            later changes to that plan come with Update.
           {:else}
-            The chain uses as many copies of a plan as it needs, each one built as that plan is.
+            The chain uses as many copies of a plan as it needs, each one built as that plan is. A
+            copy goes in: later changes to that plan come with Update. Type a number to run exactly
+            that many copies: what they make too much of is left over, and recipes make what is
+            missing.
           {/if}
-          A copy goes in: later changes to that plan come with Update.
         </p>
       </section>
     {/if}
@@ -880,6 +915,7 @@
             {modules}
             windows={view.windows}
             {inner}
+            {embedded}
             custom={!!plan.modules}
             changed={flagged}
             {actions}

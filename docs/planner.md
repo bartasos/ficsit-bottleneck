@@ -94,8 +94,8 @@ WebAssembly loading.
   (`routeWeightsOf`: materials 1, the rest 0, unless set;
   [Weights](#weights)).
 - **Plans as buildings** (`embeds`): copies of other saved plans, each its
-  name, its whole input (its own embedded plans included) and the id of the
-  plan it was copied from ([Plans as buildings](#plans-as-buildings)).
+  name, its whole input (its own embedded plans included), the id of the
+  plan it was copied from and, if set by hand, how many copies run ([Plans as buildings](#plans-as-buildings)).
 - **Output:** recipe runs (machines at 100 % clock, fractional), products,
   materials to supply, resources used, byproducts. Values under `1e-3` are
   solver tolerance and dropped. Each run also says how it is built
@@ -269,7 +269,23 @@ run is one copy of B:
    made them itself, since B solved alone wastes what A's chain could share,
    and the plan the user put in read "not used". Which and how many copies
    is still the solver's choice: two plans making Plate compete on supply.
+   Not so with [fixed copies](#fixed-copies).
 5. Embedded plans count as a source in "who can be supplied", like recipes.
+
+### Fixed copies
+
+`copies` on an embedded plan, a whole number from 1, runs exactly that many:
+the column's lower and upper bound in every step but the per-unit one, which
+leaves the lower bound out as it does for limits.
+
+- **Too many:** they run all the same, needed or not; what is left over is a
+  byproduct.
+- **Too few:** rule 4 is off for that plan (its copies run anyway, so nothing
+  has to keep them from reading "not used"), and A's recipes make the rest,
+  or another plan does. Where nothing else can, or a resource can't feed the
+  copies, the solve fails with the message for limits on cards.
+- It belongs to A's use of B, not to B: "Update" keeps it, and setting it
+  doesn't make B's copy out of date. One set inside B holds per copy of B.
 
 A plan stays self-contained: its embedded plans are copies, so plan files
 and shared plans carry them, and changing B changes A only when A takes
@@ -320,7 +336,8 @@ how splitters split.
   the `embeds` stay. **Power has no links**, so nothing would pull a
   generator: where Power is a product, a recipe that makes it is frozen
   with a limit of at least the power it makes (unless it has a limit), a
-  plan that makes it with its copies fixed.
+  plan that makes it with its copies fixed. [Copies fixed](#fixed-copies)
+  in the solved chain stay fixed on the node.
 - **Copy and paste** take the plans that copied nodes use along; pasting
   into another plan adds those it lacks (`withEmbeds` in
   `src/core/plans.ts`), refused like any plan that can't go in.

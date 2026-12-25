@@ -91,7 +91,7 @@ export const settingsWithout = (s: Settings, ids: Iterable<string>) => {
  * supply, products products at their rate, byproducts products without one. Each
  * recipe node gets its recipe's settings, under its own id. Power has no links to pull
  * it, so where it is a product, what makes it keeps running as it does: a recipe gets a
- * limit (unless it has one), a plan used as a building a fixed number of copies.
+ * limit (unless it has one), a plan used as a building a fixed number of copies. A number set before stays.
  */
 export function freeze(
   graph: ChainGraph,
@@ -125,8 +125,8 @@ export function freeze(
       case 'plan': {
         const { planId } = n.run.embed
         const fixed = powered && n.run.outputs.some((f) => f.itemId === POWER)
-        const copies = Math.round(n.run.copies * 1e6) / 1e6
-        return { ...place, kind: 'plan', planId, ...(fixed ? { copies } : {}) }
+        const copies = n.run.embed.copies ?? (fixed ? Math.round(n.run.copies * 1e6) / 1e6 : null)
+        return { ...place, kind: 'plan', planId, ...(copies === null ? {} : { copies }) }
       }
       case 'resource':
         return { ...place, kind: 'supply', itemId, ratePerMin: have.get(itemId) ?? 0 }
@@ -190,7 +190,10 @@ export function copyOf(
   const plans = new Set(nodes.map((n) => (n.kind === 'plan' ? n.planId : '')))
   return {
     nodes,
-    embeds: (input.embeds ?? []).filter((e) => plans.has(e.planId)),
+    embeds: (input.embeds ?? [])
+      .filter((e) => plans.has(e.planId))
+      // a number fixed in this plan's solved chain is not the other plan's
+      .map(({ copies: _, ...e }) => e),
     links: hand.links.filter((l) => ids.has(l.from) && ids.has(l.to)),
     settings: settingsWith(input, (map) => copied(map, new Map(nodeIds.map((id) => [id, id])))),
   }

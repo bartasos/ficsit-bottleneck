@@ -175,6 +175,7 @@ const embedsOf = (levels: number): v.GenericSchema<unknown, Embed[]> =>
           planId: v.string(),
           name: v.string(),
           input: v.object({ ...base, embeds: v.optional(embedsOf(levels - 1), []) }),
+          copies: v.optional(v.pipe(Num, v.integer(), v.minValue(1))),
         }),
       )
     : v.pipe(
@@ -280,7 +281,7 @@ export function readPlan(value: unknown): Omit<PlanDoc, 'id'> {
 
 /**
  * The embedded plans of `into` with a fresh copy of `doc` added, or in place of its
- * old copy. Throws, saying why, when `doc` holds `into` (a copy of it, however deep),
+ * old copy, whose fixed number of copies stays. Throws, saying why, when `doc` holds `into` (a copy of it, however deep),
  * or the plans would nest too deep or be too many.
  */
 export function withEmbed(into: PlanDoc, doc: PlanDoc): Embed[] {
@@ -309,7 +310,7 @@ function put(intoId: string, list: Embed[], embed: Embed): Embed[] {
     throw new Error(`"${embed.name}" holds this plan already, so it can't be used in it`)
   }
   const embeds = list.some((e) => e.planId === embed.planId)
-    ? list.map((e) => (e.planId === embed.planId ? embed : e))
+    ? list.map((e) => (e.planId === embed.planId ? { ...e, ...embed } : e))
     : [...list, embed]
   const fits = v.safeParse(Input.entries.embeds, embeds)
   if (!fits.success) throw new Error(`"${embed.name}" can't be used: ${fits.issues[0].message}`)

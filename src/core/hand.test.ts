@@ -315,6 +315,17 @@ describe('plans used as buildings in a hand-drawn chain', () => {
     expect(rates(card?.outputs ?? [])).toEqual({ Ingot: 75, Slag: 12.5 })
   })
 
+  it('keeps a number of copies fixed in the solved chain', () => {
+    const three = { ...input, embeds: [{ ...ingots, copies: 3 }] }
+    const { solved, hand, settings } = frozen(three)
+    const drawn = hand.nodes.find((n) => n.kind === 'plan')
+    expect(drawn).toMatchObject({ copies: 3 })
+    const plan = balance(hand, { ...three, ...settings })
+    expect(copies(plan)).toEqual({ [drawn?.id ?? '']: 3 })
+    expect(rates(plan.byproducts)).toEqual(rates(solved.byproducts))
+    expect(copyOf(hand, three, [drawn?.id ?? '']).embeds).toEqual([ingots])
+  })
+
   it('stays balanced as the drawing is edited', () => {
     const { hand, settings } = frozen(input)
     const all = { ...input, ...settings }

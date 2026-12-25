@@ -492,17 +492,26 @@ Another saved plan used in this one as a building, as many copies as the
 chain needs ([planner.md](planner.md#plans-as-buildings)).
 
 - **Left panel**, below the products: one row per plan used, with its
-  copies ("2.5 copies", or "not used"), × to remove it, and "Update" when
-  the saved plan it was copied from has changed in this browser (the
-  tooltip names that plan). "Add a plan…" lists the other saved
-  plans; one that holds a copy of this plan, or would nest plans too deep,
-  is refused with a message.
+  copies, × to remove it, and "Update" when the saved plan it was copied
+  from has changed in this browser (the tooltip names that plan). The
+  copies are a field: empty, the placeholder shows how many the chain
+  takes ("not used" beside it for none); a whole number from 1 runs
+  exactly that many ([planner.md](planner.md#fixed-copies)). "Add a plan…"
+  lists the other saved plans; one that holds a copy of this plan, or would
+  nest plans too deep, is refused with a message.
 - **On the chain:** a card like a module card, drawn as a stack: the plan's
-  first product's icon, its name, "Plan · 2.5 copies", the first product's
-  rate in the pill; the net inputs and outputs of all copies, net power, and
-  the buildings in one copy. It connects like a recipe card; it has no
-  settings (but Copies in a [hand-drawn chain](#hand-drawn-chains)) and
-  joins no module.
+  first product's icon, its name, "Plan · 2.5 copies" ("· Fixed" in accent
+  when set by hand), the first product's rate in the pill, "Open"; the net
+  inputs and outputs of all copies, net power, the buildings in one copy,
+  and the same copies field. It connects like a recipe card and joins no
+  module.
+- **Open:** the chain inside, in a window like a module's
+  (`PlanWindow.svelte`), with the rates of one copy, every recipe loose. It
+  is there to look at: its cards show the copy's own settings and can't be
+  changed, as editing is done in the saved plan. A plan card inside opens a
+  window of its own. "Open plan" in the title bar leaves this plan for the
+  saved plan the copy came from, as it is now; it is there only when this
+  browser has that plan (a shared plan's may be someone else's).
 - **Table:** a row per plan used: name, "Plan", copies, its inputs and
   outputs.
 - A plan that fails to solve fails this one too: the canvas shows the error,

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { chainGraph, layoutGraph, moduleGraph, traceOf } from './graph'
+import { chainGraph, embedAt, layoutGraph, moduleGraph, planWindowId, traceOf } from './graph'
 import { buildOf } from './machines'
 import type { DataPack, Machine, Recipe, Transport } from './pack'
-import type { Plan } from './planner'
+import type { EmbedRun, Plan } from './planner'
 
 const recipe = (id: string, input: string, output: string, out: number): Recipe => ({
   id,
@@ -169,6 +169,39 @@ describe('collapsed modules', () => {
       ['module:m', 'product:Ingot', 15],
       ['module:m', 'product:Plate', 70],
     ])
+  })
+})
+
+describe('embedAt', () => {
+  const copy = (planId: string, plan: Plan): EmbedRun => ({
+    key: planId,
+    embed: {
+      planId,
+      name: planId,
+      input: { resources: [], targets: [], tier: 0, research: false },
+    },
+    copies: 2,
+    plan,
+    inputs: [flow('Ore', 20)],
+    outputs: [flow('Plate', 10)],
+  })
+  const holding = (...embeds: EmbedRun[]): Plan => ({ ...plan, embeds })
+  const outer = holding(copy('b', holding(copy('c', plan))), copy('c', holding()))
+
+  it('finds the plan a card opens, by its node on each canvas on the way', () => {
+    const [b] = chainGraph(outer, pack, 0).nodes.filter((n) => n.kind === 'plan')
+    const top = planWindowId('', b?.id ?? '')
+    expect(embedAt(outer, top)).toBe(outer.embeds[0])
+    const nested = planWindowId(top, 'plan:c')
+    expect(embedAt(outer, nested)).toBe(outer.embeds[0]?.plan.embeds[0])
+    // the same plan used directly is another card, with a window of its own
+    expect(embedAt(outer, 'plan:c')).toBe(outer.embeds[1])
+  })
+
+  it('finds nothing for a plan no longer in the chain, or a module', () => {
+    expect(embedAt(outer, 'plan:gone')).toBeUndefined()
+    expect(embedAt(outer, 'plan:c>plan:b')).toBeUndefined()
+    expect(embedAt(outer, 'auto:Plate')).toBeUndefined()
   })
 })
 

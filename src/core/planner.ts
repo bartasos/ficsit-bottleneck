@@ -103,8 +103,11 @@ export type PlanInput = {
   weights?: Partial<RouteWeights>
 }
 
-/** A saved plan used as a building: a copy of its name and input, and the id of the plan it came from. */
-export type Embed = { planId: string; name: string; input: PlanInput }
+/**
+ * A saved plan used as a building: a copy of its name and input, and the id of the plan it
+ * came from. `copies`: exactly how many run, whole, at least 1; missing = as many as needed.
+ */
+export type Embed = { planId: string; name: string; input: PlanInput; copies?: number }
 
 /** How deep plans used as buildings may nest below the plan that uses them. */
 export const MAX_NESTING = 4
@@ -175,6 +178,10 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth 
   for (const count of Object.values(counts)) {
     if (!(Number.isInteger(count) && count >= 1)) throw new Error(`Invalid building count ${count}`)
   }
+  for (const { name, copies } of input.embeds ?? []) {
+    if (copies !== undefined && !(Number.isInteger(copies) && copies >= 1))
+      throw new Error(`Invalid number of copies ${copies} of "${name}"`)
+  }
   const weights = routeWeightsOf(input)
   for (const w of Object.values(weights)) {
     if (!(w >= 0 && Number.isFinite(w))) throw new Error(`Invalid weight ${w}`)
@@ -191,8 +198,9 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth 
     const main = r.outputs[0]?.itemId
     if (main && locked.has(r.id)) pinned.set(main, (pinned.get(main) ?? new Set()).add(r.id))
   }
-  // and an embedded plan alone makes its products, as if locked
-  for (const e of input.embeds ?? [])
+  // and an embedded plan alone makes its products, as if locked; with its copies fixed it
+  // runs anyway, and recipes make what those copies don't
+  for (const e of (input.embeds ?? []).filter((e) => e.copies === undefined))
     for (const t of e.input.targets) pinned.set(t.itemId, new Set())
   const recipes = allowed
     .filter((r) => pinned.get(r.outputs[0]?.itemId ?? '')?.has(r.id) ?? true)
@@ -279,7 +287,8 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth 
     const banned = pack.items
       .filter((i) => never(i.id) || listed.has(i.id))
       .map((i) => (listed.has(i.id) ? `more ${i.name}` : i.name))
-    const limited = Object.keys({ ...limits, ...counts }).length > 0
+    const limited =
+      Object.keys({ ...limits, ...counts }).length > 0 || embeds.some((e) => e.embed.copies)
     if (status !== INFEASIBLE || !(banned.length || limited))
       return new Error(`Planner: ${step} failed (HiGHS status ${status})`)
     const without = `No way to make what is asked without ${banned.join(', ')}`
@@ -338,6 +347,10 @@ export function planChain(highs: Highs, pack: DataPack, input: PlanInput, depth 
     const count = counts[r.id]
     if (count)
       upperBase[c] = Math.min(upperBase[c] ?? INF, count * clockOf(machineOf(r), clockFor(r)))
+  })
+  embedCols.forEach((c, i) => {
+    const copies = embeds[i]?.embed.copies
+    if (copies) lowerBase[c] = upperBase[c] = copies
   })
   // Supply levels: first avoid supplying anything but raw materials (items locked at
   // this tier, or made only by buildings the export has no rates for, like Steam from

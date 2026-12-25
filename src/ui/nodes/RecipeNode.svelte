@@ -78,11 +78,12 @@
         {build.shards} shards
       </span>
     {/if}
-    {#if amplifier}
+    {#if amplifier && (build.sloops || !chain.readonly)}
       <!-- toggling is not selecting: the card would light up its trace -->
       <button
         class="chip nodrag"
         class:on={build.sloops > 0}
+        disabled={chain.readonly}
         title={build.sloops
           ? 'Empty the somersloop slots'
           : `Fill every somersloop slot: ${amplifier.multiplier}× output from the same input, ${amplifier.multiplier ** amplifier.powerExponent}× power. Fewer in the card's settings`}
@@ -120,6 +121,7 @@
           min={range.min}
           max={range.max}
           step="any"
+          disabled={chain.readonly}
           value={node.recipe.outputs[0]?.ratePerMin}
           onchange={(e) => setRate(e.currentTarget.valueAsNumber)}
         />

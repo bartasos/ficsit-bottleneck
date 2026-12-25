@@ -1,14 +1,22 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import type { ChainGraph } from '../core/graph'
   import type { Module } from '../core/modules'
   import type { PackIndex } from '../core/pack'
   import { getChain, type Win } from './chain-context'
   import ChainFlow from './ChainFlow.svelte'
-  import { recipes } from './format'
-  import ModuleName from './nodes/ModuleName.svelte'
 
-  type Props = { win: Win; module: Module; graph: ChainGraph; index: PackIndex; modules: Module[] }
-  let { win, module, graph, index, modules }: Props = $props()
+  type Props = {
+    win: Win
+    graph: ChainGraph
+    index: PackIndex
+    modules: Module[]
+    /** The window's name for screen readers. */
+    label: string
+    /** The title bar, left of the close button. */
+    title: Snippet
+  }
+  let { win, graph, index, modules, label, title }: Props = $props()
 
   const chain = getChain()
   const MIN = { width: 360, height: 240 }
@@ -36,7 +44,7 @@
       : { ...f, x: Math.max(0, f.x + dx), y: Math.max(0, f.y + dy) }
   }
   function up() {
-    if (grab) chain.actions.place(module.id, box)
+    if (grab) chain.actions.place(win.id, box)
     grab = null
   }
 
@@ -46,13 +54,13 @@
 
 <section
   class="window"
-  aria-label={module.name}
+  aria-label={label}
   style:left="{box.x}px"
   style:top="{box.y}px"
   style:width="{box.width}px"
   style:height="{box.height}px"
   style:z-index={10 + win.z}
-  onpointerdowncapture={() => chain.actions.raise(module.id)}
+  onpointerdowncapture={() => chain.actions.raise(win.id)}
 >
   <header
     role="toolbar"
@@ -62,14 +70,18 @@
     onpointerup={up}
     onpointercancel={up}
   >
-    <strong><ModuleName {module} /></strong>
-    <span class="muted">{recipes(module.nodeIds.length)}</span>
-    <button title="Close" aria-label="Close" onclick={() => chain.actions.toggle(module.id)}>
+    {@render title()}
+    <button
+      class="close"
+      title="Close"
+      aria-label="Close"
+      onclick={() => chain.actions.toggle(win.id)}
+    >
       ✕
     </button>
   </header>
   <div class="body">
-    {#key structure}<ChainFlow {graph} {index} {modules} canvas={module.id} />{/key}
+    {#key structure}<ChainFlow {graph} {index} {modules} canvas={win.id} />{/key}
   </div>
   <span
     class="resize"
@@ -103,16 +115,17 @@
     cursor: move;
     user-select: none;
   }
-  strong {
+  header :global(strong) {
     min-width: 0;
     display: flex;
     color: var(--accent);
   }
-  .muted {
+  header :global(.muted) {
+    flex: none;
     color: var(--muted);
     font-size: 12px;
   }
-  header button {
+  .close {
     margin-left: auto;
     padding: 2px 8px;
   }

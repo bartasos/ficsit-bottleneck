@@ -88,7 +88,7 @@ const recipeNodes = (plan: Plan) => plan.runs.map(recipeNode)
 function planNode(run: EmbedRun, pack: DataPack): PlanNode {
   const each = totals(run.plan, pack, run.embed.input)
   return {
-    id: `plan:${run.key}`,
+    id: planNodeId(run),
     kind: 'plan',
     run,
     inputs: times(run.inputs, run.copies),
@@ -170,6 +170,8 @@ function connect(nodes: ChainNode[], pack: DataPack, tier: number): ChainEdge[] 
   return edges
 }
 
+const planNodeId = (run: EmbedRun) => `plan:${run.key}`
+
 /**
  * The plan as nodes and connections: resources and materials to supply feed the
  * recipes and embedded plans, which feed products and byproducts. Each of the
@@ -198,6 +200,20 @@ export function chainGraph(
     ...plan.byproducts.filter(goods).map((f) => io('byproduct', f)),
   ]
   return { nodes, edges: connect(nodes, pack, tier) }
+}
+
+/** The window of plan node `nodeId` of the canvas in window `within` ('' = the main one). */
+export const planWindowId = (within: string, nodeId: string) =>
+  within ? `${within}>${nodeId}` : nodeId
+
+/** The embedded plan a window shows, however deep, by its `planWindowId`; undefined when not in the chain. */
+export function embedAt(plan: Plan, windowId: string): EmbedRun | undefined {
+  let run: EmbedRun | undefined
+  for (const nodeId of windowId.split('>')) {
+    run = (run?.plan ?? plan).embeds.find((e) => planNodeId(e) === nodeId)
+    if (!run) return undefined
+  }
+  return run
 }
 
 /**
