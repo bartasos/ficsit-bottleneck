@@ -257,7 +257,8 @@ export) with the class defaults as `classData`, matched to a machine by
     full-size lower one; the Manufacturer's front 8 m are 3.8 m high, the
     rest 11 m.
   - 22 of the 28 buildings the planner uses have boxes; the three turbines
-    and the three farming plots have none.
+    and the three farming plots have none. The turbines get theirs from
+    the game folder ([Platforms](#platforms)).
   - Sizes: Constructor 8 × 10 m, Smelter 5 × 10 m, Foundry 10 × 10 m,
     Manufacturer 18 × 20 m. The Particle Accelerator comes out at
     37 × 27 m: 18 of its boxes are turned, and a union without the turns
@@ -282,7 +283,8 @@ export) with the class defaults as `classData`, matched to a machine by
 
 ## The game's files
 
-The app reads building ports from the game folder the user picks, and
+The app reads building ports from the game folder the user picks, the
+[sizes of what stands on a platform](#platforms), and
 the recipes of the [Filtrator](#filtrator) and of
 [boilers on heaters](#heaters-and-boilers), which the export lacks;
 nothing else ([Recipes and unlocks](#recipes-and-unlocks) says why). The
@@ -324,6 +326,39 @@ reader was checked against its output (2026-12-04).
   or junction placed onto an existing pipe ends both halves at its centre.
 - No SF+ patch touches a port; one moves a footprint (the Mini Water
   Extractor's `mClearanceData`).
+
+### Platforms
+
+Refined Power's turbines, generators, heaters and boilers stand on
+platforms, and none of them, platforms included, has a clearance box: the
+export's `mClearanceData` is empty. The folder import sizes the turbines
+and boilers (`game-files/platforms.ts`, read 2026-12-25) from what the
+game draws:
+
+- **Mesh bounds:** a building's `StaticMesh`, its `ExtendedBounds`
+  (`Origin` and `BoxExtent`, cm), a tagged property of the mesh asset.
+  How close that is to a clearance box: the Composter's mesh is
+  8.2 × 19.7 m against a box of 8 × 20 m, the Cooking Hub's 12.2 × 16 m
+  against 12 × 16 m.
+- **Where it stands:** the building's `mPlatformAttachmentClass` (often on
+  its Blueprint parent) names what it attaches as. A platform's
+  `mDecoratorClass` is a Blueprint with a component per spot, each an
+  `mAttachmentClass` and a place. The smallest platform with a fitting
+  spot is taken, as the buildings' descriptions have it: Mk.1 and Mk.2
+  turbines on the Converter Platform, though they fit the Super Conductor
+  Platform too.
+- **The footprint** is both, in the building's frame. Converter Platform:
+  9.2 × 22.7 m, one turbine and one generator; Super Conductor Platform:
+  32.2 × 48.1 m. The generator is left out: only the Super HV one reaches
+  past its platform, by 0.8 m.
+- Partial picture: without clearance the game lets platforms overlap;
+  that they stand edge to edge is the floor plan's rule, not checked in
+  game.
+- **Farming plots** are not sized. Their Farming Platforms do have
+  clearance boxes in the export: Mk1 36 × 32 m for 4 plots, Mk2 52 × 48 m
+  for 9 (`mPlotCount`; the classes are named `…Mk2` and `…Mk3`). All
+  ports are the platform's, on one side: a belt in, a belt out, four
+  pipes in ([why no row](floor-plan.md#not-laid-out)).
 
 ### How the app reads them
 

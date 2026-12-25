@@ -69,7 +69,10 @@ export type Machine = {
   mod: string
   /** Read from the game folder, not the export; absent until it is read. */
   ports?: Port[]
-  /** What the building keeps clear, in its own frame, cm; absent when the export has none. */
+  /**
+   * What the building keeps clear, in its own frame, cm; for one that stands on a platform,
+   * read from the game folder, the platform too. Absent when neither source has it.
+   */
   footprint?: Box
   /** The solid boxes the footprint bounds, each on its own; absent in data imported before they were read. */
   boxes?: Box[]
@@ -94,6 +97,22 @@ export function rotate(q: Quat, v: Vec3): Vec3 {
 /** Rounds away the float noise of rotating (6e-17 for 0); 0.001 cm is far below any use. */
 export const tidy = (v: Vec3): Vec3 => ({ x: round(v.x), y: round(v.y), z: round(v.z) })
 const round = (n: number) => Math.round(n * 1e6) / 1e6 || 0
+
+/** The box around points. */
+export function bounds(points: Vec3[]): Box {
+  const along = (k: keyof Vec3) => points.map((p) => p[k])
+  const at = (pick: (...n: number[]) => number) =>
+    tidy({ x: pick(...along('x')), y: pick(...along('y')), z: pick(...along('z')) })
+  return { min: at(Math.min), max: at(Math.max) }
+}
+
+/** The bounds of a box's corners, each put through `move`. */
+export const movedBox = ({ min, max }: Box, move: (corner: Vec3) => Vec3): Box =>
+  bounds(
+    [min.x, max.x].flatMap((x) =>
+      [min.y, max.y].flatMap((y) => [min.z, max.z].map((z) => move({ x, y, z }))),
+    ),
+  )
 
 /** A belt or pipe connection, in the building's frame. Lengths in cm, as the game has them. */
 export type Port = {

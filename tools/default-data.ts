@@ -22,9 +22,7 @@ export async function main(dir: string | undefined) {
   const wasm = readFileSync('src/core/import/game-files/kraken.wasm')
   const folder = await openFolder(nodeFiles(dir), await loadKraken(wasm))
   const { pack: exported, icons, warnings } = importKdata(readFileSync(kdata), folder.data)
-  const ports = await folder.ports(exported.machines.map((m) => m.id))
-  const read = { ports: ports.ports, warnings: [...folder.warnings, ...ports.warnings] }
-  const machines = exported.machines.map((m) => ({ ...m, ports: read.ports.get(m.id) }))
+  const { machines, warnings: unread } = await folder.built(exported.machines)
   const { meta, parts, art } = defaultParts({ ...exported, machines }, icons)
 
   const binary = (key: string, value: Uint8Array) => ({
@@ -40,7 +38,7 @@ export async function main(dir: string | undefined) {
   mkdirSync('local-data', { recursive: true })
   writeFileSync(OUT, JSON.stringify(entries))
 
-  for (const w of [...warnings, ...read.warnings]) console.warn(`Warning: ${w}`)
+  for (const w of [...warnings, ...folder.warnings, ...unread]) console.warn(`Warning: ${w}`)
   const withPorts = machines.filter((m) => m.ports?.length).length
   console.log(
     [

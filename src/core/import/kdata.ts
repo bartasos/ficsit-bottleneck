@@ -3,8 +3,9 @@ import * as v from 'valibot'
 import {
   PACK_SCHEMA_VERSION,
   POWER,
+  bounds,
+  movedBox,
   rotate,
-  tidy,
   type Box,
   type Cost,
   type DataPack,
@@ -17,7 +18,6 @@ import {
   type Transport,
   type Unlock,
   type UnlockKind,
-  type Vec3,
 } from '../pack'
 import type { Amount } from './game-files/cleaner'
 import type { FolderData } from './game-files/folder'
@@ -815,13 +815,6 @@ function footprints(records: { classPath: string }[], ids: Set<string>, warnings
   return out
 }
 
-const bounds = (points: Vec3[]): Box => {
-  const along = (k: keyof Vec3) => points.map((p) => p[k])
-  const at = (pick: (...n: number[]) => number) =>
-    tidy({ x: pick(...along('x')), y: pick(...along('y')), z: pick(...along('z')) })
-  return { min: at(Math.min), max: at(Math.max) }
-}
-
 /**
  * A building's solid clearance boxes, each as the bounds of its corners put through its
  * transform. Soft boxes (poles and chimneys on top) are left out; a box with `Min`
@@ -838,15 +831,10 @@ function solidBoxes(boxes: v.InferOutput<typeof Clearance>[]): Box[] {
         Scale3D: { x: 1, y: 1, z: 1 },
       }
       const q = { x: t.Rotation.X, y: t.Rotation.Y, z: t.Rotation.Z, w: t.Rotation.W }
-      const corners = [a.x, c.x].flatMap((x) =>
-        [a.y, c.y].flatMap((y) =>
-          [a.z, c.z].map((z) => {
-            const p = rotate(q, { x: x * t.Scale3D.x, y: y * t.Scale3D.y, z: z * t.Scale3D.z })
-            return { x: p.x + t.Translation.x, y: p.y + t.Translation.y, z: p.z + t.Translation.z }
-          }),
-        ),
-      )
-      return bounds(corners)
+      return movedBox({ min: a, max: c }, ({ x, y, z }) => {
+        const p = rotate(q, { x: x * t.Scale3D.x, y: y * t.Scale3D.y, z: z * t.Scale3D.z })
+        return { x: p.x + t.Translation.x, y: p.y + t.Translation.y, z: p.z + t.Translation.z }
+      })
     })
 }
 

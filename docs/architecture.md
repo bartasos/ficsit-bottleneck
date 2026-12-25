@@ -79,9 +79,9 @@ plus the mod list and a source stamp.
   cost, somersloop amplifier (slots, output and power with all filled),
   `unlocks` (absent in data imported before they were read);
   `ports` when imported from the game folder: belt or pipe, in, out or either,
-  the game's name, position and facing in the building's frame; from the
-  export, in the same frame, its solid `boxes` and the `footprint` that
-  bounds them.
+  the game's name, position and facing in the building's frame; in the
+  same frame, its solid `boxes` and the `footprint` that bounds them, from
+  the export, or from the game folder for a building on a platform.
 - **Raw:** ids of the items extractors take from the map.
 - **Transport:** belt and pipe tiers: Mk., capacity, unlocks; the belt
   or pipe and its lift with their cost per 2 m.

@@ -512,13 +512,12 @@ class AppState {
       }
       const pack = stored.pack
       if (folder) {
-        const { ports, warnings } = await folder.ports(pack.machines.map((m) => m.id))
+        const { machines, warnings } = await folder.built(pack.machines)
         const mods = folder.mods
         const missing = pack.mods.filter((m) => m !== 'FactoryGame' && !mods.includes(m))
         if (missing.length)
           notes.push(`The folder lacks mods this game data uses: ${missing.join(', ')}`)
         notes.push(...folder.warnings, ...warnings)
-        const machines = pack.machines.map((m) => ({ ...m, ports: ports.get(m.id) }))
         stored = { ...stored, pack: { ...pack, machines } }
       } else if (unread) notes.push(unread)
       await this.keepPack({

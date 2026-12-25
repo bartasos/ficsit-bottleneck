@@ -288,7 +288,7 @@ building, then recipe.
   belt or pipe for it ("2× Mk.5" when one isn't enough), the tier each
   building's share needs when slower, and for a line a level up "4 m up,
   fed down by lifts" (a belt) or "stacked above the line below" (a pipe).
-- A recipe that can't be laid out says why: no footprint in the export
+- A recipe that can't be laid out says why: no footprint read
   for its building, no ports read, or too few ports for the recipe. A
   plan used as a building points to its own floor plan.
 
