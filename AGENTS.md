@@ -65,7 +65,7 @@ documentation costs more than none.
 | [docs/typescript.md](docs/typescript.md)       | TypeScript conventions: strictness, naming, types, errors                  |
 | [docs/svelte.md](docs/svelte.md)               | Svelte 5 conventions: runes, components, styling, Svelte Flow              |
 | [docs/comments.md](docs/comments.md)           | Whether and when to comment                                                |
-| [docs/git-commits.md](docs/git-commits.md)     | Commit messages and branches                                               |
+| [docs/git-commits.md](docs/git-commits.md)     | Commit messages, branches, linear history on `main`                        |
 | [docs/encoding.md](docs/encoding.md)           | UTF-8 without BOM, LF, whitespace                                          |
 
 ## Non-negotiables
@@ -84,6 +84,8 @@ documentation costs more than none.
   no DOM. Everything the planner computes is testable without a browser.
 - **The gate before reporting a change done:** `pnpm check`, `pnpm test`,
   `pnpm build`. See [docs/build.md](docs/build.md).
+- **Linear history on `main`:** pull requests are rebased or squashed, no
+  merge commits. See [docs/git-commits.md](docs/git-commits.md#linear-history).
 - **A doc that a change makes wrong is fixed in the same change.** A new doc
   gets a row in the table above in the same change.
 - **UTF-8 without BOM, LF, everywhere.** See [docs/encoding.md](docs/encoding.md).
