@@ -97,7 +97,7 @@ export function rowLayout(
   linesOf: (itemId: string, ratePerMin: number) => Lines | null,
 ): Row | { reason: string } {
   const name = machine?.name ?? 'The building'
-  if (!machine?.footprint) return { reason: `The export has no footprint for ${name}.` }
+  if (!machine?.footprint) return { reason: `No footprint read for ${name}.` }
   if (!machine.ports?.length) return { reason: `No belt or pipe ports read for ${name}.` }
   const count = run.build.count
   if (count < 1) return { reason: 'No buildings.' }

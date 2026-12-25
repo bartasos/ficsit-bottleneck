@@ -30,7 +30,7 @@ and from the user's blueprints, read in the research of 2026-12-03/04.
   with too few ports for the recipe is not laid out. Choosing among ports
   would change nothing yet: only the Flexible Blast Furnace, the Reformer
   and the Super HV Turbine have ports of one kind facing different ways,
-  the first two as mirror images, the turbine without a footprint.
+  all as mirror images.
 - **One line per item**, along the whole row, on one side of it.
   - It runs half an attachment beyond the footprint: 2 m for a belt (a
     splitter's or merger's box is 4 × 4 m), 1.2 m for a pipe (a junction's
@@ -69,12 +69,17 @@ and from the user's blueprints, read in the research of 2026-12-03/04.
     laid out yet.
 - **Size:** the buildings, the lines and their attachments; in 8 m
   foundations, rounded up.
+- **Turbines** count with the platform they stand on
+  ([game-data.md](game-data.md#platforms)), one turbine each: 9.2 m of
+  Converter Platform and a 2 m gap for the pipe out of the turbine's side
+  make an 11.2 m pitch, 34.2 m for the Super HV Turbine. The generator
+  behind the turbine is not drawn.
 
 The last building may run underclocked: the row has as many buildings as
 the recipe card ([planner.md](planner.md)).
 
-Across the whole SF+ pack (2026-12-04), only Flexible Blast Furnace rows
-need gaps; every Reformer recipe fits its notches.
+Across the whole SF+ pack (2026-12-04), only Flexible Blast Furnace and
+turbine rows need gaps; every Reformer recipe fits its notches.
 
 ## Double rows
 
@@ -324,8 +329,15 @@ band, as loops do. Placing parts freely would need a general router.
 
 ## Not laid out
 
-- A building the export has no footprint for (SF+ turbines, the farming
-  plots) or no ports were read for (game folder not imported).
+- A building without a footprint or ports: turbines in game data
+  imported without the game folder, or before 2026-12-25.
+- **Farming plots.** Their platforms' sizes and ports are known
+  ([game-data.md](game-data.md#platforms)), but don't fit a row: 4 or 9
+  plots share a platform, and every plot recipe makes a crop and Leaves
+  while a platform has one belt out, so they leave mixed on one belt. A
+  row has a line per item.
+- Boilers: a recipe's fuel goes into the heater under the boiler, whose
+  ports are not read, so the boiler has too few.
 - A plan used as a building: it has its own floor plan.
 - Game data imported before the solid boxes were read lays every building
   out as its bounding box: no notches, so the Reformer gets gaps until the

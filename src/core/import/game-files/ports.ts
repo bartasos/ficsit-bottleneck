@@ -12,7 +12,13 @@ import {
 } from './package'
 
 /** A component of a building's class: its class name, properties and the component it hangs off. */
-export type Component = { cls: string; props: Props; parent: string | null }
+export type Component = {
+  cls: string
+  props: Props
+  parent: string | null
+  /** The package that stored each property: its references are only good there. */
+  from?: Record<string, Package>
+}
 
 /** Belt and pipe ports of each machine (by its package name), and the mods installed in the folder. */
 export async function readPorts(
@@ -57,21 +63,40 @@ async function nameOf(loader: Loader, pkg: Package, index: ObjectIndex): Promise
   return must(to.pkg.exports[to.index], 'an export').name
 }
 
-/**
- * A Blueprint class's components the way the game builds them: its Blueprint parent's
- * first, then its own construction script, the overrides of inherited ones, and the
- * native components its class default object changes.
- */
-async function components(
-  loader: Loader,
-  name: string,
-  depth = 0,
-): Promise<Map<string, Component>> {
+/** A Blueprint package and the class it holds. */
+export async function blueprint(loader: Loader, name: string) {
   const pkg = await loader.package(name)
   if (!pkg) throw new Error('not in the game folder')
   const short = `${name.slice(name.lastIndexOf('/') + 1)}_C`
   const cls = pkg.exports.find((e) => e.name.toLowerCase() === short.toLowerCase())
   if (!cls) throw new Error(`no class ${short}`)
+  return { pkg, cls }
+}
+
+/** What an export of `pkg` stores, as a component's properties. */
+function stored(pkg: Package, data: Uint8Array): Required<Pick<Component, 'props' | 'from'>> {
+  const props = readProperties(pkg.names, data)
+  return { props, from: Object.fromEntries(Object.keys(props).map((k) => [k, pkg])) }
+}
+
+/** `c` with an override's properties over its own. */
+function override(c: Component, pkg: Package, data: Uint8Array) {
+  const over = stored(pkg, data)
+  c.props = { ...c.props, ...over.props }
+  c.from = { ...c.from, ...over.from }
+}
+
+/**
+ * A Blueprint class's components the way the game builds them: its Blueprint parent's
+ * first, then its own construction script, the overrides of inherited ones, and the
+ * native components its class default object changes.
+ */
+export async function components(
+  loader: Loader,
+  name: string,
+  depth = 0,
+): Promise<Map<string, Component>> {
+  const { pkg, cls } = await blueprint(loader, name)
   const types = await Promise.all(pkg.exports.map((e) => nameOf(loader, pkg, e.class)))
   const parent = await loader.resolve(pkg, cls.super)
   const comps =
@@ -96,7 +121,7 @@ async function components(
     const up = parentNode.get(i)
     comps.set(variable, {
       cls: types[t] ?? '',
-      props: template ? readProperties(pkg.names, template.data) : {},
+      ...(template ? stored(pkg, template.data) : { props: {} }),
       parent:
         up === undefined
           ? strOf(p.ParentComponentOrVariableName)
@@ -109,14 +134,14 @@ async function components(
       for (const r of list(readProperties(pkg.names, e.data).Records)) {
         const c = comps.get(strOf(obj(obj(r)?.ComponentKey)?.SCSVariableName) ?? '')
         const template = pkg.exports[refOf(obj(r)?.ComponentTemplate) - 1]
-        if (c && template) c.props = { ...c.props, ...readProperties(pkg.names, template.data) }
+        if (c && template) override(c, pkg, template.data)
       }
     }
     const outer = e.outer.kind === 'export' ? pkg.exports[e.outer.index] : undefined
     const type = types[i] ?? ''
     if (outer?.name.startsWith('Default__') && portKind(type)) {
       const c = comps.get(e.name) ?? { cls: type, props: {}, parent: null }
-      c.props = { ...c.props, ...readProperties(pkg.names, e.data) }
+      override(c, pkg, e.data)
       const attach = refOf(c.props.AttachParent)
       if (attach) c.parent = await nameOf(loader, pkg, Loader.refIndex(pkg, attach))
       comps.set(e.name, c)
@@ -161,7 +186,7 @@ export function portsOf(comps: Map<string, Component>): Port[] {
 }
 
 // ponytail: RelativeScale3D is left out; no building with ports was seen to scale a parent
-function place(
+export function place(
   comps: Map<string, Component>,
   name: string,
   depth = 0,
@@ -181,7 +206,7 @@ function place(
 
 const field = (v: Value | undefined, key: string) => num(obj(v)?.[key])
 
-const vec = (v: Value | undefined): Vec3 => ({
+export const vec = (v: Value | undefined): Vec3 => ({
   x: field(v, 'X'),
   y: field(v, 'Y'),
   z: field(v, 'Z'),

@@ -231,11 +231,33 @@ describe('rowLayout', () => {
     expect(row(run(['Ore', 'Coal'], ['Ingot'], 8), both, items, linesOf).fold).toBeNull()
   })
 
+  it('lays out turbines, each with the platform it stands on', () => {
+    // a Steam Turbine Mk.1 on its Converter Platform, as read from the game folder, rounded
+    const turbine = machine(
+      [
+        port('InputPipeConnection', 'pipe', 'in', [0, 700, 0, 1]),
+        port('OutputPipeConnection', 'pipe', 'out', [350, -154, 1, 0]),
+      ],
+      box(-460, 460, -1518, 748, 632),
+      [box(-349, 418, -345, 731, 632), box(-460, 460, -1518, 748, 131)],
+    )
+    const r = row(run(['Water'], ['Slag', 'power']), turbine, items, linesOf)
+    // 9.2 m of platform and a 2 m column for the pipe out of its side
+    expect(r.pitch).toBe(1120)
+    expect(r.origins).toEqual([460, 1580, 2700, 3820])
+    expect(r.lines.map((l) => [l.itemId, l.direction, l.y, l.level])).toEqual([
+      ['Water', 'in', 868, 0],
+      ['Slag', 'out', 868, 1],
+    ])
+    expect(r.ports.map((p) => p.bend)).toEqual([null, 560])
+    expect(r.foundations).toEqual({ x: 6, y: 4 })
+  })
+
   it('says why a card is not laid out', () => {
     const reason = (m: Machine, inputs = ['Ore']) =>
       rowLayout(run(inputs, ['Ingot']), m, items, linesOf)
     expect(reason(machine(constructor.ports ?? []))).toEqual({
-      reason: 'The export has no footprint for Test.',
+      reason: 'No footprint read for Test.',
     })
     expect(reason(machine([], constructor.footprint))).toEqual({
       reason: 'No belt or pipe ports read for Test.',
