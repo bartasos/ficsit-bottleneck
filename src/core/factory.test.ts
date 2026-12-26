@@ -21,6 +21,7 @@ const line = (itemId: string, direction: 'in' | 'out', y: number): RowLine => ({
   direction,
   y,
   level: 0,
+  z: 100,
   ratePerMin: 60,
   lines: null,
   feeder: null,

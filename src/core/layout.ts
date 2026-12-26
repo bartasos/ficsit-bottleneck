@@ -14,8 +14,10 @@ export type RowLine = {
   direction: 'in' | 'out'
   /** Across the row, cm from the buildings' origin line. */
   y: number
-  /** 0 on the floor; 1 a lift's height (4 m) up, fed down to its ports; and so on. */
+  /** Its place among the lines on its side, from the floor up: belts first, pipes over them. */
   level: number
+  /** How high it runs, cm from the floor to its middle: `CARRY` for a belt on the floor. */
+  z: number
   ratePerMin: number
   lines: Lines | null
   /** On the stretch from the line to one building's port: that building's share. */
@@ -43,9 +45,10 @@ export type Row = {
   /**
    * A long row folded in two: the rest of its buildings, each turned 180° about its
    * origin, the origins at `origins` along the line `y`, so their shared lines fall on
-   * the first half's. Null when the row doesn't fold.
+   * the first half's. `ports` as the row's, before that turn: an item may take another port
+   * there, to face its port in the first half. Null when the row doesn't fold.
    */
-  fold: { y: number; origins: number[] } | null
+  fold: { y: number; origins: number[]; ports: RowPort[] } | null
   lines: RowLine[]
   /** The buildings, the lines and their splitters: x from 0, y as the lines. */
   bounds: { x0: number; x1: number; y0: number; y1: number }
@@ -60,6 +63,16 @@ export const LEVEL = 400
 export const ATTACHMENT = { belt: 400, pipe: 240 }
 // a line half a box out lets its splitters touch the building
 const HALF_ATTACHMENT = { belt: ATTACHMENT.belt / 2, pipe: ATTACHMENT.pipe / 2 }
+/** How high a belt runs on the floor: where the ports of buildings, splitters and mergers are. */
+export const CARRY = 100
+/** What a lift takes along its feeder; also the step pipes stack in, a support's. */
+const STEP = 200
+/** The tightest turn of a belt or pipe, cm (wiki). */
+export const RADIUS = 200
+/** Half a pipe's width, a little more than drawn in the game. */
+const PIPE = 65
+/** The shortest belt and pipe the game builds, cm (wiki). */
+export const SHORTEST = { belt: 50, pipe: 100 }
 // ponytail: one 2 m column per side feeder; "4Blast furnace all inputs output" feeds two
 // mirrored neighbours from one column, which needs mirrored rows
 /** The room a feeder takes beside a building, where it runs from a side port to its line. */
@@ -76,6 +89,16 @@ export const turnedBox = (b: Box): Box => ({
   min: { x: -b.max.y, y: b.min.x, z: b.min.z },
   max: { x: -b.min.y, y: b.max.x, z: b.max.z },
 })
+
+/** How far along a pipe runs to climb `h` in two bends, with a stretch straight up from 4 m. */
+export const climbRun = (h: number) =>
+  h < 2 * RADIUS ? 2 * Math.sqrt(RADIUS ** 2 - (RADIUS - h / 2) ** 2) : 2 * RADIUS
+/** How far from where it starts a pipe climbing `h` has its underside `up` above its middle there. */
+function climbedPast(h: number, up: number): number {
+  if (up <= -PIPE) return 0
+  const first = Math.sqrt((RADIUS + PIPE) ** 2 - Math.max(0, RADIUS - up) ** 2)
+  return h < 2 * RADIUS ? Math.min(first, climbRun(h)) : first
+}
 
 type Rect = { x0: number; x1: number; y0: number; y1: number }
 // touching edges don't overlap
@@ -163,7 +186,9 @@ export function rowLayout(
         exit = d > 0 ? b.max.x : b.min.x
       }
       // a column in a notch of the building (the Reformer's) costs no room; else a gap
-      let start = Math.max(d * exit, reached.get(d) ?? -Infinity)
+      // and its belt or pipe has to have room to turn there
+      const turns = d * x + RADIUS - COLUMN / 2
+      let start = Math.max(d * exit, turns, reached.get(d) ?? -Infinity)
       const open = (side: 1 | -1) => {
         const [a, b] = [d * start, d * (start + COLUMN)]
         const column = {
@@ -190,25 +215,41 @@ export function rowLayout(
     const pitch = gap(-1) + footprint.max.x - footprint.min.x + gap(1)
     const origins = Array.from({ length: count }, (_, i) => i * pitch + gap(-1) - footprint.min.x)
 
-    // a second line on a side goes a level up: belts first, so pipes stack over them
-    const levels = new Map<Port, number>()
-    for (const s of [1, -1]) {
-      const here = [...routes].filter(([, r]) => r.side === s).map(([p]) => p)
-      here.sort((a, b) => Number(a.kind === 'pipe') - Number(b.kind === 'pipe'))
-      here.forEach((p, i) => levels.set(p, i))
+    // a second line on a side goes a level up: belts first, so pipes stack over them, the
+    // lower ports' first, so no feeder climbs through another's
+    const stacked = new Map<Port, Pick<RowLine, 'level' | 'z' | 'y'>>()
+    for (const s of [1, -1] as const) {
+      const here = placed.filter(({ original }) => routes.get(original)?.side === s)
+      const pipe = (p: Port) => Number(p.kind === 'pipe')
+      here.sort(
+        ({ port: a }, { port: b }) => pipe(a) - pipe(b) || (pipe(a) && a.position.z - b.position.z),
+      )
+      const spots = stackedOn(
+        s * edgeY(s),
+        here.map(({ original, port }) => ({
+          kind: port.kind,
+          x: routes.get(original)?.bend ?? port.position.x,
+          z: Math.round(port.position.z),
+          out: s * port.position.y + (routes.get(original)?.bend == null ? 0 : RADIUS),
+        })),
+      )
+      here.forEach(({ original }, level) => {
+        const spot = spots[level]
+        if (spot) stacked.set(original, { level, z: spot.z, y: s * spot.y })
+      })
     }
 
     const lines: RowLine[] = []
     const ports = placed.map(({ original, port }): RowPort => {
       const use = used.get(original)
       const route = routes.get(original)
-      if (!use || !route) return { ...port, itemId: null, line: null, bend: null }
+      const spot = stacked.get(original)
+      if (!use || !route || !spot) return { ...port, itemId: null, line: null, bend: null }
       const line: RowLine = {
         itemId: use.itemId,
         kind: port.kind,
         direction: use.direction,
-        y: edgeY(route.side) + route.side * HALF_ATTACHMENT[port.kind],
-        level: levels.get(original) ?? 0,
+        ...spot,
         ratePerMin: use.ratePerMin,
         lines: linesOf(use.itemId, use.ratePerMin),
         feeder: linesOf(use.itemId, use.ratePerMin / count),
@@ -246,6 +287,64 @@ export function rowLayout(
   return folded(better < 0 ? sideways : plain)
 }
 
+/**
+ * Where the lines on one side of a building run, from the lowest up: how high, and how far
+ * out. `feeds` are the ports they serve in that order; `out` is where a feeder is on its way
+ * straight to its line, as `edge` measured outward. Each line leaves its own feeders the
+ * room to climb, and those of the lines over it the room to pass its splitters.
+ */
+function stackedOn(
+  edge: number,
+  feeds: { kind: Port['kind']; x: number; z: number; out: number }[],
+): { z: number; y: number }[] {
+  const lines: { z: number; top: number; near: number }[] = []
+  for (const f of feeds) {
+    const below = lines.at(-1)?.top ?? 0
+    const half = STEP / 2
+    // a pipe leaves its port's height only for what stands there, by whole supports
+    let z =
+      f.kind === 'belt'
+        ? lines.length * LEVEL + CARRY
+        : f.z + Math.max(0, Math.ceil((below + half - f.z) / STEP)) * STEP
+    // straight over another (the Chemical Reactor's), two climbs of 2 m would touch
+    // ponytail: two of 4 m and more would meet; no building has such ports over two belts
+    if (
+      f.kind === 'pipe' &&
+      feeds.some((o, i) => {
+        const line = lines[i]
+        return (
+          line &&
+          o.kind === 'pipe' &&
+          Math.abs(o.x - f.x) < 2 * PIPE &&
+          line.z > o.z &&
+          line.z - o.z === z - f.z
+        )
+      })
+    )
+      z += STEP
+    const climb = z - f.z
+    const room =
+      climb < 1
+        ? SHORTEST[f.kind]
+        : f.kind === 'belt'
+          ? STEP
+          : Math.max(SHORTEST.pipe, climbRun(climb))
+    for (const l of lines) {
+      const past = f.kind === 'belt' ? STEP : climbedPast(climb, l.top - f.z)
+      l.near = Math.max(l.near, Math.ceil(f.out + past))
+    }
+    lines.push({ z, top: z + half, near: Math.max(edge, Math.ceil(f.out + room)) })
+  }
+  // belts one over another, for lifts and poles straight up
+  const belts = Math.max(...lines.filter((_, i) => feeds[i]?.kind === 'belt').map((l) => l.near))
+  let y = belts + HALF_ATTACHMENT.belt
+  return lines.map(({ z, near }, i) => {
+    // never nearer than the line below, so the drawing keeps them in order
+    if (feeds[i]?.kind === 'pipe') y = Math.max(y, near + HALF_ATTACHMENT.pipe)
+    return { z, y }
+  })
+}
+
 /** How far a row reaches across to side `s`: its buildings, its lines and their attachments. */
 const reach = (footprint: Box, lines: RowLine[], s: 1 | -1) =>
   Math.max(
@@ -275,37 +374,108 @@ function folded(row: Row): Row {
       on(-s).every((l) => l.direction === 'out'),
   )
   if (!s || row.count < 2 || row.bounds.x1 <= FOLD) return row
-  // the shared lines all run where a splitter (or junction) touches the buildings on both sides
-  const edge = s > 0 ? row.footprint.max.y : row.footprint.min.y
-  const y = edge + s * Math.max(...on(s).map((l) => HALF_ATTACHMENT[l.kind]))
+  // the shared lines all run as far out as the farthest, so they are shared
+  const y = s * Math.max(...on(s).map((l) => s * l.y))
   const moved = new Map(on(s).map((l) => [l, { ...l, y }]))
   const lines = row.lines.map((l) => moved.get(l) ?? l)
   const ports = row.ports.map((p) => ({ ...p, line: (p.line && moved.get(p.line)) ?? p.line }))
   const half = Math.ceil(row.count / 2)
+  const rest = row.count - half
   // turned, a building's side gaps swap sides
   const before = (row.origins[0] ?? 0) + row.footprint.min.x
   const after = row.pitch - (row.footprint.max.x - row.footprint.min.x) - before
+  const start = after + row.footprint.max.x
+  const facing = faced({ ...row, ports }, new Set(moved.values()), start, (half - rest) * row.pitch)
+  if (!facing) return row
+  const [first, second] = [Math.max(0, -facing.shift), Math.max(0, facing.shift)]
   const y0 = -reach(row.footprint, lines, -1)
   const y1 = reach(row.footprint, lines, 1)
   const bounds = {
     x0: 0,
-    x1: half * row.pitch,
+    x1: Math.max(first + half * row.pitch, second + rest * row.pitch),
     y0: Math.min(y0, 2 * y - y1),
     y1: Math.max(y1, 2 * y - y0),
   }
   return {
     ...row,
     ports,
-    origins: row.origins.slice(0, half),
+    origins: row.origins.slice(0, half).map((o) => o + first),
     fold: {
       y: 2 * y,
-      origins: Array.from(
-        { length: row.count - half },
-        (_, i) => i * row.pitch + after + row.footprint.max.x,
-      ),
+      origins: Array.from({ length: rest }, (_, i) => i * row.pitch + start + second),
+      ports: facing.ports,
     },
     lines,
     bounds,
     foundations: inFoundations(bounds),
   }
+}
+
+/** Where along its row, from the building's origin, a port's splitter stands. */
+export const tapX = (p: RowPort) => p.bend ?? p.position.x
+
+/**
+ * How a folded row's second half stands against the first so that along every shared line
+ * the two halves' splitters are one, or clear of each other: which port each item takes there,
+ * and how far the half shifts along the row (the first half when negative). The shift that
+ * makes the row longer the least wins, then the ports that share the most splitters. `start`
+ * is the second half's first origin unshifted, `slack` how much shorter that half is. Null when
+ * nothing fits.
+ */
+function faced(
+  row: Row,
+  shared: Set<RowLine>,
+  start: number,
+  slack: number,
+): { shift: number; ports: RowPort[] } | null {
+  const { pitch, ports } = row
+  const feeds = ports.flatMap((port) =>
+    port.line && shared.has(port.line) ? [{ port, line: port.line }] : [],
+  )
+  // the same place across and the same height: the feeders stay as they are
+  const alike = (a: RowPort, b: RowPort) =>
+    a === b ||
+    (a.bend === null &&
+      b.bend === null &&
+      a.kind === b.kind &&
+      a.direction === b.direction &&
+      (b.line === null || shared.has(b.line)) &&
+      Math.abs(a.position.y - b.position.y) < 1 &&
+      Math.abs(a.position.z - b.position.z) < 1 &&
+      a.facing.y === b.facing.y)
+  let choices: RowPort[][] = [[]]
+  for (const { port } of feeds)
+    choices = choices.flatMap((taken) =>
+      ports.filter((p) => alike(port, p) && !taken.includes(p)).map((p) => [...taken, p]),
+    )
+  // from the first half's splitter on a line to the second's, unshifted
+  const apart = choices.map((taken) =>
+    feeds.map(({ port }, i) => start - tapX(taken[i] ?? port) - (row.origins[0] ?? 0) - tapX(port)),
+  )
+  const wrap = (x: number) => x - pitch * Math.round(x / pitch)
+  const longer = (shift: number) => Math.max(0, -shift, shift - slack)
+  const steps = Array.from({ length: Math.floor(pitch / 50) }, (_, i) => wrap(i * 50))
+  const shifts = [...new Set([...steps, ...apart.flat().map((x) => wrap(-x))])].sort(
+    (a, b) => longer(a) - longer(b) || Math.abs(a) - Math.abs(b) || b - a,
+  )
+  for (const shift of shifts) {
+    const fits = choices.flatMap((taken, c) => {
+      const off = (apart[c] ?? []).map((x) => Math.abs(wrap(x + shift)))
+      const clear = off.every((x, i) => {
+        const kind = feeds[i]?.line.kind ?? 'belt'
+        return x < 1 || x >= ATTACHMENT[kind] + SHORTEST[kind]
+      })
+      return clear ? [{ taken, met: off.filter((x) => x < 1).length }] : []
+    })
+    const [best] = fits.sort((a, b) => b.met - a.met)
+    if (!best) continue
+    const lineOf = new Map(best.taken.map((p, i) => [p, feeds[i]?.line ?? null]))
+    const second = ports.map((p): RowPort => {
+      if (!lineOf.has(p) && !(p.line && shared.has(p.line))) return p
+      const line = lineOf.get(p) ?? null
+      return { ...p, line, itemId: line?.itemId ?? null }
+    })
+    return { shift, ports: second }
+  }
+  return null
 }

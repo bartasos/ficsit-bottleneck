@@ -17,7 +17,7 @@ import {
 } from './factory'
 import { random, STOREY, styleOf, type Random } from './styles'
 import type { ChainEdge, ChainGraph, ChainNode, Lines } from './graph'
-import { FOUNDATION, type Row } from './layout'
+import { CARRY, FOUNDATION, type Row } from './layout'
 import type { Box } from './pack'
 
 /** A rectangle in foundations, `x1` and `y1` not included. */
@@ -358,8 +358,6 @@ function deckLayout(
     top: Math.max(0, ...solids.map((s) => s.max.z)),
   }
 }
-/** Belts and pipes run this high over their level, cm, as `solidsOf` draws them. */
-const CARRY = 100
 const LANE_ROOM = 100
 /**
  * In the spine, the level belts run along it on, and the one belts from the halls on its right

@@ -3,7 +3,7 @@
   import { canWriteLayouts, rowFile } from '../core/layout-file'
   import { linesAt, type ChainGraph, type ChainNode } from '../core/graph'
   import { factoryLayout, floorStages, type Floor, type Part, type Place } from '../core/factory'
-  import { ATTACHMENT, FOUNDATION, LEVEL, rowLayout, type Row, type RowLine } from '../core/layout'
+  import { ATTACHMENT, CARRY, FOUNDATION, rowLayout, type Row, type RowLine } from '../core/layout'
   import type { LoadedPack } from '../state.svelte'
   import BuildList from './BuildList.svelte'
   import { download } from './download'
@@ -152,8 +152,8 @@
     const up = !line.level
       ? ''
       : line.kind === 'pipe'
-        ? ' · stacked above the line below, at its ports’ height'
-        : ` · ${metres(line.level * LEVEL)} up, fed down by lifts`
+        ? ` · over the line below, ${metres(line.z)} up`
+        : ` · ${metres(line.z - CARRY)} up, fed down by lifts`
     return `${line.direction === 'in' ? 'in' : 'out'} · ${rate(line.ratePerMin, form)}${linesLabel(line.lines)}${feeder}${up}${halves}`
   }
 </script>

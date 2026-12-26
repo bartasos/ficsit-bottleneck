@@ -86,6 +86,7 @@ const row: Row = {
       direction: 'in',
       y: 600,
       level: 0,
+      z: 100,
       ratePerMin: 30,
       lines: belt,
       feeder: belt,

@@ -3,7 +3,7 @@
  * part placed in 3D and every port it uses linked. The format and its limits are in
  * docs/layout-file.md; it changes there and here together.
  */
-import { LEVEL, type Row, type RowLine } from './layout'
+import { climbRun, RADIUS, SHORTEST, tapX, type Row, type RowLine } from './layout'
 import type { RecipeRun } from './planner'
 import type { Buildable, DataPack, Machine, Port, Vec3 } from './pack'
 
@@ -68,16 +68,10 @@ export type Layout = {
   ends: LayoutEnd[]
 }
 
-/** The shortest belt the game builds, cm (wiki); taken for pipes too. */
-const SHORTEST = 50
-/** The tightest turn of a belt, cm (wiki); taken for pipes too. */
-const RADIUS = 200
 /** How deep a lift stands, cm: the room it needs between a splitter and a port. */
 const LIFT = 200
 /** The lowest lift the game builds, cm (wiki). */
 const RISE = 400
-/** What a splitter or merger, and a pipe junction, take above and below their ports, cm. */
-const HEIGHT = { belt: { below: 100, above: 100 }, pipe: { below: 120, above: 120 } }
 
 const classOf = (id: string) => `${id}.${id.slice(id.lastIndexOf('/') + 1)}_C`
 /**
@@ -114,6 +108,7 @@ type Tap = Placed & { x: number; y: number }
 type Need = { facing: Vec3; direction: 'in' | 'out' }
 
 const X = { x: 1, y: 0, z: 0 }
+const Z = { x: 0, y: 0, z: 1 }
 const FITTINGS = ['splitter', 'merger', 'junction'] as const
 
 /** Thrown where a row can't be written, and turned into the reason `rowFile` gives. */
@@ -186,8 +181,15 @@ function write(
     ratePerMin: number,
     a: Placed,
     b: Placed,
+    /** The building's port, on a feeder. */
+    port = a,
   ) => {
     const lift = line.kind === 'belt' && Math.abs(a.position.z - b.position.z) > 1
+    const drawn = () => {
+      if (port === a) return path(line.kind, a, b, nameOf(line.itemId))
+      const back = path(line.kind, b, a, nameOf(line.itemId)).reverse()
+      return back.map((p) => ({ ...p, direction: scale(p.direction, -1) }))
+    }
     links.push({
       id: `link-${links.length + 1}`,
       kind: lift ? 'lift' : line.kind,
@@ -196,7 +198,7 @@ function write(
       ratePerMin,
       from: a.ref,
       to: b.ref,
-      path: (lift ? liftPath(a, b) : path(a, b, nameOf(line.itemId))).map((p) => ({
+      path: (lift ? liftPath(a, b) : drawn()).map((p) => ({
         position: neat(p.position),
         direction: neat(p.direction),
       })),
@@ -206,11 +208,11 @@ function write(
   // the buildings, and the ports each line serves; a folded row's outputs run along each half
   const taps = new Map<string, { line: RowLine; taps: Tap[] }>()
   const halves = [
-    { origins: row.origins, y: 0, back: false },
+    { origins: row.origins, ports: row.ports, y: 0, back: false },
     ...(row.fold ? [{ ...row.fold, back: true }] : []),
   ]
   let n = 0
-  for (const { origins, y, back } of halves) {
+  for (const { origins, ports: used, y, back } of halves) {
     const yaw = YAWS[(row.turn === 90 ? 1 : 0) + (back ? 2 : 0)] ?? 0
     const s = back ? -1 : 1
     for (const x of origins) {
@@ -221,19 +223,18 @@ function write(
         shards: build.shards / build.count,
         sloops: build.sloops / build.count,
       })
-      for (const p of row.ports) {
+      for (const p of used) {
         const placed = ports.find((q) => q.port.name === p.name && q.port.kind === p.kind)
         if (!p.line || !placed) continue
         const lineY = y + s * p.line.y
         const key = `${row.lines.indexOf(p.line)}|${lineY}`
         const run = taps.get(key) ?? { line: p.line, taps: [] }
-        run.taps.push({ ...placed, x: x + s * (p.bend ?? p.position.x), y: lineY })
+        run.taps.push({ ...placed, x: x + s * tapX(p), y: lineY })
         taps.set(key, run)
       }
     }
   }
 
-  const spans: { name: string; y: number; z0: number; z1: number }[] = []
   for (const { line, taps: all } of taps.values()) {
     const item = nameOf(line.itemId)
     if (!line.lines || !line.feeder) refuse(`No ${line.kind} unlocked for ${item}.`)
@@ -258,7 +259,6 @@ function write(
     for (const stop of stops) {
       const [first] = stop
       if (!first) continue
-      const z = line.kind === 'pipe' ? first.position.z : line.level * LEVEL
       // toward each building from the line
       const sides = stop.map((t) => ({ x: 0, y: Math.sign(t.position.y - t.y), z: 0 }))
       const needs: Need[] = [
@@ -267,19 +267,10 @@ function write(
         ...sides.map((facing): Need => ({ facing, direction: into ? 'out' : 'in' })),
       ]
       const { yaw, ports: chosen } = turnedFor(fitting, type, needs)
-      const height = line.kind === 'pipe' ? z - (chosen[0]?.position.z ?? 0) : z
-      const at = { x: first.x, y: first.y, z: height }
+      const at = { x: first.x, y: first.y, z: line.z - (chosen[0]?.position.z ?? 0) }
       const placed = place(`${type}-${++n}`, fitting.id ?? '', fitting.ports ?? [], at, yaw)
       const [west, east, ...toward] = chosen.map((c) => placed.find((p) => p.port === c))
       if (!west || !east) return refuse(`${fitting.name}: ports not read.`)
-      const box = HEIGHT[line.kind]
-      if (!before)
-        spans.push({
-          name: item,
-          y: first.y,
-          z0: west.position.z - box.below,
-          z1: west.position.z + box.above,
-        })
 
       if (before) {
         link(line, line.lines, into ? line.ratePerMin - fed * share : fed * share, before, west)
@@ -287,7 +278,7 @@ function write(
       stop.forEach((t, i) => {
         const p = toward[i]
         if (!p) return
-        if (into) link(line, line.feeder, share, p, t)
+        if (into) link(line, line.feeder, share, p, t, t)
         else link(line, line.feeder, share, t, p)
       })
       fed += stop.length
@@ -295,14 +286,6 @@ function write(
     }
     if (before && !into) ends.push(end(before, line, share * all.length))
   }
-
-  // lines beside each other in height only: a pipe at its ports' height may meet a belt
-  spans.forEach((a, i) => {
-    for (const b of spans.slice(i + 1)) {
-      if (Math.abs(a.y - b.y) < LIFT && a.z0 < b.z1 && b.z0 < a.z1)
-        refuse(`${a.name} and ${b.name} run into each other: their ports are at one height.`)
-    }
-  })
 
   const { x0, x1, y0, y1 } = row.bounds
   return {
@@ -343,34 +326,51 @@ function turnedFor(fitting: Buildable, type: string, needs: Need[]): { yaw: Yaw;
   return refuse(`${fitting.name}: no ${type} ports the ways the row needs them.`)
 }
 
-/** From an output to an input at one height: straight, or a quarter turn on a side port's feeder. */
-function path(a: Placed, b: Placed, item: string): PathPoint[] {
-  const start = { position: a.position, direction: a.facing }
-  const stop = { position: b.position, direction: scale(b.facing, -1) }
-  const d = add(b.position, scale(a.position, -1))
-  if (Math.abs(d.z) > 1) refuse(`${item}: a port is not at its line's height.`)
-  const dot = (u: Vec3, v: Vec3) => u.x * v.x + u.y * v.y + u.z * v.z
-  const ahead = dot(d, start.direction)
-  if (dot(start.direction, stop.direction) > 0.99) {
-    const aside = add(d, scale(start.direction, -ahead))
-    if (!near(aside, { x: 0, y: 0, z: 0 }, 1))
-      refuse(`${item}: a port is not in line with its line.`)
-    if (ahead < SHORTEST) refuse(`${item}: a port has no room for a belt or pipe to its line.`)
-    return [start, stop]
+const dot = (u: Vec3, v: Vec3) => u.x * v.x + u.y * v.y + u.z * v.z
+
+/**
+ * A belt or pipe from a building's port to its line, or along the line. A side port's turns a
+ * quarter to the line first; then a pipe climbs to its line's height; then it runs straight.
+ */
+function path(kind: 'belt' | 'pipe', from: Placed, to: Placed, item: string): PathPoint[] {
+  const way = scale(to.facing, -1)
+  const points: PathPoint[] = [{ position: from.position, direction: from.facing }]
+  let at = from.position
+  const go = (by: Vec3, direction: Vec3) => {
+    at = add(at, by)
+    points.push({ position: at, direction })
   }
-  const after = dot(d, stop.direction)
-  if (
-    Math.abs(dot(start.direction, stop.direction)) > 0.01 ||
-    Math.min(ahead, after) < RADIUS - 0.01
-  )
-    refuse(`${item}: no room to turn from a side port to its line.`)
-  const corner = add(a.position, scale(start.direction, ahead))
-  return [
-    start,
-    { position: add(corner, scale(start.direction, -RADIUS)), direction: start.direction },
-    { position: add(corner, scale(stop.direction, RADIUS)), direction: stop.direction },
-    stop,
-  ].filter((p, i, all) => !all[i - 1] || !near(p.position, all[i - 1]?.position ?? p.position, 1))
+  if (Math.abs(dot(from.facing, way)) < 0.01) {
+    const ahead = dot(add(to.position, scale(at, -1)), from.facing)
+    if (ahead < RADIUS - 0.01) refuse(`${item}: no room to turn from a side port to its line.`)
+    if (ahead > RADIUS + 1) go(scale(from.facing, ahead - RADIUS), from.facing)
+    go(add(scale(from.facing, RADIUS), scale(way, RADIUS)), way)
+  } else if (dot(from.facing, way) < 0) refuse(`${item}: a port faces away from its line.`)
+  const climb = to.position.z - at.z
+  if (Math.abs(climb) > 1) {
+    if (kind === 'belt' || climb < 0) refuse(`${item}: a port is not at its line's height.`)
+    if (climb < 2 * RADIUS) {
+      const run = climbRun(climb)
+      const up = run / 2 / RADIUS
+      const middle = add(scale(way, Math.sqrt(1 - up ** 2)), scale(Z, up))
+      go(add(scale(way, run / 2), scale(Z, climb / 2)), middle)
+      go(add(scale(way, run / 2), scale(Z, climb / 2)), way)
+    } else {
+      go(add(scale(way, RADIUS), scale(Z, RADIUS)), Z)
+      if (climb > 2 * RADIUS + 1) go(scale(Z, climb - 2 * RADIUS), Z)
+      go(add(scale(way, RADIUS), scale(Z, RADIUS)), way)
+    }
+  }
+  const left = add(to.position, scale(at, -1))
+  const ahead = dot(left, way)
+  if (!near(add(left, scale(way, -ahead)), { x: 0, y: 0, z: 0 }, 1))
+    refuse(`${item}: a port is not in line with its line.`)
+  if (ahead < (points.length > 1 ? -0.01 : SHORTEST[kind]))
+    refuse(`${item}: a port has no room for a belt or pipe to its line.`)
+  // the line stands up to a centimetre further than the bends need
+  if (ahead <= 1) points.pop()
+  points.push({ position: to.position, direction: way })
+  return points
 }
 
 /** A lift between a splitter or merger on a line up and the port below it. */

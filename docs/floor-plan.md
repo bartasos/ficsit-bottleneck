@@ -32,20 +32,15 @@ and from the user's blueprints, read in the research of 2026-12-03/04.
   and the Super HV Turbine have ports of one kind facing different ways,
   all as mirror images.
 - **One line per item**, along the whole row, on one side of it.
-  - It runs half an attachment beyond the footprint: 2 m for a belt (a
-    splitter's or merger's box is 4 × 4 m), 1.2 m for a pipe (a junction's
-    is 2.4 m), so the attachments touch the buildings. In "4x Constructor
-    row" the splitter boxes touch the buildings exactly; "4 Washers" and
-    "4x Foundry row" leave 1 m and 0.5 m more.
-  - A second line on the same side goes **a level up**, at the same
-    distance. Belts take the lower levels: a belt a level up is 4 m (a
-    lift's rise) higher and fed down by lifts, as "4x Foundry row" does
-    with its second input. A pipe a level up is stacked over the line
-    below at its ports' height: in "4 Washers" the pipe junction sits
-    right over the splitter (3.75 m against 1 m). Most pipe ports are
-    1.75 m up, though, inside a splitter's height: the drawing shows such
-    lines stacked, but they would meet, and the
-    [layout file](layout-file.md#what-is-refused) refuses them.
+  - The lowest line runs half an attachment beyond the footprint: 2 m for a
+    belt (a splitter's or merger's box is 4 × 4 m), 1.2 m for a pipe (a
+    junction's is 2.4 m), so the attachments touch the buildings. In "4x
+    Constructor row" the splitter boxes touch the buildings exactly; "4
+    Washers" and "4x Foundry row" leave 1 m and 0.5 m more.
+  - More lines on the same side **stack**, belts lowest
+    ([Heights](#heights)): a second belt line is 4 m (a lift's rise) higher
+    and fed down by lifts, as "4x Foundry row" does with its second input;
+    pipes run over the belts, as in "4 Washers".
   - The line's belt or pipe carries the whole row's rate; each feeder one
     building's share. Both use the slowest unlocked tier that carries it
     (`linesAt` in `graph.ts`), or several of the fastest.
@@ -70,6 +65,9 @@ and from the user's blueprints, read in the research of 2026-12-03/04.
     and one pipe column feeds the furnaces on both sides of it. A column
     per feeder is the simpler rule; a column shared across rows is not
     laid out yet.
+  - The feeder has its 2 m turn before the column's middle and another
+    before its line, so a port near its building's side or edge pushes the
+    column or the line further out.
 - **Size:** the buildings, the lines and their attachments; in 8 m
   foundations, rounded up.
 - **Turbines** count with the platform they stand on
@@ -84,6 +82,35 @@ the recipe card ([planner.md](planner.md)).
 Across the whole SF+ pack (2026-12-04), only Flexible Blast Furnace and
 turbine rows need gaps; every Reformer recipe fits its notches.
 
+## Heights
+
+Where a side's lines run (`stackedOn` in `layout.ts`; `RowLine.z`, to the
+line's middle), so that nothing in a row runs into anything else and the
+[layout file](layout-file.md) can be built. Until 2026-12-26 lines were
+only drawn stacked: most pipe ports are 1.75 m up, where a belt line's
+splitters stand.
+
+- **Belts** at 1 m, 5 m, 9 m, …, one straight over another. Over one line,
+  a lift stands between each splitter and its port, so that side's lines
+  move out until 2 m are free there.
+- **Pipes** at their ports' height where nothing stands there, else raised
+  by whole 2 m (a support's step) to 1 m over the splitters or junctions
+  below: a 1.75 m port's line runs at 3.75 m over one belt line, at 7.75 m
+  over two. The Wet Washer's ports are at 3.75 m already.
+- **A raised pipe's feeder** climbs right at its port, in two bends of the
+  2 m a pipe turns in at least (wiki, Pipelines, read 2026-12-26), with a
+  stretch straight up between them from 4 m: 3.5 m of room for 2 m up,
+  4 m for more. Its line stands that far out, and the lines under it far
+  enough that the feeder has passed over their splitters.
+- **The lower port's pipe** is the lower line. Where two pipe ports are
+  one over the other (the Chemical Reactor's), two climbs of 2 m would
+  touch, so the upper line goes 2 m higher.
+
+Checked 2026-12-26 on every recipe of the default game data as rows of 1,
+4, 12 and 13, belts, pipes, lifts, splitters and junctions as solids: none
+meet. The check assumed the ports of splitters, mergers and junctions, and
+did not hold them against the buildings' own shapes.
+
 ## Double rows
 
 A row longer than 6 foundations (48 m) **folds in two**: the second half
@@ -92,15 +119,22 @@ facing the first across their lines in, the way "4Blast furnace all
 inputs output" stands its furnaces at yaw 90 and −90.
 
 - **When:** two buildings at least, and one side's lines all inputs, the
-  other side's all outputs. A row with lines in on both sides stays in
-  one piece.
+  other side's all outputs, and a way for the halves to face each other
+  (below). A row with lines in on both sides stays in one piece.
 - **The first half** keeps ⌈n/2⌉ buildings, the second the rest, at the
   same pitch from the same end.
-- **The lines in are shared:** they run between the halves, half an
-  attachment from each (the larger, when belts and pipes mix), and their
-  splitters feed both sides where the ports are opposite each other: a
-  building with one input there. With two side by side (Assembler), the
-  halves' splitters stand beside each other.
+- **The lines in are shared:** they run between the halves, all as far
+  from each as the farthest needs, and their splitters feed both sides
+  where the ports are opposite each other.
+- **Facing** (`faced`): along each shared line the halves' splitters are
+  one, or clear of each other with room for a belt or pipe between. Turned
+  180°, a building with two inputs side by side (Assembler, Foundry,
+  Manufacturer) has them swapped, so its items take each other's ports in
+  the second half and every splitter is shared. Ports swap only where the
+  feeders stay the same: one kind, facing, height and distance. Where that
+  isn't enough (a belt and a pipe side by side, as on a Refinery), one
+  half shifts along the row, by the least that fits: 0.5 m for the
+  Refinery, 4 m at most (A.I. Fluid Packer, Composter).
 - **Each half has its own lines out** along its outer side, joined at the
   row's right end by a belt or pipe across it; the floor's connections
   leave from the first half's line.

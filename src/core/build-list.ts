@@ -4,7 +4,7 @@
  */
 import { STACK, type Factory, type Point } from './factory'
 import type { ChainEdge, Lines } from './graph'
-import { ATTACHMENT, FOUNDATION, LEVEL, type Row } from './layout'
+import { ATTACHMENT, CARRY, FOUNDATION, tapX, type Row } from './layout'
 import type { Buildable, Cost, DataPack, Fitting, Item } from './pack'
 
 /**
@@ -120,11 +120,12 @@ export function buildList(
     for (const p of row.ports) {
       const l = p.line
       if (!l) continue
-      const along = Math.abs((p.bend ?? p.position.x) - p.position.x)
+      const along = Math.abs(tapX(p) - p.position.x)
       const across = Math.max(0, Math.abs(l.y - p.position.y) - ATTACHMENT[l.kind] / 2)
-      run(l.kind, l.feeder ?? l.lines, along + across, buildings)
+      const climb = l.kind === 'pipe' ? l.z - p.position.z : 0
+      run(l.kind, l.feeder ?? l.lines, along + across + climb, buildings)
       fitting(attachment(l.kind, l.direction === 'in'), buildings)
-      if (l.kind === 'belt' && l.level) lift(l.feeder ?? l.lines, l.level * LEVEL, buildings)
+      if (l.kind === 'belt' && l.level) lift(l.feeder ?? l.lines, l.z - CARRY, buildings)
     }
   }
 

@@ -164,9 +164,9 @@ describe('rowLayout', () => {
     ])
     expect(r.lines.map((l) => [l.itemId, l.y, l.level])).toEqual([
       ['Ore', -700, 0],
-      ['Water', 1420, 2],
-      ['Ingot', 1500, 0],
-      ['Coal', 1500, 1],
+      ['Water', 1620, 2],
+      ['Ingot', 1565, 0],
+      ['Coal', 1565, 1],
     ])
     // most used ports face its sides, yet turned it would take more room
     const fewer = row(run(['Water'], ['Ingot', 'Coal'], 2), reformer, items, linesOf)
@@ -197,10 +197,10 @@ describe('rowLayout', () => {
     ])
     // both pipes in turn to the nearer edge, where they stack over the belt
     expect(r.lines.map((l) => [l.itemId, l.y, l.level])).toEqual([
-      ['Ore', -700, 0],
-      ['Water', -620, 1],
-      ['Oil', -620, 2],
-      ['Slag', 620, 0],
+      ['Ore', -946, 0],
+      ['Water', -967, 1],
+      ['Oil', -1020, 2],
+      ['Slag', 720, 0],
     ])
   })
 
@@ -208,7 +208,7 @@ describe('rowLayout', () => {
     const r = row(run(['Ore'], ['Ingot'], 8), constructor, items, linesOf)
     expect(r.origins).toEqual([400, 1200, 2000, 2800])
     // the other four turned 180° beyond the Ore line, their input on it
-    expect(r.fold).toEqual({ y: -1400, origins: [400, 1200, 2000, 2800] })
+    expect(r.fold).toMatchObject({ y: -1400, origins: [400, 1200, 2000, 2800] })
     expect(r.lines.map((l) => [l.itemId, l.y])).toEqual([
       ['Ore', -700],
       ['Ingot', 700],
@@ -217,6 +217,48 @@ describe('rowLayout', () => {
     expect(r.foundations).toEqual({ x: 4, y: 4 })
     // 6 Constructors are 48 m: one row
     expect(row(run(['Ore'], ['Ingot'], 6), constructor, items, linesOf).fold).toBeNull()
+  })
+
+  it('swaps the items of a folded half to face the first half’s ports, or shifts it', () => {
+    const inputs = (kind: Port['kind']) =>
+      machine(
+        [
+          port('Input0', 'belt', 'in', [-200, -300, 0, -1]),
+          port('Input1', kind, 'in', [200, -300, 0, -1]),
+          port('Output0', 'belt', 'out', [0, 300, 0, 1]),
+        ],
+        box(-500, 500, -500, 500),
+      )
+    const itemsOf = (p: Row['ports']) => p.map((p) => p.itemId)
+    const swapped = row(run(['Ore', 'Coal'], ['Ingot'], 8), inputs('belt'), items, linesOf)
+    expect(itemsOf(swapped.ports)).toEqual(['Ore', 'Coal', 'Ingot'])
+    expect(itemsOf(swapped.fold?.ports ?? [])).toEqual(['Coal', 'Ore', 'Ingot'])
+    expect(swapped.bounds.x1).toBe(4000)
+    // a belt and a pipe can't swap: 50 cm further, splitters stand clear of the other half's
+    const shifted = row(run(['Ore', 'Water'], ['Ingot'], 8), inputs('pipe'), items, linesOf)
+    expect([shifted.origins[0], shifted.fold?.origins[0]]).toEqual([500, 550])
+    expect(shifted.bounds.x1).toBe(4050)
+  })
+
+  it('raises a pipe over the belts and pipes under it, by whole 2 m', () => {
+    const at = (p: Port, z: number) => ({ ...p, position: { ...p.position, z } })
+    const reactor = machine(
+      [
+        port('Input0', 'belt', 'in', [-300, -300, 0, -1]),
+        at(port('Pipe0', 'pipe', 'in', [300, -300, 0, -1]), 375),
+        at(port('Pipe1', 'pipe', 'in', [300, -300, 0, -1]), 175),
+        port('Output0', 'belt', 'out', [0, 300, 0, 1]),
+      ],
+      box(-600, 600, -600, 600),
+    )
+    const r = row(run(['Ore', 'Water', 'Oil'], ['Ingot']), reactor, items, linesOf)
+    // the lower port's line is the lower one; the other, over it, climbs 4 m
+    expect(r.lines.map((l) => [l.itemId, l.level, l.z])).toEqual([
+      ['Ore', 0, 100],
+      ['Ingot', 0, 100],
+      ['Water', 2, 775],
+      ['Oil', 1, 375],
+    ])
   })
 
   it('leaves a row with lines in on both sides in one piece', () => {
@@ -246,8 +288,8 @@ describe('rowLayout', () => {
     expect(r.pitch).toBe(1120)
     expect(r.origins).toEqual([460, 1580, 2700, 3820])
     expect(r.lines.map((l) => [l.itemId, l.direction, l.y, l.level])).toEqual([
-      ['Water', 'in', 868, 0],
-      ['Slag', 'out', 868, 1],
+      ['Water', 'in', 920, 0],
+      ['Slag', 'out', 920, 1],
     ])
     expect(r.ports.map((p) => p.bend)).toEqual([null, 560])
     expect(r.foundations).toEqual({ x: 6, y: 4 })
