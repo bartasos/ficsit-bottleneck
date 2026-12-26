@@ -695,15 +695,15 @@ export function importKdata(zip: Uint8Array, folder: Partial<FolderData> = {}): 
     found.unlocks.push(...unlocks(t.progressionIds, `${t.kind} Mk.${t.tier}`))
     const m = rawMachines.get(t.id)
     if (!m) continue
-    if (t.name.includes('Lift')) found.lift = { name: m.name, cost: costOf(m) }
-    else if (!t.name.startsWith('Clean ')) found.built = { name: m.name, cost: costOf(m) }
+    if (t.name.includes('Lift')) found.lift = { id: m.id, name: m.name, cost: costOf(m) }
+    else if (!t.name.startsWith('Clean ')) found.built = { id: m.id, name: m.name, cost: costOf(m) }
   }
 
   // ponytail: the vanilla classes by name; a mod's own splitters or poles are not looked for
   const fittings: DataPack['fittings'] = {}
   for (const m of rawMachines.values()) {
     const fitting = FITTINGS[m.id.slice(m.id.lastIndexOf('/') + 1)]
-    if (fitting) fittings[fitting] = { name: m.name, cost: costOf(m) }
+    if (fitting) fittings[fitting] = { id: m.id, name: m.name, cost: costOf(m) }
   }
   const builtCosts = [
     ...[...transports.values()].flatMap((t) => [t.built, t.lift]),

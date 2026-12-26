@@ -291,6 +291,10 @@ building, then recipe.
 - A recipe that can't be laid out says why: no footprint read
   for its building, no ports read, or too few ports for the recipe. A
   plan used as a building points to its own floor plan.
+- **"Save layout file"** under a row saves it for the auto-builder mod
+  ([layout-file.md](layout-file.md)), or a line there says why it can't.
+  With game data that lacks what it takes, one line at the top says to
+  import the game folder again.
 
 **Building** ([building.md](building.md)): the chain in a finished factory
 building of several halls and storeys, in 3D (`BuildingView.svelte`,

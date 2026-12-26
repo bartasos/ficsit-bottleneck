@@ -611,8 +611,16 @@ describe('importKdata', () => {
           { kind: 'milestone', tier: 0, name: 'Onboarding', id: T0 },
           { kind: 'milestone', tier: 0, name: 'Onboarding', id: T0 },
         ],
-        lift: { name: 'Conveyor Lift Mk.1', cost: [{ itemId: ROTOR, amount: 2 }] },
-        built: { name: 'Conveyor Belt Mk.1', cost: [{ itemId: ROTOR, amount: 1 }] },
+        lift: {
+          id: '/Game/Buildable/Build_ConveyorLiftMk1',
+          name: 'Conveyor Lift Mk.1',
+          cost: [{ itemId: ROTOR, amount: 2 }],
+        },
+        built: {
+          id: '/Game/Buildable/Build_ConveyorBeltMk1',
+          name: 'Conveyor Belt Mk.1',
+          cost: [{ itemId: ROTOR, amount: 1 }],
+        },
       },
       {
         kind: 'pipe',
@@ -627,7 +635,7 @@ describe('importKdata', () => {
           },
           { kind: 'milestone', tier: 2, name: 'Part Assembly', id: T2 },
         ],
-        built: { name: 'Pipeline Mk.1', cost: [] },
+        built: { id: '/Game/Buildable/Build_PipelineMk1', name: 'Pipeline Mk.1', cost: [] },
       },
     ])
     const pipe = pack.transports[1]
@@ -637,7 +645,11 @@ describe('importKdata', () => {
 
   it('reads the fittings a floor plan places, the items they cost kept', () => {
     expect(pack.fittings).toEqual({
-      pole: { name: 'Stackable Conveyor Pole', cost: [{ itemId: CONCRETE, amount: 2 }] },
+      pole: {
+        id: '/Game/Buildable/Pole/Build_ConveyorPoleStackable',
+        name: 'Stackable Conveyor Pole',
+        cost: [{ itemId: CONCRETE, amount: 2 }],
+      },
     })
   })
 

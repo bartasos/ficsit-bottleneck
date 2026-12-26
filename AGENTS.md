@@ -60,6 +60,7 @@ documentation costs more than none.
 | [docs/planner.md](docs/planner.md)             | The planner's linear programs: supply rules, solve steps, known limits     |
 | [docs/floor-plan.md](docs/floor-plan.md)       | Floor plan: rows of buildings and lines, the chain on one floor; sources   |
 | [docs/building.md](docs/building.md)           | Finished building: seed, style, split over halls and storeys, roofs, walls |
+| [docs/layout-file.md](docs/layout-file.md)     | Layout file: a row in 3D with its ports linked, for the auto-builder mod   |
 | [docs/ui.md](docs/ui.md)                       | Look and feel: dark, Production Modeler-style layout, node cards, colours  |
 | [docs/collaboration.md](docs/collaboration.md) | Shared plans: share links, what syncs, the relay Worker, limits            |
 | [docs/build.md](docs/build.md)                 | Toolchain setup, scripts, the gate before "done"                           |
@@ -109,6 +110,7 @@ src/
     diff.ts        what a change did to a result: each row beside what it was
     graph.ts       the chain as nodes and connections, and its layout
     layout.ts      the floor plan's rows: buildings side by side, a line per item
+    layout-file.ts a row as a file the auto-builder mod can build from
     factory.ts     the floor: the rows placed together, belts routed between them
     building.ts    a finished building around the floor, designed from a seed
     split.ts       the chain split over halls and storeys for that building

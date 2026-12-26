@@ -36,6 +36,7 @@ import {
   type PlanSummary,
   type StoredPack,
 } from './storage'
+import { download } from './ui/download'
 import { COLORS, type Presence } from './core/presence'
 import krakenUrl from './core/import/game-files/kraken.wasm?url'
 import type { Identity, Peer, Room } from './sync.svelte'
@@ -459,12 +460,7 @@ class AppState {
 
   exportPlan() {
     if (!this.plan) return
-    const file = new Blob([planFile($state.snapshot(this.plan))], { type: 'application/json' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(file)
-    a.download = `${this.plan.name}.bottleneck.json`
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(a.href))
+    download(planFile($state.snapshot(this.plan)), `${this.plan.name}.bottleneck.json`)
   }
 
   importPlan(file: File) {
@@ -514,13 +510,13 @@ class AppState {
       }
       const pack = stored.pack
       if (folder) {
-        const { machines, warnings } = await folder.built(pack.machines)
+        const { pack: withPorts, warnings } = await folder.built(pack)
         const mods = folder.mods
         const missing = pack.mods.filter((m) => m !== 'FactoryGame' && !mods.includes(m))
         if (missing.length)
           notes.push(`The folder lacks mods this game data uses: ${missing.join(', ')}`)
         notes.push(...folder.warnings, ...warnings)
-        stored = { ...stored, pack: { ...pack, machines } }
+        stored = { ...stored, pack: withPorts }
       } else if (unread) notes.push(unread)
       await this.keepPack({
         ...stored,

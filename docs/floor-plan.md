@@ -42,7 +42,10 @@ and from the user's blueprints, read in the research of 2026-12-03/04.
     lift's rise) higher and fed down by lifts, as "4x Foundry row" does
     with its second input. A pipe a level up is stacked over the line
     below at its ports' height: in "4 Washers" the pipe junction sits
-    right over the splitter (3.75 m against 1 m).
+    right over the splitter (3.75 m against 1 m). Most pipe ports are
+    1.75 m up, though, inside a splitter's height: the drawing shows such
+    lines stacked, but they would meet, and the
+    [layout file](layout-file.md#what-is-refused) refuses them.
   - The line's belt or pipe carries the whole row's rate; each feeder one
     building's share. Both use the slowest unlocked tier that carries it
     (`linesAt` in `graph.ts`), or several of the fastest.
@@ -95,7 +98,9 @@ inputs output" stands its furnaces at yaw 90 and −90.
   same pitch from the same end.
 - **The lines in are shared:** they run between the halves, half an
   attachment from each (the larger, when belts and pipes mix), and their
-  splitters feed both sides.
+  splitters feed both sides where the ports are opposite each other: a
+  building with one input there. With two side by side (Assembler), the
+  halves' splitters stand beside each other.
 - **Each half has its own lines out** along its outer side, joined at the
   row's right end by a belt or pipe across it; the floor's connections
   leave from the first half's line.
@@ -364,4 +369,5 @@ band, as loops do. Placing parts freely would need a general router.
   row edge.
 - Foundations' own height and ramps. Power lines are not planned: the
   user wires buildings in a daisy chain (decided 2026-12-04).
-- Blueprint files: not planned before the floor plan is complete.
+- Blueprint files: not planned before the floor plan is complete. A row as
+  a file for a game mod: [layout-file.md](layout-file.md).
