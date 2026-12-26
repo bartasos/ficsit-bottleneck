@@ -16,9 +16,9 @@
   import { traceOf, type ChainEdge, type Lines } from '../core/graph'
   import {
     beltsAt,
+    heightOf,
     nudge,
     placeAt,
-    STACK,
     type Belt,
     type Factory,
     type Joint,
@@ -107,9 +107,9 @@
   const kind = (j: Joint) =>
     form(j.itemId) !== 'solid' ? 'Pipe junction' : j.split ? 'Splitter' : 'Merger'
   const height = (level: number) =>
-    level ? `level ${level}, ${metres(level * STACK)} up` : 'on the floor'
+    level ? `level ${level}, ${metres(heightOf(level))} up` : 'on the floor'
   const to = (level: number) =>
-    level ? `level ${level}, ${metres(level * STACK)} up` : 'the floor'
+    level ? `level ${level}, ${metres(heightOf(level))} up` : 'the floor'
   const on = (level: number) => (level ? `on ${to(level)}` : 'on the floor')
   const lineName = (itemId: string, n: number) =>
     form(itemId) === 'solid' ? (n === 1 ? 'belt' : 'belts') : n === 1 ? 'pipe' : 'pipes'

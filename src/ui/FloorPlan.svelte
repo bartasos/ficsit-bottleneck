@@ -103,7 +103,9 @@
   const stacked = $derived.by(() => {
     const high = Math.max(0, ...factory.belts.flatMap((b) => b.levels)) + 1
     const lifts = factory.lifts.length === 1 ? 'one lift' : `${factory.lifts.length} lifts`
-    return high > 1 ? `stacked up to ${high} high, 2 m apart (${lifts})` : 'all on the floor'
+    return high > 1
+      ? `stacked up to ${high} high, the first 4 m up, 2 m more each (${lifts})`
+      : 'all on the floor'
   })
   const joints = $derived(
     factory.joints.length === 1

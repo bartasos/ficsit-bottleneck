@@ -3,7 +3,7 @@
  * pipes between them routed in lanes around the rows. Rules in docs/floor-plan.md.
  */
 import { layoutGraph, type ChainEdge, type ChainGraph, type ChainNode, type Lines } from './graph'
-import { FOUNDATION, type Row, type RowLine } from './layout'
+import { CARRY, FOUNDATION, type Row, type RowLine } from './layout'
 
 export type Point = { x: number; y: number }
 /**
@@ -30,10 +30,24 @@ export type Part = Place & {
 /**
  * A belt or pipe between parts, as the points it runs through, cm, and the level of each
  * stretch between them (`levels[i]` from `points[i]` to `points[i + 1]`): 0 on the floor,
- * each one `STACK` higher. A connection that needs several (`edge.lines.count`) has one per
- * `line`, 0 up, each a level over the one before.
+ * the others as high as `heightOf` says. A connection that needs several (`edge.lines.count`) has one per
+ * `line`, 0 up, each a level over the one before. `ends`: the levels of what it starts and
+ * ends at, the floor if not given.
  */
-export type Belt = { edge: ChainEdge; line: number; points: Point[]; levels: number[] }
+export type Belt = {
+  edge: ChainEdge
+  line: number
+  points: Point[]
+  levels: number[]
+  ends?: [number, number]
+}
+/** A belt's levels with those of its two ends around them: it has a lift wherever they change. */
+export const allLevels = ({ levels, ends: [from, to] = [0, 0] }: Belt) => [from, ...levels, to]
+/** The level nearest in height to a row's line: its belts' 0, 4, 8 and 12 m are 0, 1, 3 and 5. */
+const levelOf = (line: RowLine | undefined) => {
+  const up = (line?.z ?? CARRY) - CARRY
+  return up < STACK ? 0 : Math.max(1, Math.round(up / STACK) - 1)
+}
 /** Where two belts on one level cross: one has to go over the other, here the one running across. */
 export type Crossing = Point & { over: ChainEdge; under: ChainEdge; level: number }
 /** A splitter (or a pipe junction) on a trunk where a belt turns off, or a merger, on the trunk's level. */
@@ -47,9 +61,9 @@ export type Lift = Point & { itemId: string; low: number; high: number; lines: L
 export type Clash = Lift & { belt: ChainEdge; level: number }
 /**
  * Where a line's belts leave it (`split`) or enter it on several levels, one over another, at
- * its row edge: the `levels` they take there, low to high.
+ * its row edge: the level the line is `at`, and the `levels` they take there, low to high.
  */
-export type Stack = Point & { itemId: string; split: boolean; levels: number[] }
+export type Stack = Point & { itemId: string; split: boolean; at: number; levels: number[] }
 export type Factory = {
   parts: Part[]
   /** The columns that hold parts, left to right, cm. */
@@ -66,8 +80,27 @@ export type Factory = {
 
 /** Belts and pipes run in lanes this far apart, cm: three to a foundation, 2, 4 and 6 m into it. */
 export const LANE = 200
-/** Levels are this far apart, cm: a stackable pole's or pipeline support's step. */
+/** Levels over the first are this far apart, cm: a stackable pole's or support's step. */
 export const STACK = 200
+/** How high a level is, cm: the first over the floor 4 m, the least the game's lifts rise. */
+export const heightOf = (level: number) => (level ? (level + 1) * STACK : 0)
+/** Whether a lift from one level to another would be under 4 m, for one of `high` lines. */
+const short = (l: number, m: number, high: number) =>
+  Math.abs(l - m) === 1 && (high > 1 || Math.min(l, m) > 0)
+/**
+ * The levels `high` lines may stack up from between ends on the levels `ends`: with no lift
+ * under 4 m, and 5 high at most unless none is left.
+ */
+const levelsFor = (high: number, ends: number[] | null) => {
+  const free = LEVELS.filter(
+    (l) =>
+      l + high <= LEVELS.length &&
+      (ends ?? []).every(
+        (e) => !Array.from({ length: high }, (_, i) => l + i).some((m) => short(e, m, 1)),
+      ),
+  )
+  return free.length ? free : [Math.max(...(ends ?? [])) + 2]
+}
 /** Levels 0 to 4, tried in this order: belts stack 3 high where they can, 5 at most. */
 const LEVELS = [0, 1, 2, 3, 4]
 /** Half a splitter's or merger's 4 m box, cm: the lanes beside one stay clear this far from it. */
@@ -109,9 +142,9 @@ const stretchesOf = <T>(d: Drawn<T>): Stretch<T>[] =>
     const top = level + d.high - 1
     return p && q && by !== undefined ? [{ edge: d.edge, level, top, by, p, q }] : []
   })
-/** A belt's lifts: where it changes level, and at a row edge where it starts or ends above the floor. */
+/** A belt's lifts: where it changes level, and at a row edge where it is not on its line's. */
 const liftsOf = (b: Belt): Spot[] => {
-  const at = [0, ...b.levels, 0]
+  const at = allLevels(b)
   return b.points.flatMap((p, k) => {
     const [l = 0, m = 0] = [at[k], at[k + 1]]
     return l === m ? [] : [{ ...p, edge: b.edge, low: Math.min(l, m), high: Math.max(l, m) }]
@@ -133,7 +166,9 @@ const less = (a: number[], b: number[]) => {
  * at a time, the one whose placed neighbours already take the most levels (then the most
  * crossed) takes the level where it crosses fewest of them (DSatur, capped at the 5 levels).
  * When even: up to 2 before 3 and 4; the level of one placed that it goes `with` (saving a
- * lift); the lowest. One `high` lines takes that many levels from the one it is given. Then
+ * lift); the lowest. Never one a lift under 4 m from a level of those it goes `with`, or
+ * from its `ends`, the levels of the lines it runs between; null: a pipe, which needs none. One
+ * `high` lines takes that many levels from the one it is given. Then
  * all that go `with` one another and took different levels take one, the one where they
  * cross fewest, if they cross no more there: a route on one level needs no lift between its
  * row edges.
@@ -142,6 +177,7 @@ export function chooseLevels<T>(
   crossed: Map<T, Set<T>>,
   withs: (t: T) => T[] = () => [],
   high: (t: T) => number = () => 1,
+  ends: (t: T) => number[] | null = () => null,
 ): Map<T, number> {
   const level = new Map<T, number>()
   const placed = (ts: Iterable<T>) => [...ts].filter((q) => level.has(q))
@@ -166,10 +202,12 @@ export function chooseLevels<T>(
       mates.length && !mates.includes(l) ? 1 : 0,
       l,
     ]
-    const fits = LEVELS.filter((l) => l + h <= LEVELS.length)
+    const fits = levelsFor(h, ends(t)).filter(
+      (l) => !ends(t) || !mates.some((m) => m !== undefined && short(l, m, h)),
+    )
     level.set(
       t,
-      fits.reduce((best, l) => (less(key(l), key(best)) ? l : best), 0),
+      fits.reduce((best, l) => (less(key(l), key(best)) ? l : best), fits[0] ?? 0),
     )
     left.delete(t)
   }
@@ -186,8 +224,8 @@ export function chooseLevels<T>(
     const all = (l: number) => group.reduce((n, q) => n + hits(q, l), 0)
     const now = group.reduce((n, q) => n + hits(q, level.get(q) ?? 0), 0)
     const key = (l: number) => [all(l), l + high(t) - 1 > 2 ? 1 : 0, l]
-    const fits = LEVELS.filter((l) => l + high(t) <= LEVELS.length)
-    const best = fits.reduce((b, l) => (less(key(l), key(b)) ? l : b), 0)
+    const fits = levelsFor(high(t), ends(t))
+    const best = fits.reduce((b, l) => (less(key(l), key(b)) ? l : b), fits[0] ?? 0)
     if (all(best) <= now) for (const q of group) level.set(q, best)
   }
   return level
@@ -319,6 +357,7 @@ export function factoryLayout(
     return {
       dx: direction === 'in' ? 0 : (row?.bounds.x1 ?? FOUNDATION),
       dy: row && line ? lineY(line) - row.bounds.y0 : (FOUNDATION * (i + 1)) / (flows.length + 1),
+      level: levelOf(line),
     }
   }
   // connections leaving one line share a trunk out of it, those entering one share a trunk in
@@ -345,9 +384,12 @@ export function factoryLayout(
     const back = t.c <= s.c
     const route = { edge, s, t, out, into, split, merge, back, under: false, lane: 0 }
     const highs = heights(edge)
+    // a pipe rises as pipe, by as little as it takes
+    const ends = edge.lines?.kind === 'pipe' ? null : [out.level, into.level]
     return highs.map((high, i) => {
-      const levels: [number, number, number] = [0, 0, 0]
-      return { ...route, first: highs.slice(0, i).reduce((n, h) => n + h, 0), high, levels }
+      const [low = 0] = levelsFor(high, ends)
+      const levels: [number, number, number] = [low, low, low]
+      return { ...route, first: highs.slice(0, i).reduce((n, h) => n + h, 0), high, levels, ends }
     })
   })
   type Route = (typeof routes)[number]
@@ -400,6 +442,12 @@ export function factoryLayout(
 
   /** The floor with each part of each connection on the level it has now; `slide`: lifts moved. */
   function build(slide: boolean): Factory {
+    // 0 to 4, or higher where a stack from a row's upper line finds no room in them
+    const highest = Math.max(
+      LEVELS.length - 1,
+      ...routes.flatMap((r) => r.levels.map((l) => l + r.high - 1)),
+    )
+    const floors = Array.from({ length: highest + 1 }, (_, l) => l)
     // lanes are taken by the channels a band crosses, on each level its lines take: the
     // first lane free in all of them
     const taken = () => Array.from({ length: columns.length + 2 }, () => new Set<number>())
@@ -412,14 +460,14 @@ export function factoryLayout(
     // connections running back share a band above all columns, in lanes by the channels
     // they come up and go down in, from the leftmost; bands that touch a channel don't
     // share a lane
-    const back = LEVELS.map(taken)
+    const back = floors.map(taken)
     for (const r of [...backs].sort((a, b) => a.t.c - b.t.c)) {
       r.lane = take(stacked(r, 1).flatMap((l) => back[l]?.slice(r.t.c, r.s.c + 2) ?? []))
     }
     const bandHeight = room(Math.max(0, ...backs.map((r) => r.lane + 1)), 0)
     // lanes over or under, the longest outermost: none climbs through the lane of one it
     // lies inside
-    const sides = LEVELS.map(() => ({ over: taken(), under: taken() }))
+    const sides = floors.map(() => ({ over: taken(), under: taken() }))
     for (const r of passing) {
       const side = (l: number) => sides[l]?.[r.under ? 'under' : 'over'] ?? []
       r.lane = take(stacked(r, 1).flatMap((l) => side(l).slice(r.s.c + 1, r.t.c + 1)))
@@ -470,7 +518,7 @@ export function factoryLayout(
       const lane = new Map<(typeof runs)[number][number], number>()
       let count = 0
       const here = runs.flatMap((rs) => rs.filter((run) => run.k === k))
-      for (const l of LEVELS) {
+      for (const l of floors) {
         const on = here.filter((run) => run.level === l)
         const held = here
           .filter((run) => run.level < l && l <= run.top)
@@ -531,16 +579,18 @@ export function factoryLayout(
         { x: (columnX[r.t.c] ?? 0) + r.into.dx, y: partY(r.t) + r.into.dy },
         legs.at(-1)?.part ?? 0,
       )
-      return { edge: r.edge, first: r.first, points, levels, by, high: r.high }
+      const ends: [number, number] = [r.out.level, r.into.level]
+      return { edge: r.edge, first: r.first, points, levels, by, high: r.high, ends }
     })
     if (slide) slideLifts(drawn)
     // each line of a stack a level over the one before
-    const belts = drawn.flatMap(({ edge, first, points, levels, high }) =>
+    const belts = drawn.flatMap(({ edge, first, points, levels, high, ends }) =>
       Array.from({ length: high }, (_, line): Belt => ({
         edge,
         line: first + line,
         points,
         levels: levels.map((l) => l + line),
+        ends,
       })),
     )
     const stretches = drawn.flatMap(stretchesOf)
@@ -599,6 +649,7 @@ export function factoryLayout(
       crossed,
       (q) => used(q.r),
       (q) => q.r.high,
+      (q) => q.r.ends,
     )
     for (const [p, l] of levels) p.r.levels[p.part] = l
   }
@@ -686,8 +737,8 @@ export function beltsAt(belts: Belt[], belt: Belt, level: number, at: Point): Be
  * The splitters and mergers on the trunks: belts leaving one line for the same item on one
  * level turn off its trunk there at their lanes, a splitter at each but the farthest, where
  * the trunk itself turns; belts entering one line join its trunk, a merger at each but the
- * first. A line with trunks on several levels splits (or merges) at its row edge, on the
- * floor, a splitter for each level but one. A connection's stacks side by side need none
+ * first. A line with trunks on several levels splits (or merges) at its row edge, on its own
+ * level, a splitter for each level but one. A connection's stacks side by side need none
  * between them: one spot each.
  */
 function joints(belts: Belt[]): Joint[] {
@@ -713,8 +764,8 @@ function joints(belts: Belt[]): Joint[] {
     const end = trunk.split ? Math.max(...xs) : Math.min(...xs)
     return at.filter((p) => p.x !== end).map((p) => ({ ...p, ...trunk }))
   })
-  const atEdges = stacks(belts).flatMap(({ levels, ...joint }) =>
-    Array.from({ length: levels.length - 1 }, () => ({ ...joint, level: 0 })),
+  const atEdges = stacks(belts).flatMap(({ levels, at, ...joint }) =>
+    Array.from({ length: levels.length - 1 }, () => ({ ...joint, level: at })),
   )
   return [...onTrunks, ...atEdges]
 }
@@ -733,11 +784,15 @@ function stacks(belts: Belt[]): Stack[] {
     if (!got.levels.includes(level)) got.levels.push(level)
     found.set(key, got)
   }
-  for (const { edge, points, levels } of belts) {
+  for (const { edge, points, levels, ends: [from, to] = [0, 0] } of belts) {
     const { itemId } = edge
     const [out, into] = [levels[0] ?? 0, levels.at(-1) ?? 0]
-    add(`out|${edge.source}|${itemId}`, points[0], out, { itemId, split: true, levels: [] })
-    add(`in|${edge.target}|${itemId}`, points.at(-1), into, { itemId, split: false, levels: [] })
+    const [leave, enter] = [
+      { itemId, split: true, at: from, levels: [] },
+      { itemId, split: false, at: to, levels: [] },
+    ]
+    add(`out|${edge.source}|${itemId}`, points[0], out, leave)
+    add(`in|${edge.target}|${itemId}`, points.at(-1), into, enter)
   }
   return [...found.values()]
     .filter((s) => s.levels.length > 1)
@@ -768,7 +823,7 @@ function clashes<T>(spots: Spot[], stretches: Stretch<T>[]) {
 }
 
 /**
- * The lifts: at a row edge where a belt starts or ends above the floor, and where it changes
+ * The lifts: at a row edge where a belt is not on its line's level, and where it changes
  * level, turning onto a band or off it. Belts sharing a trunk share its lift; a connection's
  * stacks side by side have one each.
  */
@@ -776,7 +831,7 @@ function lifts(belts: Belt[]): Lift[] {
   const found = new Map<string, Lift>()
   const times = new Map<string, number>()
   for (const { x, y, edge, low, high } of belts.flatMap(liftsOf)) {
-    const at = `${x},${y},${low},${high}`
+    const at = `${edge.itemId}|${x},${y},${low},${high}`
     const n = times.get(`${at}|${edge.id}`) ?? 0
     times.set(`${at}|${edge.id}`, n + 1)
     const key = `${at}|${n}`

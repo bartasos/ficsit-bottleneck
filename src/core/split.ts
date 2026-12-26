@@ -8,7 +8,7 @@ import {
   factoryLayout,
   floorStages,
   laneAt,
-  STACK,
+  heightOf,
   type Belt,
   type Factory,
   type Lift,
@@ -39,7 +39,7 @@ export type Riser = Point & {
 /**
  * A storey from above, as a floor plan of all halls and the spine: cm from the building's own
  * corner, the same one on every storey. Belts' levels count from the storey's floor. A belt
- * that goes on to another storey ends at a riser, two levels up.
+ * that goes on to another storey ends at a riser, 4 m up.
  */
 export type Storey = Factory & {
   /** Its halls' floors, in foundations. */
@@ -361,10 +361,10 @@ function deckLayout(
 const LANE_ROOM = 100
 /**
  * In the spine, the level belts run along it on, and the one belts from the halls on its right
- * cross on: a lift is 4 m high at least, two levels.
+ * cross on: each a lift of 4 m from the one before.
  */
-const RUN = 2
-const CROSS = 4
+const RUN = 1
+const CROSS = 3
 /** Walls in a storey at least: room for the level belts cross on. */
 const LEAST = 3
 
@@ -506,7 +506,7 @@ function splitOnce(
 
   // Each link has a lane of its own along the spine, shared only where they don't meet. On
   // every storey belts from the left cross to their lane on the floor, all run along the spine
-  // two levels up and belts from the right cross two higher; between storeys they rise where
+  // 4 m up and belts from the right cross 4 m higher; between storeys they rise where
   // foundations meet, which no belt crossing the spine comes near. So none run into another.
   const PAD = 200
   const lanes: Room[][] = []
@@ -565,7 +565,7 @@ function splitOnce(
   const between: Solid[] = []
   const passing: { storey: number; belt: Belt; lifts: Lift[] }[] = []
   const risers: Riser[] = []
-  const zOf = (storey: number, level: number) => (floors[storey] ?? 0) + level * STACK + CARRY
+  const zOf = (storey: number, level: number) => (floors[storey] ?? 0) + heightOf(level) + CARRY
   for (const { link, a, b, rise, lane } of runs) {
     const { itemId, lines } = link
     const kind = lines?.kind ?? 'belt'
@@ -600,7 +600,8 @@ function splitOnce(
     /** `open`: which end goes on to another storey, not down to this one's floor. */
     const lay = (storey: number, points: Point[], levels: number[], open?: 'start' | 'end') => {
       const lifts: Lift[] = []
-      const heights = [open === 'start' ? RUN : 0, ...levels, open === 'end' ? RUN : 0]
+      const ends: [number, number] = [open === 'start' ? RUN : 0, open === 'end' ? RUN : 0]
+      const heights = [ends[0], ...levels, ends[1]]
       points.forEach((p, i) => {
         const [l = 0, m = 0] = [heights[i], heights[i + 1]]
         if (l !== m) lifts.push({ ...p, itemId, lines, low: Math.min(l, m), high: Math.max(l, m) })
@@ -609,7 +610,7 @@ function splitOnce(
       })
       for (const l of lifts)
         between.push(stretch(kind, itemId, l, l, zOf(storey, l.low), zOf(storey, l.high)))
-      passing.push({ storey, belt: { edge, line: 0, points, levels }, lifts })
+      passing.push({ storey, belt: { edge, line: 0, points, levels, ends }, lifts })
     }
     const [back, backLevels] = [end.points.toReversed(), end.levels.toReversed()]
     if (a.storey === b.storey) {

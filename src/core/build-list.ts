@@ -2,7 +2,7 @@
  * What a floor plan takes to build besides its buildings, and what it all costs. Rules in
  * docs/floor-plan.md#build-list.
  */
-import { STACK, type Factory, type Point } from './factory'
+import { heightOf, STACK, type Factory, type Point } from './factory'
 import type { ChainEdge, Lines } from './graph'
 import { ATTACHMENT, CARRY, FOUNDATION, tapX, type Row } from './layout'
 import type { Buildable, Cost, DataPack, Fitting, Item } from './pack'
@@ -181,7 +181,7 @@ export function buildList(
     })
   }
   // a pipe rises as pipe, not on a lift
-  const rises = floor.lifts.map((l) => ({ ...l, height: (l.high - l.low) * STACK }))
+  const rises = floor.lifts.map((l) => ({ ...l, height: heightOf(l.high) - heightOf(l.low) }))
   for (const l of [...rises, ...(floor.risers ?? [])]) {
     const { height } = l
     if (kindOf(l.itemId, l.lines) === 'belt') {
@@ -189,7 +189,8 @@ export function buildList(
     } else run('pipe', l.lines, height)
   }
   for (const j of floor.joints) fitting(attachment(kindOf(j.itemId, null), j.split), 1)
-  for (const [key, top] of columns) fitting(key.startsWith('belt') ? 'pole' : 'support', top + 1)
+  for (const [key, top] of columns)
+    fitting(key.startsWith('belt') ? 'pole' : 'support', heightOf(top) / STACK + 1)
 
   const entries = [...tally.values()].sort(byKey).map(({ units, price, ...e }) => ({
     ...e,
