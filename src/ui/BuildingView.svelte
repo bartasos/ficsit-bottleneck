@@ -93,6 +93,12 @@
     <p class="warn">{error}</p>
   {/if}
   <div class="scene" bind:this={host}>
+    {#if scene}
+      <p class="hint">
+        Right button: look · WASD: fly · Q E: down, up · Shift: faster · Left: orbit · Middle: pan ·
+        Wheel: zoom · F: fit
+      </p>
+    {/if}
     {#if !scene && !error}<p class="muted">Loading the 3D view…</p>{/if}
   </div>
 {:else}
@@ -128,8 +134,29 @@
   p {
     margin: 2px 0;
   }
+  .scene :global(canvas:focus-visible) {
+    outline: 1px solid var(--accent);
+    outline-offset: -1px;
+  }
   .scene p {
     padding: 12px;
+  }
+  .scene .hint {
+    position: absolute;
+    z-index: 1;
+    left: 8px;
+    bottom: 6px;
+    padding: 3px 8px;
+    border-radius: var(--radius);
+    background: rgb(20 21 24 / 0.7);
+    color: #e6e6e9;
+    font-size: 12px;
+    pointer-events: none;
+  }
+  @media (pointer: coarse) {
+    .scene .hint {
+      display: none;
+    }
   }
   .bar p {
     margin-left: 6px;

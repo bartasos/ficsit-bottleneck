@@ -293,8 +293,15 @@ building, then recipe.
   plan used as a building points to its own floor plan.
 
 **Building** ([building.md](building.md)): the floor inside a finished
-factory building, in 3D (`BuildingView.svelte`, `building-scene.ts`). Drag
-turns it, the right button moves it, the wheel zooms to the pointer.
+factory building, in 3D (`BuildingView.svelte`, `building-scene.ts`). The
+camera moves as in the Unity editor's Scene view (asked for 2026-12-26,
+`fly.ts`): hold the right button to look around; WASD or the arrows fly,
+Q and E go down and up, Shift is 4 times faster, and held on it speeds up;
+the wheel while looking sets the speed. The left button (with Alt or
+without) orbits, the middle one pans, the wheel zooms to the pointer, F
+fits. The keys go by their place on the keyboard, work without the right
+button too, and count once the view is clicked; it stops at eye height
+over the ground. On a touch screen one finger orbits, two pan and zoom.
 "Regenerate" gives another design, kept with the plan, so Undo brings the
 last one back; "Look inside" takes the roofs off; "Fit" brings the camera
 back to the front. The line beside them gives the design's number, colours,
