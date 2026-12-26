@@ -220,7 +220,7 @@
       position: p.node.id === dragged && held ? held : { x: xOf(p) * CM, y: p.y * CM },
       width: p.width * CM,
       height: p.height * CM,
-      data: { part: p, name: name(p), note: note(p), title: title(p), joined: !!storey },
+      data: { part: p, name: name(p), note: note(p), title: title(p) },
       class:
         picked?.kind === 'part' && picked.id === p.node.id
           ? 'picked'

@@ -4,7 +4,7 @@
  */
 import { heightOf, STACK, type Factory, type Point } from './factory'
 import type { ChainEdge, Lines } from './graph'
-import { ATTACHMENT, CARRY, FOUNDATION, tapX, type Row } from './layout'
+import { ATTACHMENT, CARRY, FOUNDATION, tapX, type Row, type RowLine } from './layout'
 import type { Buildable, Cost, DataPack, Fitting, Item } from './pack'
 
 /**
@@ -43,7 +43,7 @@ const ORDER = [
 ]
 
 type Floor = Pick<Factory, 'belts' | 'lifts' | 'joints' | 'width' | 'height'> & {
-  parts: { row: Row | null }[]
+  parts: { row: Row | null; ends?: Map<RowLine, number> }[]
   /** How many foundations, where the floor is not its whole rectangle. */
   foundations?: number
   /** Lifts to other floors, `height` cm. */
@@ -107,7 +107,7 @@ export function buildList(
     floor.foundations ?? Math.ceil(floor.width / FOUNDATION) * Math.ceil(floor.height / FOUNDATION),
   )
 
-  for (const { row } of floor.parts) {
+  for (const { row, ends } of floor.parts) {
     if (!row) continue
     const { fold } = row
     const buildings = row.origins.length + (fold?.origins.length ?? 0)
@@ -115,7 +115,8 @@ export function buildList(
       // a folded row's line out runs along each half, joined across at the row's end
       const halves = fold && Math.sign(l.y) !== Math.sign(fold.y)
       const length = row.bounds.x1 + (halves ? row.bounds.x1 + Math.abs(fold.y - 2 * l.y) : 0)
-      run(l.kind, l.lines, length, l.lines?.count ?? 1)
+      const jog = Math.abs((ends?.get(l) ?? l.y) - l.y)
+      run(l.kind, l.lines, length + jog, l.lines?.count ?? 1)
     }
     for (const p of row.ports) {
       const l = p.line

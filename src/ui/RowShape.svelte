@@ -3,6 +3,7 @@
 <script module lang="ts">
   import {
     ATTACHMENT,
+    endsOf,
     FOUNDATION,
     tapX,
     type Row,
@@ -13,11 +14,6 @@
   /** px per cm in the Rows list: 7 px a metre. The marks below are sized for it. */
   export const SCALE = 0.07
   export const px = (n: number) => n / SCALE
-  // a line a level up is drawn this far further out, dashed, so both show from above
-  const LIFTED = px(12)
-  const side = (line: RowLine) => (line.y > 0 ? 1 : -1)
-  /** Where a line is drawn across its row. */
-  export const drawnY = (line: RowLine) => line.y + side(line) * line.level * LIFTED
   const CODES = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
   /** The letter a line goes by in the drawing and the lines list. */
   export const code = (row: Row, line: RowLine) => CODES[row.lines.indexOf(line)] ?? '?'
@@ -26,9 +22,10 @@
 <script lang="ts">
   import { itemColour } from './colours.svelte'
 
-  /** `joined`: belts meet the lines where they are; those drawn further out are led there. */
-  type Props = { row: Row; letters?: boolean; joined?: boolean }
-  let { row, letters = true, joined = false }: Props = $props()
+  /** `ends`: where belts meet each line; lines are drawn there, so those over one another show. */
+  type Props = { row: Row; ends?: Map<RowLine, number>; letters?: boolean }
+  let { row, ends = endsOf(row), letters = true }: Props = $props()
+  const yOf = (line: RowLine) => ends.get(line) ?? line.y
 </script>
 
 {#snippet strand(origins: number[], ports: RowPort[], length: number)}
@@ -51,14 +48,14 @@
         <polyline
           class="feeder {p.line.kind}"
           style:--c={itemColour(p.line.itemId)}
-          points="{x},{p.position.y} {turn},{p.position.y} {turn},{drawnY(p.line)}"
+          points="{x},{p.position.y} {turn},{p.position.y} {turn},{yOf(p.line)}"
         />
         <rect
           class="attachment {p.line.kind}"
           class:lifted={p.line.level}
           style:--c={itemColour(p.line.itemId)}
           x={turn - size / 2}
-          y={drawnY(p.line) - size / 2}
+          y={yOf(p.line) - size / 2}
           width={size}
           height={size}
         />
@@ -72,9 +69,9 @@
       class:lifted={l.level}
       style:--c={itemColour(l.itemId)}
       x1={0}
-      y1={drawnY(l)}
+      y1={yOf(l)}
       x2={length}
-      y2={drawnY(l)}
+      y2={yOf(l)}
     />
   {/each}
 {/snippet}
@@ -97,28 +94,15 @@
       class:lifted={l.level}
       style:--c={itemColour(l.itemId)}
       x1={row.bounds.x1}
-      y1={drawnY(l)}
+      y1={yOf(l)}
       x2={row.bounds.x1}
-      y2={fold.y - drawnY(l)}
-    />
-  {/each}
-{/if}
-{#if joined}
-  {#each row.lines.filter((l) => l.level) as l (l)}
-    {@const x = l.direction === 'in' ? 0 : row.bounds.x1}
-    <line
-      class="line lifted {l.kind}"
-      style:--c={itemColour(l.itemId)}
-      x1={x}
-      y1={l.y}
-      x2={x}
-      y2={drawnY(l)}
+      y2={fold.y - yOf(l)}
     />
   {/each}
 {/if}
 {#if letters}
   {#each row.lines as l (l)}
-    <text x={-px(5)} y={drawnY(l)} font-size={px(11)}>{code(row, l)}</text>
+    <text x={-px(5)} y={yOf(l)} font-size={px(11)}>{code(row, l)}</text>
   {/each}
 {/if}
 <!-- on top, faint, so foundation edges show across the buildings -->

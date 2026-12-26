@@ -14,7 +14,7 @@ import {
   type Part,
 } from './factory'
 import type { ChainEdge, ChainNode } from './graph'
-import { FOUNDATION, type Row, type RowLine } from './layout'
+import { endsOf, FOUNDATION, type Row, type RowLine } from './layout'
 
 const box = { min: { x: -400, y: -500, z: 0 }, max: { x: 400, y: 500, z: 600 } }
 const line = (itemId: string, direction: 'in' | 'out', y: number): RowLine => ({
@@ -559,6 +559,50 @@ describe('lifts', () => {
     }
   })
 
+  it('leads lines over one another apart at the row edge, so no lift stands in another belt', () => {
+    const at = (itemId: string, level: number) => ({
+      ...line(itemId, 'in', -700),
+      level,
+      z: 100 + level * 400,
+    })
+    const [low, mid, high] = [at('A', 0), at('B', 1), at('E', 2)]
+    const c = bar([], ['C'], [low, mid, high, line('C', 'out', 700)])
+    const ends = (climbs?: Parameters<typeof endsOf>[1]) => {
+      const at = endsOf(c, climbs)
+      return [high, mid, low].map((l) => at.get(l))
+    }
+    // the lowest furthest out, unless what comes down in the upper ones would stand in it
+    expect(ends()).toEqual([-700, -900, -1100])
+    expect(ends((l) => ({ low: 100, high: l.z }))).toEqual([-1100, -900, -700])
+    const rows = {
+      a: bar(['Ore'], ['A', 'E']),
+      b: bar(['Ore'], ['B']),
+      c,
+      d: bar([], [], [low, mid]),
+    }
+    const f = floor(rows, [
+      ...[edge('a', 'c', 'A'), edge('b', 'c', 'B'), edge('a', 'c', 'E')],
+      ...[edge('a', 'd', 'A'), edge('b', 'd', 'B')],
+    ])
+    expect(f.clashes).toEqual([])
+    expect(f.crossings).toEqual([])
+    // the belts end where the row's lines are drawn
+    for (const [id, items] of [
+      ['c', ['A', 'B', 'E']],
+      ['d', ['A', 'B']],
+    ] as const) {
+      const p = part(f, id)
+      const met = [...(p.ends ?? [])]
+      const of = (itemId: string) =>
+        met.find(([l]) => l.itemId === itemId && l.direction === 'in')?.[1]
+      const ys = items.map(
+        (i) => f.belts.find((b) => b.edge.target === id && b.edge.itemId === i)?.points.at(-1)?.y,
+      )
+      expect(ys).toEqual(items.map((i) => p.y + (of(i) ?? NaN) - (p.row?.bounds.y0 ?? 0)))
+      expect(new Set(ys).size).toBe(items.length)
+    }
+  })
+
   it('meets lines 8 and 12 m up at their height, stacks into them in lanes of their own', () => {
     const at = (itemId: string, level: number) => ({
       ...line(itemId, 'in', -700),
@@ -601,7 +645,7 @@ describe('lifts', () => {
         crossed,
         (t) => (t === 'm' || t === 't' ? ['m', 't'] : []),
         undefined,
-        () => ends,
+        () => ({ ends, lifts: true }),
       )
       const [m = 0, t = 0] = [levels.get('m'), levels.get('t')]
       for (const [a, b] of [

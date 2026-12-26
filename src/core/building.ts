@@ -4,7 +4,16 @@
  * The floor itself is never changed. Rules in docs/building.md.
  */
 import { allLevels, heightOf, type Factory, type Part } from './factory'
-import { ATTACHMENT, CARRY, FOUNDATION, tapX, turnedBox, type Row, type RowPort } from './layout'
+import {
+  ATTACHMENT,
+  CARRY,
+  endsOf,
+  FOUNDATION,
+  tapX,
+  turnedBox,
+  type Row,
+  type RowPort,
+} from './layout'
 import type { Box } from './pack'
 import {
   crown,
@@ -156,6 +165,20 @@ export function solidsOf(factory: Factory, boxesOf: (part: Part) => Box[] | unde
       for (const l of row.lines) {
         const inset = (Math.sign(length) * ATTACHMENT[l.kind]) / 2
         run(l.kind, l.itemId, place(inset, l.y), place(length - inset, l.y), l.z)
+        // on to where the floor's belts meet it, in the first half
+        if (length < 0) continue
+        const [x, to] = [
+          l.direction === 'in' ? 0 : length,
+          (part.ends ?? endsOf(row)).get(l) ?? l.y,
+        ]
+        run(
+          l.kind,
+          l.itemId,
+          place(l.direction === 'in' ? inset : x - inset, l.y),
+          place(x, l.y),
+          l.z,
+        )
+        if (to !== l.y) run(l.kind, l.itemId, place(x, l.y), place(x, to), l.z)
       }
     }
     const at = (x: number, y: number) => ({ x: part.x + x, y: part.y + y - row.bounds.y0 })

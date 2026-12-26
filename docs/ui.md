@@ -282,7 +282,8 @@ building, then recipe.
   its splitters, mergers or junctions to scale and the feeder to every
   port, bent where a side port's feeder turns to its line, each line
   lettered at its start. Lines and feeders in their item's colour; a line
-  a level up is dashed and drawn a little further out, so both show. A
+  a level up is dashed, and the line under it drawn 2 m further out, where
+  the floor's belts meet it, so both show. A
   folded row draws its second half turned, beyond the shared lines, and
   the belt or pipe joining the two lines out at the row's end.
 - **Lines list:** letter, item, in or out, the whole row's rate with the
