@@ -2,10 +2,12 @@
  * What a floor plan takes to build besides its buildings, and what it all costs. Rules in
  * docs/floor-plan.md#build-list.
  */
+import type { Building, Piece } from './building'
 import { heightOf, STACK, type Factory, type Point } from './factory'
 import type { ChainEdge, Lines } from './graph'
 import { ATTACHMENT, CARRY, FOUNDATION, tapX, type Row, type RowLine } from './layout'
 import type { Buildable, Cost, DataPack, Fitting, Item } from './pack'
+import { STOREY } from './styles'
 
 /**
  * One thing to build: how many, the length of belts and pipes or the height of lifts (cm),
@@ -32,6 +34,7 @@ const NAMES: Record<Fitting, string> = {
 }
 const ORDER = [
   'foundation',
+  'yard',
   'belt',
   'lift',
   'pipe',
@@ -40,6 +43,17 @@ const ORDER = [
   'junction',
   'pole',
   'support',
+  'column',
+  'beam',
+  'wall',
+  'window',
+  'gate',
+  'roof',
+  'skylight',
+  'walkway',
+  'railing',
+  'lamp',
+  'trim',
 ]
 
 type Floor = Pick<Factory, 'belts' | 'lifts' | 'joints' | 'width' | 'height'> & {
@@ -204,7 +218,82 @@ export function buildList(
   }
 }
 
-/** Entries in the list's order: by kind, then Mk. */
+/** What a piece of a building counts as: the list's key and name, and its length, cm; null for a plant. */
+function shellPart({ kind, size, rise, form }: Piece): [string, string, number?] | null {
+  const across = size.x === FOUNDATION
+  const pitch = rise ? `${rise / 100} m rise` : 'flat'
+  switch (kind) {
+    case 'plant':
+      return null
+    case 'pillar':
+      return form === 'cone' || form === 'spire' ? TRIM : ['column', 'Column', size.z]
+    case 'beam':
+      return ['beam', 'Beam', Math.max(Math.hypot(size.x, rise), size.y, size.z)]
+    case 'wall':
+      if (!across) return TRIM
+      if (rise) return ['wall 3', 'Wall (8 m, sloped top)']
+      return size.z < STOREY
+        ? ['wall 2', 'Wall (8 m, lower than 4 m)']
+        : ['wall 1', 'Wall (8 × 4 m)']
+    case 'window':
+      return across && size.z === STOREY ? ['window', 'Window (8 × 4 m)'] : TRIM
+    case 'gate':
+      return ['gate', 'Gate (8 × 4 m)']
+    case 'roof':
+    case 'skylight': {
+      if (!across || size.y !== FOUNDATION) return TRIM
+      const name = kind === 'roof' ? 'Roof' : 'Glass roof'
+      return [`${kind} ${rise}`, `${name} (8 × 8 m, ${pitch})`]
+    }
+    case 'walkway':
+      return ['walkway', 'Walkway (8 × 2 m)']
+    case 'railing':
+      return ['railing', 'Railing (8 m)']
+    case 'lamp':
+      return ['lamp', 'Lamp']
+    case 'foundation':
+      return ['yard', 'Foundation (1 m), outside the halls']
+  }
+}
+const TRIM: [string, string] = ['trim', 'Trim: canopies, plinths, spires']
+
+/**
+ * What a finished building takes on each storey besides its floors: walls, windows, roofs,
+ * columns and the like, by size and without a cost, as they stand for no one buildable of the
+ * game; and the foundations outside the halls. `floors`: how many foundations each storey's
+ * own list counts.
+ */
+export function shellLists(
+  { pieces, cuts }: Pick<Building, 'pieces' | 'cuts'>,
+  floors: number[],
+  pack: DataPack,
+): BuildList[] {
+  const lists = cuts.map(() => new Map<string, BuildEntry>())
+  for (const p of pieces) {
+    const part = shellPart(p)
+    // the floors over the ground are the storeys' own
+    if (!part || (p.kind === 'foundation' && p.z >= 0)) continue
+    const [key, name, length = 0] = part
+    const at = cuts.findLastIndex((z) => z <= p.z)
+    const storey = Math.max(0, Math.min(at, p.top ?? at))
+    const e = lists[storey]?.get(key) ?? { key, name, count: 0, length: 0, cost: [] }
+    lists[storey]?.set(key, { ...e, count: e.count + 1, length: e.length + length })
+  }
+  const foundation = pack.fittings?.foundation
+  return lists.map((list, i) => {
+    const yard = list.get('yard')
+    const count = (yard?.count ?? 0) - (floors[i] ?? 0)
+    list.delete('yard')
+    if (yard && count > 0) {
+      const cost = (foundation?.cost ?? []).map((c) => ({ ...c, amount: c.amount * count }))
+      list.set('yard', { ...yard, count, cost })
+    }
+    const entries = [...list.values()].sort(byKey)
+    return { entries, cost: sum(entries.flatMap((e) => e.cost)), priced: !!foundation }
+  })
+}
+
+/** Entries in the list's order: by kind, then Mk or size. */
 function byKey(a: { key: string }, b: { key: string }) {
   const order = (key: string) => ORDER.indexOf(key.split(' ')[0] ?? '')
   const mk = (key: string) => Number(key.split(' ')[1] ?? 0)
@@ -218,7 +307,7 @@ function sum(costs: Cost[]): Cost[] {
   return [...by].sort(([, a], [, b]) => b - a).map(([itemId, amount]) => ({ itemId, amount }))
 }
 
-/** Several floors' lists as one. */
+/** Several lists as one. */
 export function joinLists(lists: BuildList[]): BuildList {
   const by = new Map<string, BuildEntry>()
   for (const e of lists.flatMap((l) => l.entries)) {

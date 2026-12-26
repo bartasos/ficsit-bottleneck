@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildList, joinLists } from './build-list'
+import { buildList, joinLists, shellLists } from './build-list'
+import type { Piece } from './building'
 import type { ChainEdge, Lines } from './graph'
 import type { Row } from './layout'
 import type { DataPack, Item } from './pack'
@@ -230,5 +231,55 @@ describe('buildList', () => {
       { key: 'foundation', name: 'Foundation (1 m)', count: 1, length: 0, cost: [] },
     ])
     expect(bare.priced).toBe(false)
+  })
+})
+
+describe('shellLists', () => {
+  const piece = (kind: Piece['kind'], z: number, more: Partial<Piece> = {}): Piece => ({
+    ...{ kind, tone: 'wall', x: 0, y: 0, z, turn: 0, rise: 0, overhead: false },
+    size: { x: 800, y: 40, z: 400 },
+    ...more,
+  })
+  const tile = { x: 800, y: 800, z: 30 }
+  const column = { x: 60, y: 60, z: 700 }
+  const pieces = [
+    ...[0, 400, 800].map((z) => piece('wall', z)),
+    piece('wall', 1200, { size: { x: 800, y: 40, z: 100 } }),
+    piece('wall', 1200, { size: { x: 1200, y: 1200, z: 400 } }),
+    piece('window', 800),
+    piece('pillar', 0, { size: column }),
+    piece('pillar', 700, { size: column }),
+    // a low hall's roof, as high as the storey over it
+    piece('roof', 800, { size: tile, rise: 200, overhead: true, top: 0 }),
+    piece('beam', 760, { size: { x: 800, y: 60, z: 40 }, rise: 600, top: 0 }),
+    piece('plant', 0),
+    ...[1, 2, 3].map(() => piece('foundation', -100, { size: { ...tile, z: 100 } })),
+    piece('foundation', 700, { size: { ...tile, z: 100 } }),
+  ]
+  const lists = shellLists({ pieces, cuts: [0, 700] }, [2, 1], pack)
+  const counts = lists.map((l) => l.entries.map((e) => [e.key, e.count, e.length]))
+
+  it('counts a building’s pieces on their storeys, by kind and size, without the trees', () => {
+    expect(counts).toEqual([
+      [
+        ['yard', 1, 0],
+        ['column', 1, 700],
+        ['beam', 1, 1000],
+        ['wall 1', 2, 0],
+        ['roof 200', 1, 0],
+      ],
+      [
+        ['column', 1, 700],
+        ['wall 1', 1, 0],
+        ['wall 2', 1, 0],
+        ['window', 1, 0],
+        ['trim', 1, 0],
+      ],
+    ])
+  })
+
+  it('costs only the foundations outside the halls', () => {
+    expect(lists.map((l) => l.cost)).toEqual([[{ itemId: 'Concrete', amount: 1 }], []])
+    expect(lists.every((l) => l.priced)).toBe(true)
   })
 })

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { buildList, joinLists, type BuildEntry } from '../core/build-list'
+  import { buildList, joinLists, shellLists, type BuildEntry } from '../core/build-list'
+  import { designBuilding } from '../core/building'
   import type { Part } from '../core/factory'
   import type { ChainGraph, Lines } from '../core/graph'
   import type { Row } from '../core/layout'
@@ -22,16 +23,20 @@
   let { graph, rows, linesOf, boxesOf, data, seed, built, onbuilt }: Props = $props()
 
   const split = $derived(splitFactory(graph, rows, seed, linesOf, boxesOf))
+  const storeys = $derived(split?.storeys ?? [])
+  const shells = $derived.by(() => {
+    const building = split && designBuilding(split, seed, boxesOf)
+    const floors = storeys.map((s) => s.foundations)
+    return building ? shellLists(building, floors, data.pack) : []
+  })
   // a lift between storeys counts where it starts from below
   const lists = $derived(
-    (split?.storeys ?? []).map((s, i) =>
-      buildList(
-        { ...s, risers: s.risers.filter((r) => r.from === i) },
-        data.pack,
-        data.index.items,
-        linesOf,
-      ),
-    ),
+    storeys.map((s, i) => {
+      const floor = { ...s, risers: s.risers.filter((r) => r.from === i) }
+      const shell = shells[i]
+      const list = buildList(floor, data.pack, data.index.items, linesOf)
+      return shell ? joinLists([list, shell]) : list
+    }),
   )
   let picked = $state<number | null>(null)
   const storey = $derived(picked !== null && picked < lists.length ? picked : null)
@@ -56,7 +61,9 @@
   <p class="muted">
     What design {seed} in the Building tab takes besides its buildings: the rows' lines, feeders and splitters,
     the belts in the halls and along the spine, and the floors. Lifts between storeys count on the lower
-    one, 48 m each at most. Walls, roofs, windows and columns are not counted.
+    one, 48 m each at most. Then the building itself: columns, walls, windows, roofs and trim, by size
+    and not in the build cost, as which of the game's sets to use is up to you. A hall's roof counts on
+    its top storey; trees are left out.
   </p>
   <BuildList {list} {data} {built} {onbuilt} {keys} />
 {:else}

@@ -76,6 +76,8 @@ export type Piece = {
   form?: Pane | 'round' | 'cone' | 'spire'
   /** Taken away to look inside: the roof and what stands on or over it. */
   overhead: boolean
+  /** The top storey of the hall it is part of, 0 for the ground's: a taller hall has more that high. */
+  top?: number
 }
 /** What the floor holds, as a box, cm: the building keeps clear of it. */
 export type Solid = { kind: 'machine' | 'belt' | 'pipe' | 'marker'; itemId: string | null } & Box
@@ -517,7 +519,11 @@ export function designBuilding(
     left--
   }
 
-  for (const v of volumes) raise(v)
+  for (const v of volumes) {
+    const before = pieces.length
+    raise(v)
+    if (v.role !== 'tower') for (const p of pieces.slice(before)) p.top = v.floors.length - 1
+  }
 
   function raise(v: Volume) {
     const eaves = v.storeys * STOREY
@@ -918,14 +924,20 @@ export function designBuilding(
   const Y = volumes.flatMap((v) => [v.y0 * F, v.y1 * F])
   const top = Math.max(...pieces.map((p) => p.z + p.size.z + p.rise))
   /** Cut where each storey ends, so that a storey can be looked into from above. */
-  const cut = <T>(of: T, from: number, to: number, part: (of: T, z: number, h: number) => T) => {
-    const at = [from, ...cuts.filter((z) => z > from && z < to), to]
+  const cut = <T>(
+    of: T,
+    from: number,
+    to: number,
+    part: (of: T, z: number, h: number) => T,
+    last = cuts.length - 1,
+  ) => {
+    const at = [from, ...cuts.slice(0, last + 1).filter((z) => z > from && z < to), to]
     return at.slice(1).map((z, i) => part(of, at[i] ?? from, z - (at[i] ?? from)))
   }
   return {
     pieces: pieces.flatMap((p) =>
       p.kind === 'pillar'
-        ? cut(p, p.z, p.z + p.size.z, (p, z, h) => ({ ...p, z, size: { ...p.size, z: h } }))
+        ? cut(p, p.z, p.z + p.size.z, (p, z, h) => ({ ...p, z, size: { ...p.size, z: h } }), p.top)
         : [p],
     ),
     solids: solids.flatMap((s) =>

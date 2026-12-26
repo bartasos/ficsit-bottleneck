@@ -292,8 +292,9 @@ design at each regenerate ([building.md](building.md)).
 - Done (2026-12-26): each storey drawn from above, and its build list.
 - Done (2026-12-26): six styles, each with its own roofs, walls, windows,
   towers and grounds.
-- Then: pieces as the game's buildables, for the build list and a game mod
-  that builds them.
+- Done (2026-12-26): columns, walls, windows and roofs counted by storey.
+- Then: pieces as the game's buildables, for their cost and a game mod that
+  builds them.
 
 **Done when:** regenerating a real plan keeps giving buildings worth
 building.
