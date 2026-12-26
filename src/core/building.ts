@@ -6,14 +6,36 @@
 import { STACK, type Factory, type Part } from './factory'
 import { ATTACHMENT, FOUNDATION, LEVEL, turnedBox, type Row } from './layout'
 import type { Box } from './pack'
+import {
+  crown,
+  entrance,
+  piers,
+  rooftop,
+  stack,
+  towerHead,
+  tree,
+  visor,
+  yardTank,
+  type Add,
+  type Flat,
+  type Run,
+} from './ornament'
 import type { Split } from './split'
+import {
+  gable,
+  glazed,
+  pick,
+  random,
+  slopesOf,
+  STOREY,
+  styleOf,
+  type Pane,
+  type Random,
+  type Slope,
+  type Style,
+  type Tone,
+} from './styles'
 
-/** A wall's height, cm: buildings are as many of these high. */
-export const STOREY = 400
-
-/** What a piece is made of; each design gives every tone a colour. */
-export type Tone =
-  'base' | 'wall' | 'accent' | 'frame' | 'roof' | 'glass' | 'floor' | 'apron' | 'path' | 'light'
 export type PieceKind =
   | 'foundation'
   | 'wall'
@@ -26,6 +48,7 @@ export type PieceKind =
   | 'walkway'
   | 'railing'
   | 'lamp'
+  | 'plant'
 /**
  * One piece, in cm in the floor's frame, z up. `x`, `y`, `z`: the middle of its bottom.
  * `size` is before the turn (degrees from x toward y). `rise`: how much higher its top is at
@@ -40,74 +63,14 @@ export type Piece = {
   turn: 0 | 90 | 180 | 270
   size: { x: number; y: number; z: number }
   rise: number
+  /** A window's pattern, or a shape other than a block: a cone or a four-sided spire over its size. */
+  form?: Pane | 'round' | 'cone' | 'spire'
   /** Taken away to look inside: the roof and what stands on or over it. */
   overhead: boolean
 }
 /** What the floor holds, as a box, cm: the building keeps clear of it. */
 export type Solid = { kind: 'machine' | 'belt' | 'pipe' | 'marker'; itemId: string | null } & Box
 
-const ROOFS = ['gable', 'gables', 'sawtooth', 'monitor', 'stepped', 'flat'] as const
-export type RoofShape = (typeof ROOFS)[number]
-const FACADES = ['tall', 'ribbon', 'glazed', 'high'] as const
-type Facade = (typeof FACADES)[number]
-type Colours = Record<Tone, string>
-export type Palette = { name: string; texture: 'brick' | 'concrete' | 'metal'; colours: Colours }
-
-const palette = (
-  name: string,
-  texture: Palette['texture'],
-  [base, wall, accent, frame, roof]: [string, string, string, string, string],
-): Palette => ({
-  name,
-  texture,
-  colours: {
-    base,
-    wall,
-    accent,
-    frame,
-    roof,
-    glass: '#9cc4d4',
-    floor: '#8b8d90',
-    apron: '#777a7d',
-    path: '#a9a59b',
-    light: '#ffe2a8',
-  },
-})
-export const PALETTES: Palette[] = [
-  palette('red brick', 'brick', ['#4a4441', '#a4513b', '#d9c7a3', '#2c3034', '#474d54']),
-  palette('pale brick', 'brick', ['#6b5d50', '#cbb08a', '#8c3f2e', '#33383b', '#7b4334']),
-  palette('dark brick', 'brick', ['#2f2c2d', '#5e4540', '#e08a2c', '#1f2225', '#33373c']),
-  palette('concrete and orange', 'concrete', [
-    '#55585b',
-    '#b4b3ae',
-    '#e8842a',
-    '#2b2f33',
-    '#50565c',
-  ]),
-  palette('white and blue', 'concrete', ['#59616a', '#dcdcd6', '#2f6690', '#2d3a47', '#3e5468']),
-  palette('green steel', 'metal', ['#4d504c', '#4f6f5c', '#e3d3a4', '#26302b', '#2f3f37']),
-  palette('navy steel', 'metal', ['#4b4f55', '#38506b', '#d9a441', '#20262d', '#8c9298']),
-  palette('sand and teal', 'concrete', ['#6e6559', '#d6c19b', '#2b7a78', '#3a3a38', '#2f5d5c']),
-]
-
-export type Style = {
-  roof: RoofShape
-  facade: Facade
-  palette: Palette
-  /** Cells between pilasters. */
-  bay: number
-  /** Metres a roof climbs per foundation. */
-  pitch: 1 | 2 | 4
-  /** How many halls the floor may be cut into. */
-  halls: number
-  /** Which storey is in the accent tone. */
-  stripe: 'none' | 'top' | 'second'
-  /** The side of the main entrance: 1 toward +y, -1 toward -y. */
-  front: 1 | -1
-  annex: boolean
-  towers: 0 | 1 | 2
-  stacks: 0 | 1 | 2 | 3
-}
 export type Building = {
   pieces: Piece[]
   solids: Solid[]
@@ -121,50 +84,6 @@ export type Building = {
   covers: number
   /** What it covers, the grounds left out, and how high it reaches, cm. */
   bounds: Box
-}
-
-/** Numbers from 0 to 1 from a seed (mulberry32): the same ones every time. */
-export function random(seed: number) {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-export type Random = () => number
-const pick = <T>(r: Random, from: readonly [T, ...T[]]): T =>
-  from[Math.floor(r() * from.length)] ?? from[0]
-
-/** The choices a seed stands for, whatever the floor. */
-export function styleOf(seed: number): Style {
-  const r = random(seed)
-  const roof = pick(r, ROOFS)
-  return {
-    roof,
-    facade: pick(r, FACADES),
-    palette: pick(r, PALETTES as [Palette, ...Palette[]]),
-    bay: pick(r, [2, 2, 3, 3, 4]),
-    pitch: roof === 'gable' || roof === 'gables' ? pick(r, [1, 2, 2, 4]) : pick(r, [1, 2]),
-    halls: pick(r, [1, 2, 2, 3, 3, 4]),
-    stripe: pick(r, ['none', 'none', 'top', 'second']),
-    front: pick(r, [1, -1]),
-    annex: r() < 0.65,
-    towers: pick(r, [0, 1, 1, 2]),
-    stacks: pick(r, [0, 0, 1, 2, 3]),
-  }
-}
-
-/** A seed for another design: another roof and other colours than `seed`'s. */
-export function nextSeed(seed: number, r: Random = Math.random): number {
-  const was = styleOf(seed)
-  for (;;) {
-    const next = Math.floor(r() * 2 ** 32)
-    const style = styleOf(next)
-    if (style.roof !== was.roof && style.palette !== was.palette) return next
-  }
 }
 
 const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): Box => ({
@@ -271,8 +190,6 @@ export function solidsOf(factory: Factory, boxesOf: (part: Part) => Box[] | unde
   return solids
 }
 
-/** One foundation of a roof across its span: how high its two edges stand over the eaves, cm. */
-type Slope = { a: number; b: number; glass?: boolean }
 /**
  * A part of the building, in foundations: `x0` up to but not including `x1`. Its roof's
  * `slopes` run along `across`; at right angles to that the roof stays the same.
@@ -294,92 +211,6 @@ type Volume = {
 const cell = (n: number) => Math.floor(n / FOUNDATION + 1e-9)
 const cellEnd = (n: number) => Math.ceil(n / FOUNDATION - 1e-9)
 const peak = (v: Volume) => Math.max(0, ...v.slopes.flatMap((s) => [s.a, s.b]))
-
-/** `n` cells in groups as near `size` as they come, wider ones first in the middle's favour. */
-function groups(n: number, size: number): number[] {
-  const k = Math.max(1, Math.round(n / size))
-  const sizes = Array.from({ length: k }, () => Math.floor(n / k))
-  let left = n - Math.floor(n / k) * k
-  // the spare cells from the middle out, in pairs, so the row stays symmetric where it can
-  for (let d = 0; left > 0 && d < k; d++) {
-    for (const i of new Set([Math.floor((k - 1) / 2) - d, Math.ceil((k - 1) / 2) + d])) {
-      if (left > 0 && sizes[i] !== undefined) {
-        sizes[i] += 1
-        left--
-      }
-    }
-  }
-  return sizes
-}
-const gable = (n: number, pitch: number, from = 0): Slope[] =>
-  Array.from({ length: n }, (_, k) => {
-    const top = (i: number) => from + Math.min(i, n - i) * pitch
-    // an odd span has a flat strip of glass for its ridge
-    const flat = n % 2 === 1 && k === (n - 1) / 2
-    return flat ? { a: top(k), b: top(k), glass: true } : { a: top(k), b: top(k + 1) }
-  })
-
-/** A roof over `n` foundations, at most about `most` cm high. */
-function slopesOf(shape: RoofShape, n: number, pitchM: number, most: number): Slope[] {
-  const steepest = (span: number) =>
-    [4, 2, 1].map((m) => m * 100).find((p) => p <= pitchM * 100 && p * span <= most) ?? 100
-  if (shape === 'gable' && n >= 2) return gable(n, steepest(Math.floor(n / 2)))
-  if (shape === 'gables' && n >= 4) {
-    const spans = groups(n, n >= 12 ? 4 : n >= 6 ? 3 : 2)
-    return spans.flatMap((s) => gable(s, steepest(1)))
-  }
-  if (shape === 'sawtooth' && n >= 2) {
-    return groups(n, 2).flatMap((s) => {
-      const up = 400 / s >= 200 ? 200 : 100
-      return Array.from({ length: s }, (_, k) => ({ a: k * up, b: (k + 1) * up }))
-    })
-  }
-  if (shape === 'monitor' && n >= 3) {
-    const middle = Math.max(1, Math.round(n / 3 / 2) * 2 - (n % 2))
-    const side = (n - middle) / 2
-    const up = side * 100 <= most ? 100 : 0
-    const wing = Array.from({ length: side }, (_, k) => ({
-      a: k * up,
-      b: (k + 1) * up,
-    }))
-    const lantern = gable(middle, 100, side * up + STOREY).map((s) => ({
-      ...s,
-      glass: false,
-    }))
-    return [...wing, ...lantern, ...wing.map(({ a, b }) => ({ a: b, b: a })).reverse()]
-  }
-  if (shape === 'stepped' && n >= 5) {
-    const tread = Math.max(1, Math.round(n / 6))
-    const steps = Math.min(2, Math.floor(most / STOREY))
-    return Array.from({ length: n }, (_, k) => {
-      const z = Math.min(steps, Math.floor(Math.min(k, n - 1 - k) / tread)) * STOREY
-      return { a: z, b: z }
-    })
-  }
-  // flat, and spans too narrow for the shape: strips of glass, never at an edge
-  return Array.from({ length: n }, (_, k) => {
-    const m = Math.min(k, n - 1 - k)
-    return { a: 0, b: 0, glass: m > 0 && m % 3 === 1 }
-  })
-}
-
-/** Whether a wall cell is a window: cell `k` of a run of `n`, storey `s` of `storeys`. */
-function glazed(facade: Facade, bay: number, k: number, n: number, s: number, storeys: number) {
-  const m = Math.min(k, n - 1 - k)
-  const top = storeys >= 4 ? storeys - 2 : storeys - 1
-  if (s < 1) return false
-  if (n < 3) return s <= top
-  switch (facade) {
-    case 'tall':
-      return s <= top && m % bay !== 0
-    case 'ribbon':
-      return m >= 1 && s % 2 === 1
-    case 'glazed':
-      return s <= top && (m >= 1 || n < 5)
-    case 'high':
-      return m >= 1 && s >= storeys - 2
-  }
-}
 
 /** The floor cut into halls, each a rectangle around what stands in its stretch of it. */
 function hallsOf(factory: Factory, solids: Solid[], style: Style, r: Random): Volume[] {
@@ -466,9 +297,10 @@ function roofed(halls: Walls[], style: Style, r: Random): Volume[] {
   const flip = r() < 0.3
   return halls.map(({ x0, x1, y0, y1, storeys, floors, busy = false }) => {
     const [w, d] = [x1 - x0, y1 - y0]
+    const roof = busy ? style.ridge : style.roof
     // ridges run the long way; rows of small roofs may run either way
     const long = w >= d ? 'y' : 'x'
-    const rows = style.roof === 'sawtooth' || style.roof === 'gables'
+    const rows = ['sawtooth', 'gables', 'waves', 'shed'].includes(roof)
     const across = rows ? (flip ? long : long === 'y' ? 'x' : 'y') : long
     const n = across === 'x' ? w : d
     // a lower hall's roof stays under the eaves of a taller one beside it
@@ -477,7 +309,7 @@ function roofed(halls: Walls[], style: Style, r: Random): Volume[] {
       .filter((o) => o.x0 <= x1 && x0 <= o.x1 && o.y0 <= y1 && y0 <= o.y1)
       .map((o) => (o.storeys - storeys) * STOREY)
     const most = Math.min(storeys * STOREY * 0.8, 1600, ...over)
-    let slopes = slopesOf(style.roof, n, style.pitch, most)
+    let slopes = slopesOf(roof, n, style.pitch, most)
     if (Math.max(...slopes.flatMap((s) => [s.a, s.b])) > Math.min(Infinity, ...over)) {
       slopes = slopesOf('flat', n, 1, most)
     }
@@ -504,7 +336,7 @@ function splitHalls(split: Split, style: Style, r: Random): Volume[] {
   const at = (n: number) => (split.floors[n] ?? 0) / STOREY
   const tallest = Math.max(...split.halls.map((h) => h.storeys))
   // as high as the halls or well over them: one wall's step leaves no room for their roofs
-  const raised = pick(r, [0, 2, 2, 3])
+  const raised = pick(r, style.pitch === 4 ? [0, 0, 4] : [0, 2, 2, 3])
   const walls = split.halls.map(({ storeys, ...h }) => ({
     ...h,
     storeys: at(storeys),
@@ -531,13 +363,7 @@ export function designBuilding(
   const r = random(seed ^ 0x9e3779b9)
   const F = FOUNDATION
   const pieces: Piece[] = []
-  const add = (
-    kind: PieceKind,
-    tone: Tone,
-    [x, y, z]: [number, number, number],
-    [w, d, h]: [number, number, number],
-    more: Partial<Pick<Piece, 'turn' | 'rise' | 'overhead'>> = {},
-  ) =>
+  const add: Add = (kind, tone, [x, y, z], [w, d, h], more) =>
     pieces.push({
       kind,
       tone,
@@ -652,10 +478,10 @@ export function designBuilding(
       x1: at.x + 2,
       y0: at.y,
       y1: at.y + 2,
-      storeys: towerTop - (style.towers - left) * 2,
+      storeys: towerTop - (style.towers === 4 ? 0 : (style.towers - left) * 2),
       floors: [0],
       across: r() < 0.5 ? 'x' : 'y',
-      slopes: style.roof === 'gable' || style.roof === 'gables' ? gable(2, 400) : gable(2, 0),
+      slopes: gable(2, style.tower === 'cabin' && style.roof.startsWith('gable') ? 400 : 0),
     }
     volumes.push(tower)
     cover(tower)
@@ -686,6 +512,31 @@ export function designBuilding(
         const n = run.length
         // below this the other volume stands against the wall, or its roof does
         const shut = other ? other.storeys * STOREY + peak(other) : 0
+        const outer = !other && v.role === 'hall' && n >= 3
+        const first = run[0]
+        if (!first) continue
+        const [ox, oy] = at(first)
+        const wall: Run = {
+          n,
+          eaves,
+          at: (along, out) =>
+            side.dy
+              ? [ox - F / 2 + along, oy + side.dy * out]
+              : [ox + side.dx * out, oy - F / 2 + along],
+          turn,
+          door: (k) => {
+            const c = run[k]
+            return !!c && doors.has(doorKey(c.x, c.y, side))
+          },
+          level: !peak(v) || (v.slopes[0]?.b === 0 && v.slopes.at(-1)?.a === 0),
+        }
+        // whether another part of the building goes on past each end of the run
+        const past = (c: { x: number; y: number } | undefined, by: 1 | -1) =>
+          !!c && covered.has(side.dy ? key(c.x + by, c.y) : key(c.x, c.y + by))
+        const closed: [boolean, boolean] = [past(first, -1), past(run.at(-1), 1)]
+        // piers that climb all the way are not cut by bands of another colour
+        const band = style.pier === 'fin' ? 'wall' : 'frame'
+        const jutting = outer && style.crown === 'visor' && v.storeys >= 3
         const open = other && (v.role !== 'hall' || other.role === 'hall') ? other.storeys : 0
         run.forEach((c, k) => {
           const door = doors.get(doorKey(c.x, c.y, side))
@@ -699,7 +550,7 @@ export function designBuilding(
               (door === 'dock' && s === 0) || (door === 'main' && s < 2 && s < v.storeys - 1)
             const isGlass =
               v.role === 'tower'
-                ? s > 0 && (k === 0) === side.dx + side.dy > 0
+                ? towerGlass(v, s, (k === 0) === side.dx + side.dy > 0)
                 : door === 'main' ||
                   (v.role === 'annex'
                     ? s === v.storeys - 1 && k % 4 !== 3
@@ -709,7 +560,17 @@ export function designBuilding(
               (style.stripe === 'top' && s === v.storeys - 1) ||
               (style.stripe === 'second' && s === 1 && v.role === 'hall')
             const tone = kind === 'gate' ? 'accent' : s === 0 ? 'base' : striped ? 'accent' : 'wall'
-            add(kind, tone, [x, y, z], [F, 40, STOREY], { turn })
+            // a pointed window is as high as its whole bay: only its top storey has the point
+            const higher =
+              style.pane === 'lancet' &&
+              v.role === 'hall' &&
+              s + 1 < ceiling &&
+              glazed(style.facade, style.bay, k, n, s + 1 - base, ceiling - base)
+            const form = door === 'main' ? 'bars' : higher ? 'jambs' : style.pane
+            add(kind, tone, [x, y, z], [F, 40, STOREY], {
+              turn,
+              ...(kind === 'window' && form && { form }),
+            })
           }
           // bands over the base and at the eaves
           const [bx, by] = at(c, 25)
@@ -719,15 +580,22 @@ export function designBuilding(
             add('beam', 'frame', [bx, by, eaves - 40], [F, 90, 80], { turn })
           }
           for (const f of v.floors) {
-            if (f > open) add('beam', 'frame', [bx, by, f * STOREY - 100], [F, 60, 100], { turn })
+            if (f > open) add('beam', band, [bx, by, f * STOREY - 100], [F, 60, 100], { turn })
           }
           // a flat roof hides behind a parapet
-          if (open < v.storeys && !peak(v))
+          const plain = !outer || style.crown === 'cornice' || style.crown === 'eave'
+          if (jutting) visor(add, wall, k, closed)
+          else if (open < v.storeys && !peak(v) && (plain || style.crown === 'visor'))
             add('wall', 'wall', [x, y, eaves], [F, 40, 100], { turn, overhead: true })
         })
         // pilasters between bays and at the run's ends, symmetric about its middle
         const from = Math.max(open * STOREY, other?.role === 'annex' ? shut : 0)
-        for (let k = 0; k <= n; k++) {
+        const plain = !outer || style.pier === 'pilaster'
+        if (outer) {
+          piers(add, style, wall)
+          crown(add, style, wall, closed)
+        }
+        for (let k = 0; k <= n && plain; k++) {
           const c = run[Math.min(k, n - 1)]
           const end = k === 0 || k === n
           if (!c || from >= eaves || (v.role !== 'hall' && !end)) continue
@@ -757,6 +625,23 @@ export function designBuilding(
       }
     }
     cap(v)
+    if (v.role === 'tower') towerHead(add, style, (v.x0 + 1) * F, (v.y0 + 1) * F, eaves)
+  }
+
+  function towerGlass(v: Volume, s: number, left: boolean) {
+    switch (style.tower) {
+      case 'cabin':
+        return s > 0 && left
+      case 'setback':
+      case 'shaft':
+        return s > 0
+      case 'slab':
+        return s > 0 && s < v.storeys - 2 && left
+      case 'lantern':
+        return s >= v.storeys - 2 || (s > 0 && s % 2 === (left ? 0 : 1))
+      case 'spire':
+        return s === v.storeys - 1 || (s > 0 && s % 3 === 1)
+    }
   }
 
   /** The roof, the walls that fill its ends and the glass where it steps. */
@@ -771,6 +656,7 @@ export function designBuilding(
     const down = alongX ? 180 : 270
     const n = v.slopes.length
     const pane = Math.floor(n / 4)
+    const flats: Flat[] = []
     v.slopes.forEach(({ a, b, glass }, k) => {
       const low = eaves + Math.min(a, b)
       const rise = Math.abs(b - a)
@@ -792,6 +678,8 @@ export function designBuilding(
           rise,
           overhead: true,
         })
+        if (inner && !lit && a === b && k > 0 && k < n - 1)
+          flats.push({ u: k, w, x, y, z: low + 30 })
       }
       for (const end of [from, to]) {
         // half a wall in, so roofs that meet over open halls don't share a plane
@@ -830,6 +718,7 @@ export function designBuilding(
         })
       }
     }
+    if (v.role === 'hall') rooftop(add, style, r, flats, alongX ? 90 : 0)
     // tie beams from wall to wall
     if (v.role !== 'hall') return
     for (let w = from + style.bay; w < to; w += style.bay) {
@@ -840,19 +729,10 @@ export function designBuilding(
     }
   }
 
-  // over the entrance: a canopy on two posts, a sign, taller pillars either side
   const [doorMid, wallY] = [(doorX + doorWidth / 2) * F, (style.front > 0 ? main.y1 : main.y0) * F]
-  const out = style.front
   const portal = doorWidth * F
-  const canopyZ = main.storeys > 2 ? 2 * STOREY : STOREY
-  add('roof', 'accent', [doorMid, wallY + out * 300, canopyZ], [portal + 200, 600, 40])
-  add('beam', 'accent', [doorMid, wallY + out * 60, canopyZ + 100], [portal * 0.7, 40, 180])
-  for (const s of [-1, 1]) {
-    const x = doorMid + s * (portal / 2)
-    add('pillar', 'frame', [x, wallY + out * 60, 0], [200, 200, main.storeys * STOREY + 200])
-    add('pillar', 'frame', [x, wallY + out * 540, 0], [60, 60, canopyZ])
-    add('lamp', 'light', [x, wallY + out * 200, STOREY * 0.75], [40, 40, 80])
-  }
+  const eaves = main.storeys * STOREY
+  entrance(add, style, { x: doorMid, y: wallY, out: style.front, wide: portal, eaves })
   for (const v of halls) {
     for (const side of SIDES) {
       for (const c of edgeCells(v, side)) {
@@ -877,13 +757,29 @@ export function designBuilding(
   for (let i = 0; i < style.stacks; i++) {
     const cx = stackX + 2 * i
     if (cx >= rear.x1 || !isFree(cx, cx + 1, stackY, stackY + 1)) continue
-    const [x, y] = [(cx + 0.5) * F, (stackY + 0.5) * F]
-    add('pillar', 'base', [x, y, 0], [600, 600, STOREY])
-    add('pillar', 'wall', [x, y, STOREY], [400, 400, stackTop - STOREY])
-    add('beam', 'accent', [x, y, stackTop - 2 * STOREY], [440, 440, 200])
-    add('beam', 'frame', [x, y, stackTop - 60], [460, 460, 60])
+    stack(add, style, (cx + 0.5) * F, (stackY + 0.5) * F, stackTop)
     reserved.add(key(cx, stackY))
     standing++
+  }
+
+  // tanks in a row beside a hall that has room for them, a cell away from it
+  const tanks: { x: number; y: number }[] = []
+  if (style.tanks) {
+    const count = 2 + Math.floor(r() * 3)
+    const spots = halls.flatMap((v) =>
+      [v.x0 - 2, v.x1 + 1].flatMap((x) => {
+        const y = Math.floor((v.y0 + v.y1 - count) / 2)
+        return isFree(x - 1, x + 2, y - 1, y + count + 1) ? [{ x, y }] : []
+      }),
+    )
+    const spot = spots[Math.floor(r() * spots.length)]
+    const h = (2 + Math.floor(r() * 3)) * STOREY
+    for (let i = 0; spot && i < count; i++) {
+      const at = { x: spot.x, y: spot.y + i }
+      yardTank(add, (at.x + 0.5) * F, (at.y + 0.5) * F, h)
+      reserved.add(key(at.x, at.y))
+      tanks.push(at)
+    }
   }
 
   // grounds: the floor inside, an apron around everything, a path to the door
@@ -899,6 +795,7 @@ export function designBuilding(
   }
   if (standing)
     for (const k of reserved) if (Number(k.split(',')[1]) === stackY) ground.set(k, 'apron')
+  for (const { x, y } of tanks) around(x, y, 1)
   for (const k of covered.keys()) ground.set(k, 'floor')
   for (let x = doorX; x < doorX + doorWidth; x++)
     for (let k = 0; k < 6; k++) ground.set(key(x, frontY + k * style.front), 'path')
@@ -911,6 +808,24 @@ export function designBuilding(
       const [x, y] = [doorMid + s * (portal / 2 - 60), (frontY + 0.5 + k * style.front) * F]
       add('pillar', 'frame', [x, y, 0], [25, 25, 450])
       add('lamp', 'light', [x, y, 450], [70, 70, 50])
+    }
+  }
+
+  // trees around the yard, and in pairs along the path where the style has many
+  const planted = (x: number, y: number) => !ground.has(key(x, y)) && isFree(x, x + 1, y, y + 1)
+  const wide = [...ground.keys()].map((k) => k.split(',').map(Number))
+  const [gx, gy] = [wide.map(([x = 0]) => x), wide.map(([, y = 0]) => y)]
+  for (let x = Math.min(...gx) - 4; x <= Math.max(...gx) + 4; x++) {
+    for (let y = Math.min(...gy) - 4; y <= Math.max(...gy) + 4; y++) {
+      const avenue =
+        style.trees > 0.08 &&
+        (x === doorX - 1 || x === doorX + doorWidth) &&
+        (y - frontY) * style.front >= 0 &&
+        (y - frontY) * style.front < 6
+      const [chance, dx, dy] = [r(), r() - 0.5, r() - 0.5]
+      if (!planted(x, y) || (!avenue && chance > style.trees)) continue
+      const loose = avenue ? 0 : 400
+      tree(add, r, (x + 0.5) * F + dx * loose, (y + 0.5) * F + dy * loose)
     }
   }
 

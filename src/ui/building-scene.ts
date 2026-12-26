@@ -6,6 +6,8 @@ import {
   BufferGeometry,
   CanvasTexture,
   CircleGeometry,
+  ConeGeometry,
+  CylinderGeometry,
   Color,
   DirectionalLight,
   Euler,
@@ -13,6 +15,7 @@ import {
   Fog,
   Group,
   HemisphereLight,
+  IcosahedronGeometry,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -34,10 +37,11 @@ import {
 } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import type { Building, Palette, Piece, Solid, Tone } from '../core/building'
+import type { Building, Piece, Solid } from '../core/building'
+import type { Palette, Tone } from '../core/styles'
 import { EYES, flyControls } from './fly'
 
-type Texture = Palette['texture'] | 'ribs' | 'slab' | 'grass'
+type Texture = Palette['texture'] | Palette['roofing'] | 'slab'
 /** The scene is in metres, y up: a floor point (x, y, z) in cm is (x, z, y) / 100. */
 const M = 0.01
 const HAZE = '#c9d9e3'
@@ -60,7 +64,12 @@ function block(
   }
   g.translate(x, z, y)
   if (rise) g.computeVertexNormals()
-  // the texture in metres, by the way each face looks
+  return mapped(g)
+}
+
+/** Lays the texture on in metres, by the way each face looks. */
+function mapped(g: BufferGeometry) {
+  const p = g.getAttribute('position')
   const n = g.getAttribute('normal')
   const uv: number[] = []
   for (let i = 0; i < p.count; i++) {
@@ -72,23 +81,155 @@ function block(
   return g
 }
 
+/**
+ * Two tall openings side by side in `w` × `d` × `h` m of wall, pointed at the top unless
+ * `below` another such window: the wall around them, cut into upright strips, and the glass.
+ */
+function lancets(
+  w: number,
+  d: number,
+  h: number,
+  below: boolean,
+): [BufferGeometry, BufferGeometry] {
+  const [half, n] = [w * 0.15, 12]
+  // each side of the point is an arc about the foot of the other side
+  const under = (x: number) =>
+    h - 0.4 + (Math.sqrt(4 * half ** 2 - (half + Math.abs(x)) ** 2) - Math.sqrt(3) * half)
+  const middles = [-w / 4, w / 4]
+  const strips = middles.flatMap((middle) =>
+    Array.from({ length: below ? 0 : n }, (_, i) => {
+      const [a, b] = [((2 * i) / n - 1) * half, ((2 * (i + 1)) / n - 1) * half]
+      const strip = block(b - a, d, 1, [middle + (a + b) / 2, 0, 0])
+      const at = strip.getAttribute('position')
+      for (let k = 0; k < at.count; k++) {
+        const x = at.getX(k) - middle
+        at.setY(k, at.getY(k) > 0.5 ? h : under(Math.abs(x - a) < 1e-4 ? a : b))
+      }
+      strip.computeVertexNormals()
+      return mapped(strip)
+    }),
+  )
+  const side = w / 4 - half
+  const sides = [-1, 1].map((s) => block(side, d, h, [s * (w / 2 - side / 2), 0, 0]))
+  return [
+    mergeGeometries([...sides, block(2 * side, d, h), ...strips]),
+    mergeGeometries(middles.map((x) => block(2 * half, 0.08, h, [x, 0, 0]))),
+  ]
+}
+
+function windowOf(p: Piece, w: number, d: number, h: number): [Tone, BufferGeometry][] {
+  const bar = (wide: number, x: number, deep = 0.8) => block(wide, d * deep, h, [x, 0, 0])
+  const rail = (tall: number, z: number, deep = 1) => block(w, d * deep, tall, [0, 0, z])
+  const glass = block(w - 0.4, 0.08, h - 0.1, [0, 0, 0.05])
+  switch (p.form) {
+    case 'pane':
+      return [
+        [
+          'frame',
+          mergeGeometries([
+            bar(0.12, 0),
+            bar(0.2, 0.1 - w / 2),
+            bar(0.2, w / 2 - 0.1),
+            rail(0.25, 0),
+          ]),
+        ],
+        ['glass', glass],
+      ]
+    case 'bars':
+      return [
+        [
+          'frame',
+          mergeGeometries(
+            [-0.5, -0.3, -0.1, 0.1, 0.3, 0.5].map((k) => bar(0.18, k * (w - 0.18), 1.2)),
+          ),
+        ],
+        [p.tone, rail(0.5, 0)],
+        ['glass', glass],
+      ]
+    case 'slot':
+      return [
+        [
+          p.tone,
+          mergeGeometries([
+            ...[-1, 1].map((s) => block(w * 0.36, d * 1.6, h, [s * w * 0.32, 0, 0])),
+            block(w * 0.28, d, 0.4),
+          ]),
+        ],
+        ['glass', block(w * 0.28, 0.08, h - 0.4, [0, 0, 0.4])],
+      ]
+    case 'lancet':
+    case 'jambs': {
+      const [wall, panes] = lancets(w, d, h, p.form === 'jambs')
+      return [
+        [p.tone, wall],
+        ['frame', mergeGeometries([-0.25, 0.25].map((k) => bar(0.12, k * w, 0.4)))],
+        ['glass', panes],
+      ]
+    }
+    case 'louvre': {
+      const slats = Array.from({ length: 9 }, (_, i) =>
+        block(w, 0.3, 0.09, [0, 0, 0.2 + (i * (h - 0.4)) / 8]),
+      )
+      return [
+        [
+          'wall',
+          mergeGeometries([...slats, bar(0.2, 0.1 - w / 2, 1.1), bar(0.2, w / 2 - 0.1, 1.1)]),
+        ],
+        ['glass', glass],
+      ]
+    }
+  }
+  const bars = [
+    rail(0.45, 0),
+    rail(0.3, h - 0.3),
+    ...[-0.5, -0.25, 0, 0.25, 0.5].map((k) => bar(Math.abs(k) === 0.5 ? 0.5 : 0.14, k * (w - 0.5))),
+    rail(0.12, h / 2, 0.7),
+  ]
+  return [
+    ['frame', mergeGeometries(bars)],
+    ['glass', block(w - 0.4, 0.08, h - 0.6, [0, 0, 0.35])],
+  ]
+}
+
 /** A piece's geometry by tone, its bottom's middle at 0. */
-function shapesOf(p: Piece): [Tone | 'shutter', BufferGeometry][] {
+function shapesOf(p: Piece): [Tone | 'shutter' | 'bark', BufferGeometry][] {
   const [w, d, h, rise] = [p.size.x * M, p.size.y * M, p.size.z * M, p.rise * M]
-  if (p.kind === 'window') {
-    const bars = [
-      block(w, d, 0.45),
-      block(w, d, 0.3, [0, 0, h - 0.3]),
-      ...[-0.5, -0.25, 0, 0.25, 0.5].map((k) =>
-        block(Math.abs(k) === 0.5 ? 0.5 : 0.14, d * 0.8, h, [k * (w - 0.5), 0, 0]),
-      ),
-      block(w, d * 0.7, 0.12, [0, 0, h / 2]),
-    ]
+  if (p.kind === 'plant') {
+    const trunk = new CylinderGeometry(w * 0.05, w * 0.07, h * 0.4, 6).translate(0, h * 0.2, 0)
+    if (p.form === 'round') {
+      // a shrub: its lower half in the ground
+      return [['green', new IcosahedronGeometry(w / 2, 1).scale(1, (h * 2) / w, 1)]]
+    }
+    const crown =
+      p.form === 'cone'
+        ? [0, 1, 2].map((i) =>
+            new ConeGeometry(w * (0.5 - i * 0.11), h * 0.42, 8).translate(
+              0,
+              h * (0.39 + i * 0.2),
+              0,
+            ),
+          )
+        : [
+            [0, 0.66, 0, 0.34],
+            [0.2, 0.52, 0.12, 0.27],
+            [-0.18, 0.55, -0.14, 0.28],
+            [0.02, 0.5, -0.22, 0.24],
+          ].map(([x = 0, y = 0, z = 0, size = 0]) =>
+            new IcosahedronGeometry(size * w, 1).translate(x * w, y * h, z * w),
+          )
     return [
-      ['frame', mergeGeometries(bars)],
-      ['glass', block(w - 0.4, 0.08, h - 0.6, [0, 0, 0.35])],
+      ['bark', trunk],
+      ['green', mergeGeometries(crown)],
     ]
   }
+  if (p.form === 'round' || p.form === 'cone' || p.form === 'spire') {
+    const [top, sides] = p.form === 'round' ? [w / 2, 20] : p.form === 'cone' ? [0, 20] : [0, 4]
+    // a spire's four sides stand along the walls: its corners are further out
+    const foot = p.form === 'spire' ? w / Math.SQRT2 : w / 2
+    const g = new CylinderGeometry(top, foot, h, sides, 1).translate(0, h / 2, 0)
+    return [[p.tone, mapped(p.form === 'spire' ? g.rotateY(Math.PI / 4).toNonIndexed() : g)]]
+  }
+  if (p.kind === 'window') return windowOf(p, w, d, h)
   if (p.kind === 'gate') {
     const slats = Array.from({ length: 8 }, (_, i) =>
       block(w - 1.4, 0.24, h / 8 - 0.06, [0, 0, (i * h) / 8]),
@@ -117,7 +258,7 @@ function shapesOf(p: Piece): [Tone | 'shutter', BufferGeometry][] {
       ['frame', mergeGeometries([...bars, ...ends])],
     ]
   }
-  return [[p.tone, block(w, d, h, [0, 0, 0], rise, p.kind === 'roof')]]
+  return [[p.tone, block(w, d, h, [0, 0, 0], rise, p.kind === 'roof' || p.kind === 'beam')]]
 }
 
 /** A small repeating picture for a surface, light grey so that the tone's colour shows. */
@@ -157,6 +298,38 @@ function paint(kind: Texture): CanvasTexture {
         c.fillRect(i * 32 + (row % 2) * 16 + 1, row * 16 + 1, 30, 14)
       }
     }
+  } else if (kind === 'timber') {
+    for (let i = 0; i < 16; i++) {
+      c.fillStyle = grey(200 + r() * 55)
+      c.fillRect(i * 16, 0, 15, size)
+      c.fillStyle = `rgb(60 40 20 / ${0.05 + r() * 0.08})`
+      c.fillRect(i * 16 + 3 + r() * 8, 0, 1.5, size)
+    }
+    c.fillStyle = grey(120)
+    for (let i = 0; i < 16; i++) c.fillRect(i * 16 + 15, 0, 1, size)
+  } else if (kind === 'stone') {
+    c.fillStyle = grey(180)
+    c.fillRect(0, 0, size, size)
+    for (let row = 0; row < 8; row++) {
+      let x = row % 2 ? -24 : 0
+      while (x < size) {
+        const wide = Math.min(40 + r() * 34, size - x)
+        c.fillStyle = grey(208 + r() * 47)
+        c.fillRect(x + 1, row * 32 + 1, wide - 2, 30)
+        x += wide
+      }
+    }
+  } else if (kind === 'tiles') {
+    for (let row = 0; row < 16; row++) {
+      for (let i = -1; i < 11; i++) {
+        c.fillStyle = grey(195 + r() * 60)
+        c.fillRect(i * 25.6 + (row % 2) * 12.8, row * 16, 24.6, 14.5)
+      }
+    }
+  } else if (kind === 'panel') {
+    c.strokeStyle = 'rgb(70 80 90 / 0.55)'
+    c.lineWidth = 2
+    for (let i = 0; i < 4; i++) c.strokeRect((i % 2) * 128, i < 2 ? 0 : 128, 128, 128)
   } else if (kind === 'metal' || kind === 'ribs') {
     const step = kind === 'ribs' ? 32 : 16
     for (let i = 0; i < size; i += step) {
@@ -181,7 +354,18 @@ function paint(kind: Texture): CanvasTexture {
   const texture = new CanvasTexture(canvas)
   texture.wrapS = texture.wrapT = RepeatWrapping
   // the metres one picture covers
-  const metres = { brick: 4, concrete: 4, metal: 4, ribs: 4, slab: 8, grass: 260 }[kind]
+  const metres = {
+    brick: 4,
+    concrete: 4,
+    metal: 4,
+    panel: 4,
+    timber: 4,
+    stone: 5,
+    ribs: 4,
+    tiles: 4,
+    slab: 8,
+    grass: 260,
+  }[kind]
   texture.repeat.set(1 / metres, 1 / metres)
   texture.colorSpace = SRGBColorSpace
   texture.anisotropy = 8
@@ -319,7 +503,7 @@ export function buildingScene(host: HTMLElement): BuildingScene {
       )
     look()
 
-    const { colours, texture: wall } = building.style.palette
+    const { colours, texture: wall, roofing } = building.style.palette
     const plain = (color: string, map: Texture | null, roughness = 0.85, metalness = 0) =>
       new MeshStandardMaterial({
         color,
@@ -327,15 +511,20 @@ export function buildingScene(host: HTMLElement): BuildingScene {
         metalness,
         map: map && texture(map),
       })
-    const materials: Record<Tone | 'shutter', Material> = {
+    const materials: Record<Tone | 'shutter' | 'bark', Material> = {
       base: plain(colours.base, 'concrete'),
       wall: plain(colours.wall, wall),
       accent: plain(colours.accent, null, 0.6),
       frame: plain(colours.frame, null, 0.55, 0.3),
-      roof: plain(colours.roof, 'ribs', 0.6, 0.25),
+      roof:
+        roofing === 'ribs'
+          ? plain(colours.roof, roofing, 0.6, 0.25)
+          : plain(colours.roof, roofing, 0.95),
       floor: plain(colours.floor, 'slab', 0.8),
       apron: plain(colours.apron, 'slab', 0.95),
       path: plain(colours.path, 'slab', 0.9),
+      green: plain(colours.green, null, 1),
+      bark: plain('#5b4636', null, 1),
       shutter: plain('#9a9ea1', null, 0.5, 0.4),
       light: new MeshBasicMaterial({ color: colours.light }),
       glass: new MeshStandardMaterial({
@@ -354,6 +543,7 @@ export function buildingScene(host: HTMLElement): BuildingScene {
       const k = [
         p.kind,
         p.tone,
+        p.form,
         p.size.x,
         p.size.y,
         p.size.z,

@@ -290,7 +290,8 @@ design at each regenerate ([building.md](building.md)).
 - Done (2026-12-26): the chain split over several halls and storeys, belts
   between them in a spine; one floor on request.
 - Done (2026-12-26): each storey drawn from above, and its build list.
-- Next: more styles.
+- Done (2026-12-26): six styles, each with its own roofs, walls, windows,
+  towers and grounds.
 - Then: pieces as the game's buildables, for the build list and a game mod
   that builds them.
 
