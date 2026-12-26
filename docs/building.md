@@ -83,9 +83,9 @@ on as many belts as carry it. In the spine none can run into another:
 - Each has a lane, shared only where the two don't meet; the spine is as
   wide as its lanes need.
 - On each storey, belts from the halls on the left cross to their lane on
-  the floor, all run along the spine two levels up (4 m), and belts from
-  the right cross two higher: the game's lifts are 4 m high at least
-  ([floor-plan.md](floor-plan.md#not-yet)).
+  the floor, all run along the spine 4 m up, and belts from the right
+  cross 4 m higher: the game's lifts are 4 m high at least
+  ([floor-plan.md](floor-plan.md#levels)).
 - Lifts between storeys stand where foundations meet; belts out of the
   halls are 2 m from there at least.
 
@@ -111,7 +111,8 @@ yards not counted, against the one floor's:
 | 5 Modular Engine, tier 6         | 3,948     | 1,593 to 3,106 |
 | 5 Adaptive Control Unit, tier 10 | 5,256     | 2,189 to 3,364 |
 
-Four storeys save most, two least; on the smallest plan two save nothing.
+These are from before rows got room for lifts and pipes later that day,
+which makes both sides somewhat larger. Four storeys save most, two least; on the smallest plan two save nothing.
 A split takes about 0.2 s for the larger ones. No belt in the spine met
 another item's and no piece met a machine or belt on any of them.
 

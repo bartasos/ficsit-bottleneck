@@ -105,7 +105,7 @@ describe('buildList', () => {
       width: 1600,
       height: 800,
       parts: [{ row }, { row: null }],
-      // up to level 1 at the row edge, 10 m along, a turn, 6 m on, down again
+      // up to level 1, 4 m, at the row edge, 10 m along, a turn, 6 m on, down again
       belts: [
         {
           edge: ore,
@@ -147,14 +147,14 @@ describe('buildList', () => {
   })
 
   it('prices lifts per 2 m of height', () => {
-    expect(entry('lift 1')).toMatchObject({ count: 2, length: 400 })
-    expect(entry('lift 1')?.cost).toEqual([{ itemId: 'Plate', amount: 4 }])
+    expect(entry('lift 1')).toMatchObject({ count: 2, length: 800 })
+    expect(entry('lift 1')?.cost).toEqual([{ itemId: 'Plate', amount: 8 }])
   })
 
   it('counts splitters on trunks and rows, poles where belts turn, the floor’s foundations', () => {
     expect(entry('splitter')).toMatchObject({ count: 3 })
-    // the turn on level 1: a stack of two poles; the pipe runs on the floor without a turn
-    expect(entry('pole')).toMatchObject({ count: 2 })
+    // the turn on level 1: a stack of three poles; the pipe runs on the floor without a turn
+    expect(entry('pole')).toMatchObject({ count: 3 })
     expect(entry('support')).toBeUndefined()
     expect(entry('foundation')).toMatchObject({ count: 2 })
     expect(list.entries.map((e) => e.key)).toEqual([
@@ -170,9 +170,9 @@ describe('buildList', () => {
   it('adds up the cost, most first', () => {
     expect(list.priced).toBe(true)
     expect(list.cost).toEqual([
-      { itemId: 'Plate', amount: 22 },
+      { itemId: 'Plate', amount: 26 },
       { itemId: 'Sheet', amount: 16 },
-      { itemId: 'Concrete', amount: 6 },
+      { itemId: 'Concrete', amount: 8 },
     ])
   })
 
@@ -214,9 +214,9 @@ describe('buildList', () => {
 
     const both = joinLists([storey, list])
     const sum = (key: string) => both.entries.find((e) => e.key === key)
-    expect(sum('lift 1')).toMatchObject({ count: 4, length: 5400 })
+    expect(sum('lift 1')).toMatchObject({ count: 4, length: 5800 })
     expect(both.entries.map((e) => e.key)).toEqual(list.entries.map((e) => e.key))
-    expect(both.cost).toContainEqual({ itemId: 'Plate', amount: 22 + 50 })
+    expect(both.cost).toContainEqual({ itemId: 'Plate', amount: 26 + 50 })
   })
 
   it('names what game data imported before costs were read lacks, without a cost', () => {

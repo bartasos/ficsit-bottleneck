@@ -9,7 +9,7 @@
 
 <script lang="ts">
   import { useSvelteFlow } from '@xyflow/svelte'
-  import { heights, STACK, type Belt, type Factory, type Part } from '../core/factory'
+  import { allLevels, heightOf, heights, type Belt, type Factory, type Part } from '../core/factory'
   import type { Lines } from '../core/graph'
   import { FOUNDATION } from '../core/layout'
   import type { Flow } from '../core/pack'
@@ -47,7 +47,7 @@
   const { fitView } = useSvelteFlow()
   const item = (id: string) => data.index.items.get(id)
   const itemName = (id: string) => item(id)?.name ?? id
-  const to = (l: number) => (l ? `level ${l}, ${metres(l * STACK)} up` : 'the floor')
+  const to = (l: number) => (l ? `level ${l}, ${metres(heightOf(l))} up` : 'the floor')
   const flowsOf = (p: Part) => [...p.node.inputs, ...p.node.outputs]
   const partOf = (id: string) => factory.parts.find((p) => p.node.id === id)
   const length = ({ points }: Belt) =>
@@ -55,10 +55,7 @@
       const p = points[i - 1]
       return p ? n + Math.abs(q.x - p.x) + Math.abs(q.y - p.y) : n
     }, 0)
-  const rises = ({ levels }: Belt) => {
-    const at = [0, ...levels, 0]
-    return at.filter((l, i) => i && l !== at[i - 1]).length
-  }
+  const rises = (b: Belt) => allLevels(b).filter((l, i, at) => i && l !== at[i - 1]).length
   /** Levels, low to high, as spans: "the floor to level 2, 4 m up; level 4, 8 m up". */
   function spans(levels: number[]) {
     const runs: [number, number][] = []
@@ -273,7 +270,7 @@
         </h4>
         <p>{linesLabel(lift.lines).replace(' · ', '')}</p>
         <p class="muted">
-          From {to(lift.low)} to {to(lift.high)}: {metres((lift.high - lift.low) * STACK)}
+          From {to(lift.low)} to {to(lift.high)}: {metres(heightOf(lift.high) - heightOf(lift.low))}
         </p>
       {/if}
     </div>

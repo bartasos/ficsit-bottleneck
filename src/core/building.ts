@@ -3,7 +3,7 @@
  * walls, windows and roofs, an entrance, side buildings and grounds, all drawn from a seed.
  * The floor itself is never changed. Rules in docs/building.md.
  */
-import { STACK, type Factory, type Part } from './factory'
+import { allLevels, heightOf, type Factory, type Part } from './factory'
 import { ATTACHMENT, CARRY, FOUNDATION, tapX, turnedBox, type Row, type RowPort } from './layout'
 import type { Box } from './pack'
 import {
@@ -184,11 +184,13 @@ export function solidsOf(factory: Factory, boxesOf: (part: Part) => Box[] | unde
   }
   for (const b of factory.belts) {
     const kind = b.edge.lines?.kind ?? 'belt'
+    const levels = allLevels(b)
     b.points.forEach((p, i) => {
       const [q, level] = [b.points[i + 1], b.levels[i]]
-      if (q && level !== undefined) run(kind, b.edge.itemId, p, q, level * STACK + CARRY)
-      const [was, next] = [b.levels[i - 1] ?? 0, level ?? 0]
-      if (was !== next) run(kind, b.edge.itemId, p, p, was * STACK + CARRY, next * STACK + CARRY)
+      if (q && level !== undefined) run(kind, b.edge.itemId, p, q, heightOf(level) + CARRY)
+      const [was = 0, next = 0] = [levels[i], levels[i + 1]]
+      if (was !== next)
+        run(kind, b.edge.itemId, p, p, heightOf(was) + CARRY, heightOf(next) + CARRY)
     })
   }
   return solids

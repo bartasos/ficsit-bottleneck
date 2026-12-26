@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { STACK, type Belt, type Part } from '../core/factory'
+  import { heightOf, type Belt, type Part } from '../core/factory'
   import type { Lines } from '../core/graph'
   import type { LoadedPack } from '../state.svelte'
   import BeltLine from './BeltLine.svelte'
@@ -119,7 +119,7 @@
         <button
           aria-pressed={shown === l}
           title="Show only what runs {l
-            ? `on level ${l}, ${metres(l * STACK)} up`
+            ? `on level ${l}, ${metres(heightOf(l))} up`
             : 'on the floor'}"
           onclick={() => (shown = shown === l ? null : l)}
         >
@@ -175,7 +175,7 @@
               />
             </g>
           </svg>
-          A level up, 2 m: drawn up and right, over the lower
+          A level up, 4 m, then 2 m each: drawn up and right, over the lower
         </li>
         <li>
           <svg width="30" height="16" aria-hidden="true">

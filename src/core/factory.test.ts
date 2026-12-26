@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  allLevels,
   beltsAt,
   chooseLevels,
   factoryLayout,
+  heightOf,
   nudge,
   placeAt,
   slideLifts,
@@ -521,6 +523,96 @@ describe('chooseLevels', () => {
     const levels = chooseLevels(crossed, (t) => (route.includes(t) ? route : []))
     expect(route.map((t) => levels.get(t))).toEqual([2, 2, 2])
     expect([levels.get('a'), levels.get('b')]).toEqual([0, 1])
+  })
+})
+
+describe('lifts', () => {
+  const rise = (a: number, b: number) => Math.abs(heightOf(a) - heightOf(b))
+
+  it('takes belts from a line a level up without a lift under 4 m', () => {
+    const upper: RowLine = { ...line('B', 'in', -700), level: 1, z: 500 }
+    const rows = {
+      a: bar(['Ore'], ['A']),
+      b: bar(['Ore'], ['B']),
+      c: bar([], ['C'], [line('A', 'in', -700), upper, line('C', 'out', 700)]),
+      d: bar(['C', 'A', 'B'], ['D']),
+    }
+    for (const count of [1, 2, 3, 5]) {
+      const edges = [
+        ...[edge('a', 'c', 'A'), edge('b', 'c', 'B'), edge('c', 'd', 'C')],
+        ...[edge('a', 'd', 'A'), edge('b', 'd', 'B')],
+      ].map((e): ChainEdge => ({ ...e, lines: { kind: 'belt', mk: 1, count } }))
+      const f = floor(rows, edges)
+      const up = f.belts.filter((b) => b.edge.target === 'c' && b.edge.itemId === 'B')
+      // both lines end at one spot: each belt has its own lift there
+      for (const itemId of ['A', 'B']) {
+        const into = f.belts.filter((b) => b.edge.target === 'c' && b.edge.itemId === itemId)
+        const end = into[0]?.points.at(-1)
+        const needed = into.filter((b) => b.levels.at(-1) !== b.ends?.[1]).length
+        const there = f.lifts.filter((l) => l.itemId === itemId && l.x === end?.x && l.y === end.y)
+        expect([count, itemId, there.length]).toEqual([count, itemId, needed])
+      }
+      expect(up.map((b) => b.ends)).toEqual(Array(count).fill([0, 1]))
+      for (const l of f.lifts) expect(rise(l.low, l.high)).toBeGreaterThanOrEqual(400)
+      for (const b of f.belts)
+        allLevels(b).forEach((l, i, at) => expect(rise(l, at[i + 1] ?? l)).not.toBe(200))
+    }
+  })
+
+  it('meets lines 8 and 12 m up at their height, stacks into them in lanes of their own', () => {
+    const at = (itemId: string, level: number) => ({
+      ...line(itemId, 'in', -700),
+      level,
+      z: 100 + level * 400,
+    })
+    const rows = {
+      a: bar(['Ore'], ['A']),
+      b: bar(['Ore'], ['B', 'E']),
+      c: bar([], ['C'], [at('E', 3), at('A', 2), line('C', 'out', 700)]),
+      d: bar([], ['D'], [at('B', 2), line('D', 'out', 700)]),
+    }
+    const lines = { kind: 'belt' as const, mk: 1, count: 3 }
+    const f = floor(
+      rows,
+      [edge('a', 'c', 'A'), edge('b', 'd', 'B'), edge('b', 'c', 'E')].map((e) => ({ ...e, lines })),
+    )
+    const top = (id: string) => heightOf(f.belts.find((b) => b.edge.id === id)?.ends?.[1] ?? 0)
+    expect([top('a>c>A'), top('b>c>E')]).toEqual([800, 1200])
+    for (const l of f.lifts) expect(rise(l.low, l.high)).toBeGreaterThanOrEqual(400)
+    const lanes = ['a>c>A', 'b>d>B'].map(
+      (id) => f.belts.find((b) => b.edge.id === id)?.points[1]?.x,
+    )
+    expect(new Set(lanes).size).toBe(2)
+  })
+
+  it('keeps a connection off the levels next to its other parts and its ends', () => {
+    // t crosses x on the floor and goes with m on level 1: 2 is free, but 2 m from 1
+    const crossed = new Map([
+      ['x', new Set(['m', 't'])],
+      ['m', new Set(['x', 'y'])],
+      ['y', new Set(['m', 'x'])],
+      ['t', new Set(['x'])],
+    ])
+    for (const ends of [
+      [0, 0],
+      [1, 0],
+    ]) {
+      const levels = chooseLevels(
+        crossed,
+        (t) => (t === 'm' || t === 't' ? ['m', 't'] : []),
+        undefined,
+        () => ends,
+      )
+      const [m = 0, t = 0] = [levels.get('m'), levels.get('t')]
+      for (const [a, b] of [
+        [m, t],
+        ...ends.flatMap((e) => [
+          [e, m],
+          [e, t],
+        ]),
+      ])
+        if (a !== b) expect(rise(a ?? 0, b ?? 0)).toBeGreaterThanOrEqual(400)
+    }
   })
 })
 

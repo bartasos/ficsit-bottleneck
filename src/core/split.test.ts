@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { designBuilding, type Piece, type Solid } from './building'
 import { chain, type Made } from './chain.fixture'
-import type { Point } from './factory'
+import { heightOf, type Point } from './factory'
 import type { Lines } from './graph'
 import { splitFactory, type Split } from './split'
 import type { Box } from './pack'
@@ -186,10 +186,8 @@ describe('splitFactory', () => {
           }
         }
         for (const r of s.risers) expect(r.from <= i && i <= r.to).toBe(true)
-        // lifts are two levels, 4 m, at least
-        for (const { edge, levels } of s.belts)
-          if (edge.id.startsWith('link '))
-            levels.forEach((l, k) => expect(Math.abs(l - (levels[k + 1] ?? l))).not.toBe(1))
+        for (const l of s.lifts)
+          expect(heightOf(l.high) - heightOf(l.low)).toBeGreaterThanOrEqual(400)
       })
     }
   })

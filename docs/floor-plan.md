@@ -205,11 +205,14 @@ marker and lane stands on the 8 m foundation grid.
 
 ## Levels
 
-Belts and pipes stack on **levels** 2 m apart, a stackable pole's step
-([game-data.md](game-data.md#building-geometry)): 0 on the floor up to 4,
-5 high at most, as the user builds them (decided 2026-12-04: up to 5
-high, 3 preferred). Belts on different levels pass over each other and
-share lanes; on one level they must not cross.
+Belts and pipes stack on **levels**: 0 on the floor, 1 is 4 m up, 2 to 4
+are 2 m more each, a stackable pole's step (`heightOf`,
+[game-data.md](game-data.md#building-geometry)). The first is 4 m up as the
+game's lifts are 4 to 48 m high
+([wiki](https://satisfactory.wiki.gg/wiki/Conveyor_Lifts), read
+2026-12-26). They stack 5 high at most, as the user builds them (decided
+2026-12-04: up to 5 high, 3 preferred). Belts on different levels pass over
+each other and share lanes; on one level they must not cross.
 
 - **Parts of a connection,** each on one level: one between two columns
   has one part. One skipping stages or running back has three: from its
@@ -220,9 +223,12 @@ share lanes; on one level they must not cross.
   (passing belts whose spans overlap without nesting cross once, where one
   climbs through the other's band) go when band and channels choose
   apart.
-- **Lifts** where a part changes level: at a row edge, from the line on
-  the floor to its part's level, and at a band's ends, where a belt turns
-  onto it or off it. A line's belts on one level share a lift.
+- **Lifts** where a part changes level: at a row edge, from its line's
+  level (`Belt.ends`: the one nearest to the line's height, `levelOf`) to
+  its part's, and at a band's ends, where a belt turns onto it or off it. A
+  line's belts on one level share a lift. No belt steps between two
+  neighbouring levels above the floor, as that lift would be 2 m
+  (`levelsFor`, `short`); a pipe may, it climbs without a lift.
 - **Stacks:** a line whose belts leave it (or enter it) on several levels
   has them one over another along its trunk from the row edge, the way
   the user stacks belts on poles: its splitters (one per level but one)
@@ -256,21 +262,23 @@ share lanes; on one level they must not cross.
   How big a lift stands is not in the export (its `mClearanceData` is
   empty), so only a belt through its very spot counts.
 - **Choosing levels:** the floor is laid out with every part on the floor;
-  where belts cross gives a graph of parts that must not share a level.
-  It is coloured one part at a time (DSatur, `chooseLevels`): next, the
-  part whose crossed neighbours already take the most levels, then the
-  most crossed; it takes the level where it crosses fewest of them, when
-  even up to 2 before 3 and 4, then its connection's other parts' level
-  (one lift fewer), then the lowest. Coloured one at a time, a connection
-  can end up on three levels (Ethylene Gas: 2, then the floor, then 4),
-  each change a lift. So then a connection whose parts took different
-  levels moves all of them to one, the level where they cross fewest
-  (up to 2 before 3 and 4, then the lowest), if they cross no more there.
-  Lanes are then packed level by level, which moves belts, so the
-  crossings found on that floor join the graph and it is coloured again:
-  up to six rounds, stopping at none left. The
-  floor kept is the one with fewest crossings, then the lowest stacks,
-  the smallest area, the fewest lifts. The drag preview colours once.
+  where belts cross gives a graph of parts that must not share a level. It
+  is coloured one part at a time (DSatur, `chooseLevels`): next, the part
+  whose crossed neighbours already take the most levels, then the most
+  crossed; it takes the level where it crosses fewest of them, when even up
+  to 2 before 3 and 4, then its connection's other parts' level (one lift
+  fewer), then the lowest. Coloured one at a time, a connection can end up
+  on three levels (Ethylene Gas: 2, then the floor, then 4), each change a
+  lift. So then a connection whose parts took different levels moves all of
+  them to one, the level where they cross fewest (up to 2 before 3 and 4,
+  then the lowest), if they cross no more there. Lanes are then packed
+  level by level, which moves belts, so the crossings found on that floor
+  join the graph and it is coloured again: up to six rounds, stopping at
+  none left. With belts' lifts kept at 4 m (2026-12-26) the Factory tab has
+  7 crossings on Modular Engine, 1 on Motor and none on Adaptive Control
+  Unit. The floor kept is the one with fewest crossings, then the lowest
+  stacks, the smallest area, the fewest lifts. The drag preview colours
+  once.
 
 The Modular Engine plan of 2026-12-04: 54 rows over 22 stages and 119
 connections. On 1,088 × 288 m (136 × 36 foundations), 2 crossings left;
@@ -332,19 +340,19 @@ buildings themselves, and their cost, are in the Summary.
   building's higher ones count as several, chained.
 - **Splitters, mergers, junctions:** one per building on each line, and
   the floor's on trunks.
-- **Poles and supports,** an estimate: a stack wherever a belt turns on
-  one level, and every 48 m (6 foundations, under a belt's 56 m) along a
-  straight stretch, on a grid so stacked belts share it; as many as the
-  top belt's level + 1. Pipes on supports, belts on poles, apart even at
-  one spot. Row lines hang on their splitters; a row line a level up has
-  no poles counted.
+- **Poles and supports,** an estimate: a stack wherever a belt turns on one
+  level, and every 48 m (6 foundations, under a belt's 56 m) along a
+  straight stretch, on a grid so stacked belts share it; as many as the 2 m
+  steps up to the top belt, + 1. Pipes on supports, belts on poles, apart
+  even at one spot. Row lines hang on their splitters; a row line a level
+  up has no poles counted.
 
-On Modular Engine (tier 6, the floor above): 4,896 foundations; belts
-Mk.1 to Mk.4 9,563, 4,909, 3,571 and 179 m; 173 lifts, 706 m; 13,849 m of
-Pipeline Mk.1; 169 splitters, 161 mergers, 110 junctions; 996 poles and
-776 supports. The foundations' 9,792 Concrete is most of the 13,336.
-Connections kept on one level need fewer lifts but taller poles along
-them: before that, 852 poles.
+On Modular Engine (tier 6, the floor above, levels 2 m apart then): 4,896
+foundations; belts Mk.1 to Mk.4 9,563, 4,909, 3,571 and 179 m; 173 lifts,
+706 m; 13,849 m of Pipeline Mk.1; 169 splitters, 161 mergers, 110
+junctions; 996 poles and 776 supports. The foundations' 9,792 Concrete is
+most of the 13,336. Connections kept on one level need fewer lifts but
+taller poles along them: before that, 852 poles.
 
 **A finished building** has a list per [storey](building.md#splitting-the-chain),
 and one of all storeys (`joinLists`). Its foundations are the halls' floors
@@ -397,11 +405,11 @@ band, as loops do. Placing parts freely would need a general router.
 - **The last crossings:** a few are left on one level (2 on the Modular
   Engine plan), marked with rings; the order of lanes in a channel is not
   searched. Not a goal in itself ([crossings](#the-floor)).
-- **Lifts under 4 m:** levels are 2 m apart and a lift may go up one, but
-  the game's lifts are 4 to 48 m high
-  ([wiki](https://satisfactory.wiki.gg/wiki/Conveyor_Lifts), read
-  2026-12-26). The spine of a generated building keeps to that; the floor
-  plan and the halls don't yet.
+- **Two lines at one spot:** a row's two belt lines on one side end over
+  one another, so the lift from the lower one can stand in the upper one's
+  belt. In a building's storeys these are ringed as lifts in a belt's way
+  (0 to 21 a storey on four SF+ plans, seeds 1 to 6); the Factory tab draws
+  the two lines apart and doesn't show most of them.
 - **Lift sizes:** a lift is drawn 2 m square at its point; only belts
   through that point count against it, and a stack's splitters and lifts
   at a row edge share one spot in the drawing.
