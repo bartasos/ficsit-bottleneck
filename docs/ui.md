@@ -6,7 +6,8 @@ which the user is happy with — but **dark**.
 ## Direction
 
 - **Dark only** for now (`color-scheme: dark` in `src/app.css`). Colours are
-  still written with `light-dark()` ([svelte.md](svelte.md)).
+  still written with `light-dark()` ([svelte.md](svelte.md)). Svelte Flow's
+  style follows the system's scheme, so its canvases are told to inherit.
 - **Accent:** FICSIT yellow-orange for the primary action, selection and
   rate pills; everything else neutral greys.
 - Clean and dense, not decorative: small type on cards, clear numbers,
@@ -310,24 +311,34 @@ zoom. "Regenerate" gives another design, kept with the plan, so Undo brings
 the last one back; "Look inside" takes the roofs off, and the numbers beside
 it all over that storey, with the recipes standing on it listed below; "One
 floor" keeps the floor plan as it is, with the building around it; "Fit"
-brings the camera back to the front. The line beside them gives the design's
-number, colours, roof, halls, size and the foundations it covers against the
-floor plan's. Machines are plain orange boxes, belts and pipes in their
-item's colour. It is drawn again only when something moves or changes.
-three.js loads the first time the tab opens; without WebGL the tab says so.
+brings the camera back to the front. "From above" swaps the 3D view for the
+storey's floor drawn as in the Factory tab (`FactoryFloor.svelte` with a
+`storey`), to look at only: hall outlines, the spine's floor, and the lifts
+to other storeys as squares, ▲ to or from above, ▼ below, hollow where one
+passes; a belt picked says what it leads to and on which storey. The view
+stays when the storey changes, as all share one corner. The line beside them
+gives the design's number, colours, roof, halls, size and the foundations it
+covers against the floor plan's. Machines are plain orange boxes, belts and
+pipes in their item's colour. It is drawn again only when something moves or
+changes. three.js loads the first time the tab opens; without WebGL the tab
+says so.
 
-**Build list** ([floor-plan.md](floor-plan.md#build-list)): what the
-floor takes besides its buildings, one row each with the game's name:
+**Build list** ([floor-plan.md](floor-plan.md#build-list),
+`BuildList.svelte`): "Floor plan" or, unless the building keeps to one
+floor, "Building by storey" (`StoreyLists.svelte`): all storeys or one. What
+the floor takes besides its buildings, one row each with the game's name:
 foundations, belts and pipes by Mk in m, lifts by Mk as how many · their
 height in m, splitters, mergers, junctions, poles and supports; below, the
 build cost per item with its icon, most first, as the Summary lists the
-buildings'. A short note says how belts and poles are counted and that
-the buildings are in the Summary. Game data without costs: the counts,
-and a note to import the game folder again. Each entry has a tick box
-for building along: a ticked one is struck through and muted, and "Tick
-what you have built: 3 of 21" counts them. Ticks are kept with the plan
-(`built`, by entry: "belt 3", "pole"), shared and undone like any edit,
-and stay when the amounts change.
+buildings'. A short note says how belts and poles are counted and that the
+buildings are in the Summary. Game data without costs: the counts, and a
+note to import the game folder again. Each entry has a tick box for building
+along: a ticked one is struck through and muted, and "Tick what you have
+built: 3 of 21" counts them. Ticks are kept with the plan (`built`, by
+entry: "belt 3", "pole"; a building's by design and storey too, "7/2/belt
+3", as another design has other storeys, and a tick under "All" ticks each
+storey's), shared and undone like any edit, and stay when the amounts
+change.
 
 ## Node card
 

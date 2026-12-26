@@ -17,6 +17,8 @@ export type BuildList = { entries: BuildEntry[]; cost: Cost[]; priced: boolean }
 
 /** Belts, pipes and lifts cost their price per this much length or height, rounded up. */
 const PER = 200
+/** One lift reaches this high (the wiki's Conveyor Lifts); a higher one is several, chained. */
+const TALLEST = 4800
 /** Poles at least this far apart along a straight belt: whole foundations, under a belt's 56 m. */
 const SPAN = 6 * FOUNDATION
 /** The game's names, for game data that doesn't name them. */
@@ -42,6 +44,10 @@ const ORDER = [
 
 type Floor = Pick<Factory, 'belts' | 'lifts' | 'joints' | 'width' | 'height'> & {
   parts: { row: Row | null }[]
+  /** How many foundations, where the floor is not its whole rectangle. */
+  foundations?: number
+  /** Lifts to other floors, `height` cm. */
+  risers?: { itemId: string; lines: Lines | null; height: number }[]
 }
 
 /**
@@ -96,7 +102,10 @@ export function buildList(
   const attachment = (kind: 'belt' | 'pipe', split: boolean): Fitting =>
     kind === 'pipe' ? 'junction' : split ? 'splitter' : 'merger'
 
-  fitting('foundation', Math.ceil(floor.width / FOUNDATION) * Math.ceil(floor.height / FOUNDATION))
+  fitting(
+    'foundation',
+    floor.foundations ?? Math.ceil(floor.width / FOUNDATION) * Math.ceil(floor.height / FOUNDATION),
+  )
 
   for (const { row } of floor.parts) {
     if (!row) continue
@@ -171,28 +180,57 @@ export function buildList(
     })
   }
   // a pipe rises as pipe, not on a lift
-  for (const l of floor.lifts) {
-    const height = (l.high - l.low) * STACK
-    if (kindOf(l.itemId, l.lines) === 'belt') lift(l.lines, height)
-    else run('pipe', l.lines, height)
+  const rises = floor.lifts.map((l) => ({ ...l, height: (l.high - l.low) * STACK }))
+  for (const l of [...rises, ...(floor.risers ?? [])]) {
+    const { height } = l
+    if (kindOf(l.itemId, l.lines) === 'belt') {
+      for (let left = height; left > 0; left -= TALLEST) lift(l.lines, Math.min(left, TALLEST))
+    } else run('pipe', l.lines, height)
   }
   for (const j of floor.joints) fitting(attachment(kindOf(j.itemId, null), j.split), 1)
   for (const [key, top] of columns) fitting(key.startsWith('belt') ? 'pole' : 'support', top + 1)
 
-  const order = (key: string) => ORDER.indexOf(key.split(' ')[0] ?? '')
-  const mk = (key: string) => Number(key.split(' ')[1] ?? 0)
-  const entries = [...tally.values()]
-    .sort((a, b) => order(a.key) - order(b.key) || mk(a.key) - mk(b.key))
-    .map(({ units, price, ...e }) => ({
-      ...e,
-      cost: (price ?? []).map((c) => ({ itemId: c.itemId, amount: c.amount * units })),
-    }))
-  const cost = new Map<string, number>()
-  for (const c of entries.flatMap((e) => e.cost))
-    cost.set(c.itemId, (cost.get(c.itemId) ?? 0) + c.amount)
+  const entries = [...tally.values()].sort(byKey).map(({ units, price, ...e }) => ({
+    ...e,
+    cost: (price ?? []).map((c) => ({ itemId: c.itemId, amount: c.amount * units })),
+  }))
   return {
     entries,
-    cost: [...cost].sort(([, a], [, b]) => b - a).map(([itemId, amount]) => ({ itemId, amount })),
+    cost: sum(entries.flatMap((e) => e.cost)),
     priced: [...tally.values()].every((t) => t.price),
+  }
+}
+
+/** Entries in the list's order: by kind, then Mk. */
+function byKey(a: { key: string }, b: { key: string }) {
+  const order = (key: string) => ORDER.indexOf(key.split(' ')[0] ?? '')
+  const mk = (key: string) => Number(key.split(' ')[1] ?? 0)
+  return order(a.key) - order(b.key) || mk(a.key) - mk(b.key)
+}
+
+/** Costs added up by item, most first. */
+function sum(costs: Cost[]): Cost[] {
+  const by = new Map<string, number>()
+  for (const c of costs) by.set(c.itemId, (by.get(c.itemId) ?? 0) + c.amount)
+  return [...by].sort(([, a], [, b]) => b - a).map(([itemId, amount]) => ({ itemId, amount }))
+}
+
+/** Several floors' lists as one. */
+export function joinLists(lists: BuildList[]): BuildList {
+  const by = new Map<string, BuildEntry>()
+  for (const e of lists.flatMap((l) => l.entries)) {
+    const was = by.get(e.key)
+    by.set(e.key, {
+      ...e,
+      count: e.count + (was?.count ?? 0),
+      length: e.length + (was?.length ?? 0),
+      cost: sum([...(was?.cost ?? []), ...e.cost]),
+    })
+  }
+  const entries = [...by.values()].sort(byKey)
+  return {
+    entries,
+    cost: sum(entries.flatMap((e) => e.cost)),
+    priced: lists.every((l) => l.priced),
   }
 }

@@ -24,6 +24,8 @@ export type Part = Place & {
   y: number
   width: number
   height: number
+  /** Turned 180° about its middle, with the hall it stands in (split.ts). */
+  turned?: boolean
 }
 /**
  * A belt or pipe between parts, as the points it runs through, cm, and the level of each

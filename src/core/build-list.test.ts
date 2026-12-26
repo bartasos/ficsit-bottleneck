@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildList } from './build-list'
+import { buildList, joinLists } from './build-list'
 import type { ChainEdge, Lines } from './graph'
 import type { Row } from './layout'
 import type { DataPack, Item } from './pack'
@@ -196,6 +196,26 @@ describe('buildList', () => {
     )
     const of = (key: string) => split.entries.find((e) => e.key === key)?.length
     expect([of('belt 2'), of('belt 1')]).toEqual([400, 400 + 600 + 600])
+  })
+
+  it('counts a storey’s own foundations and its lifts to others, chained every 48 m', () => {
+    const floor = { width: 1600, height: 1600, parts: [], belts: [], lifts: [], joints: [] }
+    const risers = [
+      { itemId: 'Ore', lines: belt, height: 5000 },
+      { itemId: 'Gas', lines: null, height: 1200 },
+    ]
+    const storey = buildList({ ...floor, foundations: 3, risers }, pack, items, linesOf)
+    const of = (key: string) => storey.entries.find((e) => e.key === key)
+    expect(of('foundation')).toMatchObject({ count: 3 })
+    expect(of('lift 1')).toMatchObject({ count: 2, length: 5000 })
+    expect(of('lift 1')?.cost).toEqual([{ itemId: 'Plate', amount: 50 }])
+    expect(of('pipe 1')).toMatchObject({ length: 1200 })
+
+    const both = joinLists([storey, list])
+    const sum = (key: string) => both.entries.find((e) => e.key === key)
+    expect(sum('lift 1')).toMatchObject({ count: 4, length: 5400 })
+    expect(both.entries.map((e) => e.key)).toEqual(list.entries.map((e) => e.key))
+    expect(both.cost).toContainEqual({ itemId: 'Plate', amount: 22 + 50 })
   })
 
   it('names what game data imported before costs were read lacks, without a cost', () => {

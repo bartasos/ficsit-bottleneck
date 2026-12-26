@@ -19,8 +19,9 @@
 <script lang="ts">
   import { itemColour } from './colours.svelte'
 
-  type Props = { row: Row; letters?: boolean }
-  let { row, letters = true }: Props = $props()
+  /** `joined`: belts meet the lines where they are; those drawn further out are led there. */
+  type Props = { row: Row; letters?: boolean; joined?: boolean }
+  let { row, letters = true, joined = false }: Props = $props()
 </script>
 
 {#snippet strand(origins: number[], length: number)}
@@ -91,6 +92,19 @@
       y1={drawnY(l)}
       x2={row.bounds.x1}
       y2={fold.y - drawnY(l)}
+    />
+  {/each}
+{/if}
+{#if joined}
+  {#each row.lines.filter((l) => l.level) as l (l)}
+    {@const x = l.direction === 'in' ? 0 : row.bounds.x1}
+    <line
+      class="line lifted {l.kind}"
+      style:--c={itemColour(l.itemId)}
+      x1={x}
+      y1={l.y}
+      x2={x}
+      y2={drawnY(l)}
     />
   {/each}
 {/if}

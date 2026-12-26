@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { STACK, type Belt } from '../core/factory'
+  import { STACK, type Belt, type Part } from '../core/factory'
   import type { Lines } from '../core/graph'
   import type { LoadedPack } from '../state.svelte'
   import BeltLine from './BeltLine.svelte'
@@ -11,11 +11,14 @@
    * What the floor plan's belts and pipes carry, and the tiers they come in. `top`: the
    * last Mk of each kind. Hovering an item lights its lines (`hovered`), a click pins it
    * (`pinned`); `paused` stops the dashes moving; `shown`: the one level shown, null for
-   * all. `clashes`: whether a lift stands in a belt's way somewhere.
+   * all. `clashes`: whether a lift stands in a belt's way
+   * somewhere; `risers`: whether any lift goes to another storey.
    */
   type Props = {
     belts: Belt[]
+    parts: Part[]
     clashes: boolean
+    risers: boolean
     data: LoadedPack
     top: { belt: number; pipe: number }
     hovered: string | null
@@ -25,7 +28,9 @@
   }
   let {
     belts,
+    parts,
     clashes,
+    risers,
     data,
     top,
     hovered = $bindable(),
@@ -37,10 +42,17 @@
   const kindOf = (itemId: string) =>
     data.index.items.get(itemId)?.form === 'solid' ? ('belt' as const) : ('pipe' as const)
   type Entry = { itemId: string; kind: 'belt' | 'pipe'; ratePerMin: number; lines: Lines | null }
+  // a connection's lines are belts of their own; its rate counts once, and so does what runs
+  // on from one connection into the next, as between a building's halls
+  const counted = $derived.by(() => {
+    const first = belts.filter((b) => b.line === 0)
+    const made = new Set(parts.map((p) => p.node.id))
+    const ends = new Set(first.map((b) => b.edge.target))
+    return first.filter(({ edge: { source } }) => made.has(source) || !ends.has(source))
+  })
   const entries = $derived.by(() => {
     const by = new Map<string, Entry>()
-    // a connection's lines are belts of their own; its rate counts once
-    for (const { edge } of belts.filter((b) => b.line === 0)) {
+    for (const { edge } of counted) {
       const got = by.get(edge.itemId)
       const mk = (l: Lines | null) => l?.mk ?? 0
       by.set(edge.itemId, {
@@ -178,6 +190,15 @@
           </svg>
           One item's belts stacked at a row edge, how many
         </li>
+        {#if risers}
+          <li>
+            <svg width="30" height="16" aria-hidden="true">
+              <rect class="badge" x="8" y="1" width="14" height="14" rx="3" />
+              <text x="15" y="12">▲</text>
+            </svg>
+            Lift to or from a storey above; ▼ one below; hollow: it passes
+          </li>
+        {/if}
         {#if clashes}
           <li>
             <svg width="30" height="16" aria-hidden="true">

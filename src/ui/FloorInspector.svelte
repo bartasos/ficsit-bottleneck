@@ -21,6 +21,7 @@
    * The floor plan's find box, and what is `picked` on it, described. Finding a recipe picks
    * its row; finding an item pins it (`pinned`), as the legend does; either zooms to it.
    * `name`: a part's name as its label shows it; `linesOf`: the belts or pipes a rate needs.
+   * `beyond`: in words, what a belt that ends at no part comes from or goes to.
    */
   type Props = {
     factory: Factory
@@ -28,6 +29,7 @@
     reasons: Map<string, string>
     name: (p: Part) => string
     linesOf: (itemId: string, rate: number) => Lines | null
+    beyond?: (id: string, side: 'source' | 'target') => string
     picked: Pick | null
     pinned: string | null
   }
@@ -37,6 +39,7 @@
     reasons,
     name,
     linesOf,
+    beyond,
     picked = $bindable(),
     pinned = $bindable(),
   }: Props = $props()
@@ -149,9 +152,10 @@
   {/if}
 {/snippet}
 
-{#snippet link(id: string)}
+{#snippet link(id: string, side: 'source' | 'target')}
   {@const p = partOf(id)}
-  {#if p}<button class="link" onclick={() => go(id)}>{name(p)}</button>{:else}?{/if}
+  {#if p}<button class="link" onclick={() => go(id)}>{name(p)}</button>{:else}{beyond?.(id, side) ??
+      '?'}{/if}
 {/snippet}
 
 <!-- one side of the belts picked: its row, or each with what it brings or takes -->
@@ -159,7 +163,7 @@
   {@const many = new Set(on.map((b) => b.edge[side])).size > 1}
   {#each many ? on : on.slice(0, 1) as b (b.edge.id)}
     <div>
-      {@render link(b.edge[side])}
+      {@render link(b.edge[side], side)}
       {#if many}
         <span class="muted">· {rate(b.edge.ratePerMin, item(b.edge.itemId)?.form)}</span>
       {/if}
@@ -244,9 +248,9 @@
         <p>{rate(e.ratePerMin, form)}{linesLabel(e.lines)}</p>
         <dl>
           <dt>From</dt>
-          <dd>{@render link(e.source)}</dd>
+          <dd>{@render link(e.source, 'source')}</dd>
           <dt>To</dt>
-          <dd>{@render link(e.target)}</dd>
+          <dd>{@render link(e.target, 'target')}</dd>
           <dt>Length</dt>
           <dd>
             {metres(Math.round(length(belt) / 100) * 100)}{(e.lines?.count ?? 1) > 1

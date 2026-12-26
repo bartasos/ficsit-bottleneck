@@ -68,13 +68,23 @@ on as many belts as carry it. In the spine none can run into another:
 - Each has a lane, shared only where the two don't meet; the spine is as
   wide as its lanes need.
 - On each storey, belts from the halls on the left cross to their lane on
-  level 0, all run along the spine on level 1, belts from the right cross
-  on level 2.
+  the floor, all run along the spine two levels up (4 m), and belts from
+  the right cross two higher: the game's lifts are 4 m high at least
+  ([floor-plan.md](floor-plan.md#not-yet)).
 - Lifts between storeys stand where foundations meet; belts out of the
   halls are 2 m from there at least.
 
 The spine has a floor on a storey where belts run on it, left open where
 a lift goes through.
+
+**Each storey from above** (`Split.storeys`) has the shape of a floor plan
+(`Factory`), so the Factory tab's drawing and the build list take it as it
+is. All its halls and the spine are on it, in cm from one corner that all
+storeys share. On top of a floor plan it has its floor (`halls`, `slabs`)
+and the lifts to other storeys (`risers`). A part in a hall left of the
+spine is `turned`. A belt that goes to another deck ends at an id of its
+own instead of a part's; `Split.through` says what it comes from and goes
+to.
 
 With the default game data (2026-12-26, seeds 1 to 6), foundations covered,
 yards not counted, against the one floor's:
@@ -121,9 +131,8 @@ own.
 
 ## Not yet
 
-- **A drawing of each deck from above,** and a build list for a split
-  building: both the Factory tab and the build list are the one floor's.
 - Parts moved by hand on the floor plan don't carry over to a split.
 - Halls apart from the spine, joined by bridges.
 - More styles; keeping parts of a design while the rest changes.
-- Pieces as the game's buildables, for a build list and the game mod.
+- Pieces as the game's buildables, for the game mod and the build list,
+  which leaves out walls, roofs, windows and columns.
