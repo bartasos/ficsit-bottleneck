@@ -287,8 +287,8 @@ building, then recipe.
   the belt or pipe joining the two lines out at the row's end.
 - **Lines list:** letter, item, in or out, the whole row's rate with the
   belt or pipe for it ("2× Mk.5" when one isn't enough), the tier each
-  building's share needs when slower, and for a line a level up "4 m up,
-  fed down by lifts" (a belt) or "stacked above the line below" (a pipe).
+  building's share needs when slower, and for a line over another "4 m up,
+  fed down by lifts" (a belt) or "over the line below, 3.75 m up" (a pipe).
 - A recipe that can't be laid out says why: no footprint read
   for its building, no ports read, or too few ports for the recipe. A
   plan used as a building points to its own floor plan.

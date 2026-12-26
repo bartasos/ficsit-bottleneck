@@ -1,7 +1,14 @@
 <svelte:options namespace="svg" />
 
 <script module lang="ts">
-  import { ATTACHMENT, FOUNDATION, type Row, type RowLine } from '../core/layout'
+  import {
+    ATTACHMENT,
+    FOUNDATION,
+    tapX,
+    type Row,
+    type RowLine,
+    type RowPort,
+  } from '../core/layout'
 
   /** px per cm in the Rows list: 7 px a metre. The marks below are sized for it. */
   export const SCALE = 0.07
@@ -24,7 +31,7 @@
   let { row, letters = true, joined = false }: Props = $props()
 </script>
 
-{#snippet strand(origins: number[], length: number)}
+{#snippet strand(origins: number[], ports: RowPort[], length: number)}
   {#each origins as o, i (i)}
     {#each row.outline as b, j (j)}
       <rect
@@ -36,11 +43,11 @@
         rx={px(3)}
       />
     {/each}
-    {#each row.ports as p (p.name)}
+    {#each ports as p (p.name)}
       {@const x = o + p.position.x}
       {#if p.line}
         {@const size = ATTACHMENT[p.line.kind]}
-        {@const turn = o + (p.bend ?? p.position.x)}
+        {@const turn = o + tapX(p)}
         <polyline
           class="feeder {p.line.kind}"
           style:--c={itemColour(p.line.itemId)}
@@ -72,13 +79,14 @@
   {/each}
 {/snippet}
 
-{@render strand(row.origins, row.bounds.x1)}
+{@render strand(row.origins, row.ports, row.bounds.x1)}
 {#if row.fold}
   {@const fold = row.fold}
   <!-- the second half: the first turned 180° about the line fold.y -->
   <g transform="translate(0 {fold.y}) scale(-1 -1)">
     {@render strand(
       fold.origins.map((o) => -o),
+      fold.ports,
       -row.bounds.x1,
     )}
   </g>

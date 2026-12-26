@@ -165,6 +165,17 @@ function faults(l: Layout, m: Machine): string[] {
     use(k.from.part, k.from.port)
     use(k.to.part, k.to.port)
   }
+  // splitters, mergers and junctions stand clear of each other
+  const fittings = l.parts.filter((p) => p.recipe === undefined)
+  const half = (id: string) => (id.startsWith('junction') ? 120 : 200)
+  fittings.forEach((a, i) => {
+    for (const b of fittings.slice(i + 1)) {
+      const room = half(a.id) + half(b.id)
+      const [x, y] = [a.position.x - b.position.x, a.position.y - b.position.y].map(Math.abs)
+      const z = Math.abs(a.position.z - b.position.z)
+      if ((x ?? 0) < room && (y ?? 0) < room && z < 200) out.push(`${a.id} in ${b.id}`)
+    }
+  })
   for (const e of l.ends) {
     if (!close(at(e.part, e.port).position, e.position)) out.push(`end ${e.part}`)
     use(e.part, e.port)
@@ -246,8 +257,10 @@ describe('rowFile', () => {
     expect(lifts.map((k) => [k.itemId, ...k.path.map((p) => p.position.z)])).toEqual(
       Array(3).fill(['Coal', 500, 100]),
     )
-    // folded, the two halves' splitters would touch
-    expect(reason(assembler, ['Ore', 'Coal'], ['Ingot'], 8)).toContain('no room for a belt')
+    // folded, the halves' ports face each other with the items swapped: shared splitters
+    const long = layout(assembler, ['Ore', 'Coal'], ['Ingot'], 8)
+    expect(faults(long, assembler)).toEqual([])
+    expect(long.parts.filter((p) => p.id.startsWith('splitter'))).toHaveLength(8)
   })
 
   it('turns the feeder of a side port to its line', () => {
@@ -255,8 +268,7 @@ describe('rowFile', () => {
       [IN, port('Output0', 'belt', 'out', [300, 300, 100], [1, 0])],
       [-300, 300, -500, 500],
     )
-    // a 2 m column leaves 1 m to the line's splitter: too tight for a belt's 2 m turn
-    expect(reason(sideways, ['Ore'], ['Ingot'], 2)).toContain('no room to turn')
+    expect(faults(layout(sideways, ['Ore'], ['Ingot'], 2), sideways)).toEqual([])
     const recessed = machine(
       [IN, port('Output0', 'belt', 'out', [200, 100, 100], [1, 0])],
       [-300, 300, -500, 500],
@@ -271,7 +283,7 @@ describe('rowFile', () => {
     ])
   })
 
-  it('runs pipes at their ports’ height, and refuses lines that would meet', () => {
+  it('runs pipes at their ports’ height, or climbing over what stands there', () => {
     const washer = (z: number) =>
       machine([IN, OUT, port('Pipe', 'pipe', 'in', [0, -380, z], [0, -1])], [-400, 400, -500, 500])
     const l = layout(washer(375), ['Ore', 'Water'], ['Ingot'], 3)
@@ -279,7 +291,29 @@ describe('rowFile', () => {
     expect(l.parts.filter((p) => p.id.startsWith('junction')).map((p) => p.position.z)).toEqual([
       375, 375, 375,
     ])
-    expect(reason(washer(175), ['Ore', 'Water'], ['Ingot'], 3)).toContain('run into each other')
+    // 2 m up over the splitters, in two bends
+    const low = layout(washer(175), ['Ore', 'Water'], ['Ingot'], 3)
+    expect(faults(low, washer(175))).toEqual([])
+    const climbs = low.links.filter((k) => k.path.length > 2)
+    expect(climbs.map((k) => k.path.map((p) => p.position.z))).toEqual(
+      Array(3).fill([375, 275, 175]),
+    )
+  })
+
+  it('climbs straight up between the bends of a pipe over two belt lines', () => {
+    const mixer = machine(
+      [
+        port('Input0', 'belt', 'in', [-300, -300, 100], [0, -1]),
+        port('Input1', 'belt', 'in', [0, -300, 100], [0, -1]),
+        port('Pipe', 'pipe', 'in', [300, -300, 175], [0, -1]),
+        OUT,
+      ],
+      [-500, 500, -500, 500],
+    )
+    const l = layout(mixer, ['Ore', 'Coal', 'Water'], ['Ingot'], 2)
+    expect(faults(l, mixer)).toEqual([])
+    const [climb] = l.links.filter((k) => k.path.length > 2)
+    expect(climb?.path.map((p) => p.position.z)).toEqual([775, 575, 375, 175])
   })
 
   it('leaves the recipe out where the game has none', () => {

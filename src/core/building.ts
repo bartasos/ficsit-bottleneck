@@ -4,7 +4,7 @@
  * The floor itself is never changed. Rules in docs/building.md.
  */
 import { STACK, type Factory, type Part } from './factory'
-import { ATTACHMENT, FOUNDATION, LEVEL, turnedBox, type Row } from './layout'
+import { ATTACHMENT, CARRY, FOUNDATION, tapX, turnedBox, type Row, type RowPort } from './layout'
 import type { Box } from './pack'
 import {
   crown,
@@ -90,8 +90,8 @@ const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: num
   min: { x: Math.min(x0, x1), y: Math.min(y0, y1), z: Math.min(z0, z1) },
   max: { x: Math.max(x0, x1), y: Math.max(y0, y1), z: Math.max(z0, z1) },
 })
-/** Belts and pipes run this high over their level, cm. */
-const CARRY = 100
+/** How far from its port a lift stands, cm, or a pipe that climbs. */
+const CLIMB = 100
 /** Half a belt's width, cm; a pipe is drawn as thick. */
 const HALF = 60
 
@@ -126,6 +126,7 @@ export function solidsOf(factory: Factory, boxesOf: (part: Part) => Box[] | unde
     const boxes = read ? (row.turn ? read.map(turnedBox) : read) : [row.footprint]
     const strand = (
       origins: number[],
+      ports: RowPort[],
       length: number,
       place: (x: number, y: number) => { x: number; y: number },
     ) => {
@@ -138,36 +139,39 @@ export function solidsOf(factory: Factory, boxesOf: (part: Part) => Box[] | unde
             ...box(p.x, q.x, p.y, q.y, b.min.z, b.max.z),
           })
         }
-        for (const p of row.ports) {
+        for (const p of ports) {
           if (!p.line) continue
-          const turn = o + (p.bend ?? p.position.x)
-          const z = p.line.level * LEVEL + CARRY
+          const turn = o + tapX(p)
+          const { y, z } = p.line
           const [a, b] = [place(o + p.position.x, p.position.y), place(turn, p.position.y)]
-          const c = place(turn, p.line.y)
+          const c = place(turn, y)
           if (p.bend !== null) run(p.kind, p.line.itemId, a, b, p.position.z)
-          run(p.kind, p.line.itemId, b, c, p.position.z)
-          if (Math.abs(z - p.position.z) > 40) run(p.kind, p.line.itemId, c, c, z, p.position.z)
+          // a lift, or a pipe's climb, stands next to the port
+          const d = place(turn, p.position.y + Math.sign(y) * CLIMB)
+          run(p.kind, p.line.itemId, b, d, p.position.z)
+          if (Math.abs(z - p.position.z) > 40) run(p.kind, p.line.itemId, d, d, z, p.position.z)
+          run(p.kind, p.line.itemId, d, c, z)
         }
       }
       for (const l of row.lines) {
-        const z = l.level * LEVEL + CARRY
         const inset = (Math.sign(length) * ATTACHMENT[l.kind]) / 2
-        run(l.kind, l.itemId, place(inset, l.y), place(length - inset, l.y), z)
+        run(l.kind, l.itemId, place(inset, l.y), place(length - inset, l.y), l.z)
       }
     }
     const at = (x: number, y: number) => ({ x: part.x + x, y: part.y + y - row.bounds.y0 })
-    strand(row.origins, row.bounds.x1, at)
+    strand(row.origins, row.ports, row.bounds.x1, at)
     const fold = row.fold
     if (!fold) return
     // the second half: the first turned 180° about the line fold.y
     strand(
       fold.origins.map((o) => -o),
+      fold.ports,
       -row.bounds.x1,
       (x, y) => at(-x, fold.y - y),
     )
     for (const l of row.lines.filter((l) => Math.sign(l.y) !== Math.sign(fold.y))) {
       const x = row.bounds.x1 - ATTACHMENT[l.kind] / 2
-      run(l.kind, l.itemId, at(x, l.y), at(x, fold.y - l.y), l.level * LEVEL + CARRY)
+      run(l.kind, l.itemId, at(x, l.y), at(x, fold.y - l.y), l.z)
     }
   }
   for (const part of factory.parts) {
