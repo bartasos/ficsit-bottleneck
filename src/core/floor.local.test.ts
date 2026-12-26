@@ -8,7 +8,7 @@ import { loadKraken } from './import/game-files/kraken'
 import { nodeFiles } from './import/game-files/node-files'
 import { readPorts } from './import/game-files/ports'
 import { importKdata } from './import/kdata'
-import { rowLayout, type Row, type RowLine } from './layout'
+import { rowLayout, type Row } from './layout'
 import type { Port } from './pack'
 import { planChain } from './planner'
 
@@ -18,9 +18,6 @@ import { planChain } from './planner'
 const dir = process.env.SATISFACTORY_DIR
 const KDATA = 'local-data/ProductionModeler.kdata'
 const PORTS = 'local-data/ports-read.json'
-
-// where the UI draws a line a level up (RowShape's drawnY), so belts meet it there
-const lineY = (l: RowLine) => l.y + Math.sign(l.y || 1) * l.level * (12 / 0.07)
 
 /** Lifts where a connection changes level between row edges, and at row edges. */
 function lifts(f: Factory) {
@@ -71,7 +68,7 @@ test.skipIf(!dir || !existsSync(KDATA))(
     }
     const stages = floorStages(graph, rows)
     const t0 = performance.now()
-    const f = factoryLayout(graph, rows, { lineY, stages })
+    const f = factoryLayout(graph, rows, { stages })
     const ms = Math.round(performance.now() - t0)
     const high = (b: Factory['belts'][number]) => Math.max(...b.levels)
     const firsts = f.belts.filter((b) => b.line === 0)

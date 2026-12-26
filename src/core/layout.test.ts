@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Lines } from './graph'
-import { rowLayout, type Row } from './layout'
+import { endsOf, rowLayout, type Row } from './layout'
 import type { Box, Item, Machine, Port, Recipe } from './pack'
 
 const item = (id: string, form: Item['form'] = 'solid'): Item => ({
@@ -202,6 +202,10 @@ describe('rowLayout', () => {
       ['Oil', -1020, 2],
       ['Slag', 720, 0],
     ])
+    // room for where the floor's belts meet the three lines, 2 m apart
+    const ends = [...endsOf(r).values()]
+    expect(Math.min(...ends)).toBeLessThan(-1220)
+    expect(r.bounds.y0).toBe(Math.min(...ends))
   })
 
   it('folds a row longer than 48 m in two across its input line', () => {

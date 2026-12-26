@@ -3,13 +3,21 @@
   import { canWriteLayouts, rowFile } from '../core/layout-file'
   import { linesAt, type ChainGraph, type ChainNode } from '../core/graph'
   import { factoryLayout, floorStages, type Floor, type Part, type Place } from '../core/factory'
-  import { ATTACHMENT, CARRY, FOUNDATION, rowLayout, type Row, type RowLine } from '../core/layout'
+  import {
+    ATTACHMENT,
+    CARRY,
+    endsOf,
+    FOUNDATION,
+    rowLayout,
+    type Row,
+    type RowLine,
+  } from '../core/layout'
   import type { LoadedPack } from '../state.svelte'
   import BuildList from './BuildList.svelte'
   import { download } from './download'
   import FactoryFloor from './FactoryFloor.svelte'
   import { linesLabel, metres, percent, rate } from './format'
-  import RowShape, { code, drawnY, px, SCALE } from './RowShape.svelte'
+  import RowShape, { code, px, SCALE } from './RowShape.svelte'
 
   /**
    * `graph`: the chain recipe by recipe, without modules. `floor`: the parts moved by hand,
@@ -72,13 +80,9 @@
   )
   // dagre's stages once per chain: a part moved by hand only routes the belts again
   const stages = $derived(floorStages(graph, laidOut))
-  const factory = $derived(factoryLayout(graph, laidOut, { lineY: drawnY, floor, stages }))
-  // the building has heights, so its belts meet the rows' lines where they are, not where
-  // the drawing from above moves them
-  const standing = $derived(factoryLayout(graph, laidOut, { floor, stages }))
+  const factory = $derived(factoryLayout(graph, laidOut, { floor, stages }))
   const preview = (id: string, place: Place) =>
     factoryLayout(graph, laidOut, {
-      lineY: drawnY,
       floor: { ...floor, [id]: place },
       stages,
       quick: true,
@@ -131,7 +135,8 @@
   // room for the line letters
   const MARGIN = px(18)
   function view(row: Row) {
-    const out = row.lines.map((l) => drawnY(l) + Math.sign(l.y) * ATTACHMENT[l.kind])
+    const ends = endsOf(row)
+    const out = row.lines.map((l) => (ends.get(l) ?? l.y) + Math.sign(l.y) * ATTACHMENT[l.kind])
     const ys = row.fold ? [...out, ...out.map((y) => (row.fold?.y ?? 0) - y)] : out
     const y0 = Math.min(row.bounds.y0, ...ys) - px(6)
     const y1 = Math.max(row.bounds.y1, ...ys) + px(6)
@@ -193,7 +198,7 @@
     {:else if tab === 'building'}
       {#await import('./BuildingView.svelte') then { default: BuildingView }}
         <BuildingView
-          factory={standing}
+          {factory}
           {graph}
           rows={laidOut}
           {linesOf}

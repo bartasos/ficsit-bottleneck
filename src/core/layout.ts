@@ -71,6 +71,42 @@ const STEP = 200
 export const RADIUS = 200
 /** Half a pipe's width, a little more than drawn in the game. */
 const PIPE = 65
+/** Room for one belt's lift: line ends this far apart don't stand in one another's way, cm. */
+const APART = 200
+
+/** How high belts go at a line's end: from the lowest to the highest, cm, as `RowLine.z`. */
+export type Climb = { low: number; high: number }
+/**
+ * Where belts meet each line at its row's end, across the row. Lines on a side run over one
+ * another, so there some jog outward until all stand apart: the innermost first, one whose
+ * `climbs` keep clear of the lines that have to pass its spot; the upper one when even.
+ */
+export function endsOf(
+  row: Pick<Row, 'lines'>,
+  climbs: (line: RowLine) => Climb = ({ z }) => ({ low: z, high: z }),
+): Map<RowLine, number> {
+  const ends = new Map<RowLine, number>()
+  for (const s of [1, -1]) {
+    const left = row.lines.filter((l) => (l.y < 0 ? -1 : 1) === s).sort((a, b) => b.z - a.z)
+    const spots: number[] = []
+    const hits = (l: RowLine) => {
+      const { low, high } = climbs(l)
+      const passes = (o: RowLine) => o.direction === l.direction && s * o.y < s * l.y + APART
+      return left.filter((o) => o !== l && passes(o) && low <= o.z && o.z <= high).length
+    }
+    while (left.length) {
+      const next = left.reduce((best, l) => (hits(l) < hits(best) ? l : best))
+      let y = s * next.y
+      for (const spot of spots.sort((a, b) => a - b))
+        if (Math.abs(spot - y) < APART) y = spot + APART
+      spots.push(y)
+      ends.set(next, s * y)
+      left.splice(left.indexOf(next), 1)
+    }
+  }
+  return ends
+}
+
 /** The shortest belt and pipe the game builds, cm (wiki). */
 export const SHORTEST = { belt: 50, pipe: 100 }
 // ponytail: one 2 m column per side feeder; "4Blast furnace all inputs output" feeds two
@@ -261,8 +297,8 @@ export function rowLayout(
     const bounds = {
       x0: 0,
       x1: count * pitch,
-      y0: -reach(footprint, lines, -1),
-      y1: reach(footprint, lines, 1),
+      y0: -reachOfEnds(footprint, lines, -1),
+      y1: reachOfEnds(footprint, lines, 1),
     }
     return {
       count,
@@ -280,7 +316,8 @@ export function rowLayout(
   }
   // both ways round; the row that takes less room wins, then the one with fewer belts
   // squeezed between buildings (pipes bend easier), then the unturned one
-  const area = (r: Row) => (r.bounds.x1 - r.bounds.x0) * (r.bounds.y1 - r.bounds.y0)
+  const area = (r: Row) =>
+    r.bounds.x1 * (reach(r.footprint, r.lines, 1) + reach(r.footprint, r.lines, -1))
   const squeezed = (r: Row) => r.ports.filter((p) => p.bend !== null && p.kind === 'belt').length
   const [plain, sideways] = [place(0), place(90)]
   const better = area(sideways) - area(plain) || squeezed(sideways) - squeezed(plain)
@@ -351,6 +388,9 @@ const reach = (footprint: Box, lines: RowLine[], s: 1 | -1) =>
     s * (s > 0 ? footprint.max.y : footprint.min.y),
     ...lines.map((l) => s * l.y + HALF_ATTACHMENT[l.kind]),
   )
+/** `reach`, with room for the lines' ends led apart. */
+const reachOfEnds = (footprint: Box, lines: RowLine[], s: 1 | -1) =>
+  Math.max(reach(footprint, lines, s), ...[...endsOf({ lines }).values()].map((y) => s * y))
 const inFoundations = (b: Row['bounds']) => ({
   x: Math.ceil((b.x1 - b.x0) / FOUNDATION - 1e-9),
   y: Math.ceil((b.y1 - b.y0) / FOUNDATION - 1e-9),
@@ -388,8 +428,8 @@ function folded(row: Row): Row {
   const facing = faced({ ...row, ports }, new Set(moved.values()), start, (half - rest) * row.pitch)
   if (!facing) return row
   const [first, second] = [Math.max(0, -facing.shift), Math.max(0, facing.shift)]
-  const y0 = -reach(row.footprint, lines, -1)
-  const y1 = reach(row.footprint, lines, 1)
+  const y0 = -reachOfEnds(row.footprint, lines, -1)
+  const y1 = reachOfEnds(row.footprint, lines, 1)
   const bounds = {
     x0: 0,
     x1: Math.max(first + half * row.pitch, second + rest * row.pitch),

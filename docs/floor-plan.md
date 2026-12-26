@@ -167,6 +167,11 @@ marker and lane stands on the 8 m foundation grid.
 - **A connection** leaves its source's line to the right, runs up or down
   a lane in the next channel and enters its target's line. The space right
   of a short row is free: rows of a column never share a y range.
+- **Row edges:** a row's lines on one side run one over another, so where
+  the floor's belts meet them they jog outward along the row's edge until
+  they stand 2 m apart (`endsOf`), clear for a lift each. The upper line
+  stays and the lower one passes under it, or the other way round where
+  the upper one's belts come down. A row's bounds keep room for it.
 - **Splitters and mergers:** connections leaving the same line on the
   same level share a trunk from its end, at the line's height, and each
   turns off at its own lane through a splitter; the farthest has none, the
@@ -274,11 +279,20 @@ each other and share lanes; on one level they must not cross.
   then the lowest), if they cross no more there. Lanes are then packed
   level by level, which moves belts, so the crossings found on that floor
   join the graph and it is coloured again: up to six rounds, stopping at
-  none left. With belts' lifts kept at 4 m (2026-12-26) the Factory tab has
-  7 crossings on Modular Engine, 1 on Motor and none on Adaptive Control
-  Unit. The floor kept is the one with fewest crossings, then the lowest
-  stacks, the smallest area, the fewest lifts. The drag preview colours
-  once.
+  none left. The floor kept is the one with fewest crossings and lifts in
+  a belt's way together, then the lowest stacks, the smallest area, the
+  fewest lifts. The drag preview colours once.
+- **Two tries:** the rounds run first with no belt below its line where
+  another line of the row runs under it, so nothing comes down in that
+  line's way; if that leaves crossings or lifts in the way, again with any
+  level. The first does best on small floors, the second on big ones. On
+  the default game data (2026-12-26), crossings + lifts in a belt's way:
+
+  | Floor                 | Lines at one spot | Lines led apart |
+  | --------------------- | ----------------- | --------------- |
+  | Motor                 | 1 + 13            | 5 + 0           |
+  | Modular Engine        | 5 + 38            | 18 + 5          |
+  | Adaptive Control Unit | 1 + 29            | 6 + 0           |
 
 The Modular Engine plan of 2026-12-04: 54 rows over 22 stages and 119
 connections. On 1,088 × 288 m (136 × 36 foundations), 2 crossings left;
@@ -402,21 +416,19 @@ band, as loops do. Placing parts freely would need a general router.
   floor; stacking parts of it is theirs to do. A generated
   [building](building.md#splitting-the-chain) splits the chain on its own
   (2026-12-26).
-- **The last crossings:** a few are left on one level (2 on the Modular
-  Engine plan), marked with rings; the order of lanes in a channel is not
+- **The last crossings:** a few are left on one level (18 on Modular
+  Engine, [Levels](#levels)), marked with rings; the order of lanes in a channel is not
   searched. Not a goal in itself ([crossings](#the-floor)).
-- **Two lines at one spot:** a row's two belt lines on one side end over
-  one another, so the lift from the lower one can stand in the upper one's
-  belt. In a building's storeys these are ringed as lifts in a belt's way
-  (0 to 21 a storey on four SF+ plans, seeds 1 to 6); the Factory tab draws
-  the two lines apart and doesn't show most of them.
+- **The last faults in a building:** most storeys have no crossing and no
+  lift in a belt's way; on three SF+ plans, seeds 1 to 6, 3 in
+  all are the most on one storey. They are ringed, and left to the user.
 - **Lift sizes:** a lift is drawn 2 m square at its point; only belts
   through that point count against it, and a stack's splitters and lifts
   at a row edge share one spot in the drawing.
 - **Choosing ports** (looked at 2026-12-04, not done): a row's lines on
   one side stand at the same spot, a level apart (see [A row](#a-row)),
   so which item takes which port only picks which line is on the floor
-  and moves where a belt meets the row by one line's drawn gap. The three
+  and moves where a belt meets the row by 2 m. The three
   buildings with ports of one kind facing different ways have them as
   mirror images. No smaller floor to win, and at most the crossings at a
   row edge.

@@ -11,11 +11,10 @@
 
   /**
    * A part of the floor plan: a row of buildings, or a marker for anything else. `note`
-   * follows the name on its label: how many buildings, or a marker's rate. `joined`: as
-   * RowShape's.
+   * follows the name on its label: how many buildings, or a marker's rate.
    */
   type Props = {
-    data: { part: Part; name: string; note: string; title: string; joined: boolean }
+    data: { part: Part; name: string; note: string; title: string }
   }
   let { data }: Props = $props()
 
@@ -41,7 +40,7 @@
     aria-hidden="true"
   >
     {#if part.row}
-      <RowShape row={part.row} letters={false} joined={data.joined} />
+      <RowShape row={part.row} ends={part.ends} letters={false} />
     {:else}
       <rect
         class="marker {part.node.kind}"
