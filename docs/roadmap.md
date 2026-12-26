@@ -281,6 +281,20 @@ blueprint anyway.
 
 **Done when:** a solved chain can be built from its floor plan.
 
+### M11 — Finished buildings ▶ current
+
+The planned floor as a finished, good-looking factory building, a new
+design at each regenerate ([building.md](building.md)).
+
+- Done (2026-12-26): one style, drawn in 3D around the floor plan as it is.
+- Next: a plan split over several halls and storeys (allowed by the user
+  2026-12-26), more styles.
+- Then: pieces as the game's buildables, for the build list and a game mod
+  that builds them.
+
+**Done when:** regenerating a real plan keeps giving buildings worth
+building.
+
 ## Later / ideas
 
 - **Waiting on export data** (KModelerExporter marks these unsupported or

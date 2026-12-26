@@ -980,6 +980,8 @@
           onmove={(floor) => (plan.floor = floor)}
           built={plan.built ?? []}
           onbuilt={(built) => (plan.built = built)}
+          design={plan.design ?? null}
+          ondesign={(design) => (plan.design = design)}
         />
       {:else}
         <div class="table">

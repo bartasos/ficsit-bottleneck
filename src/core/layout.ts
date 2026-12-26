@@ -71,7 +71,8 @@ const turned = (p: Port): Port => ({
   position: { x: -p.position.y, y: p.position.x, z: p.position.z },
   facing: { x: -p.facing.y, y: p.facing.x, z: p.facing.z },
 })
-const turnedBox = (b: Box): Box => ({
+/** A box turned 90° with its building, as `Row.turn` says. */
+export const turnedBox = (b: Box): Box => ({
   min: { x: -b.max.y, y: b.min.x, z: b.min.z },
   max: { x: -b.min.y, y: b.max.x, z: b.max.z },
 })

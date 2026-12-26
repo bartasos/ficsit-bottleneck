@@ -28,6 +28,7 @@ hands out the default game data
 | **Cloudflare Workers** (static assets)  | Hosting           | Free, deploys from GitHub on push ([build.md](build.md#deploy)); a Durable Object in the same Worker relays shared plans                 |
 | **Cloudflare KV**                       | Default game data | Free without a payment card (R2 asks for one), one command uploads it; holds the pack in parts under its 25 MiB a value                  |
 | **Yjs**                                 | Shared plans      | A CRDT: edits from several people merge in every browser alike, so the relay only stores and passes on updates                           |
+| **three.js** (`three`)                  | 3D view           | Draws the finished building ([building.md](building.md)); instancing keeps thousands of pieces cheap. Loaded when its tab first opens    |
 | **Wrangler**                            | Worker tooling    | Runs the relay locally (`wrangler dev`) and deploys the Worker; pinned so local and Cloudflare builds use the same version               |
 
 Plain Vite + Svelte, **not SvelteKit**: one page, no routing, no server
