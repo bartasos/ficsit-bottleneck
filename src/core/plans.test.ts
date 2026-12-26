@@ -123,6 +123,7 @@ describe('plan file', () => {
     hand,
     floor: { 'r:Plate': { column: 2, rank: 0.5 } },
     built: ['foundation', 'belt 1'],
+    design: 4_000_000_000,
     stamp: { Plate: { name: 'Plate', hash: 'x1' } },
   }
 
@@ -140,6 +141,12 @@ describe('plan file', () => {
     const file = JSON.parse(planFile(plan))
     delete file.plan.built
     expect(readPlanFile(JSON.stringify(file), 'b').built).toEqual([])
+  })
+
+  it('reads a file saved before buildings were designed without a design', () => {
+    const file = JSON.parse(planFile(plan))
+    delete file.plan.design
+    expect(readPlanFile(JSON.stringify(file), 'b').design).toBeNull()
   })
 
   it('reads a file saved before alternates were chosen without them, or as all', () => {
@@ -192,6 +199,7 @@ describe('shared plan', () => {
         'clock',
         'clocks',
         'counts',
+        'design',
         'embeds',
         'floor',
         'hand',

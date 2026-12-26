@@ -50,7 +50,8 @@ game export file ──► importer ──► data pack ──► plan ──►
    A plan may also hold a chain drawn by hand (`hand`, `src/core/hand.ts`):
    its nodes, where they are, and their links; the parts of the floor
    plan the user moved by hand (`floor`); and the build list's entries
-   ticked as built (`built`).
+   ticked as built (`built`); and the seed of its finished building
+   (`design`).
 4. The **solver** derives the chain — recipes, rates, machine counts,
    clock, power — from plan + data pack ([planner.md](planner.md)). Only
    the plan is saved; the chain is solved again whenever the plan opens.

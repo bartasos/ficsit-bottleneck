@@ -129,7 +129,7 @@ replaces the game data before it, so there is no game data picker.
 ## Floor plan
 
 "Floor plan", the third view next to Graph and Table, draws the chain
-seen from above, in three tabs. The rules are in
+in four tabs: three seen from above, one in 3D. The rules are in
 [floor-plan.md](floor-plan.md). When the game data has no footprints or
 no ports at all yet, it shows only a note to import the game folder
 (again).
@@ -291,6 +291,17 @@ building, then recipe.
 - A recipe that can't be laid out says why: no footprint read
   for its building, no ports read, or too few ports for the recipe. A
   plan used as a building points to its own floor plan.
+
+**Building** ([building.md](building.md)): the floor inside a finished
+factory building, in 3D (`BuildingView.svelte`, `building-scene.ts`). Drag
+turns it, the right button moves it, the wheel zooms to the pointer.
+"Regenerate" gives another design, kept with the plan, so Undo brings the
+last one back; "Look inside" takes the roofs off; "Fit" brings the camera
+back to the front. The line beside them gives the design's number, colours,
+roof, halls and size. Machines are plain orange boxes, belts and pipes in
+their item's colour. It is drawn again only when something moves or
+changes. three.js loads the first time the tab opens; without WebGL the
+tab says so.
 
 **Build list** ([floor-plan.md](floor-plan.md#build-list)): what the
 floor takes besides its buildings, one row each with the game's name:

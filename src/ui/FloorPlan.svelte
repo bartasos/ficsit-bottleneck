@@ -11,7 +11,8 @@
 
   /**
    * `graph`: the chain recipe by recipe, without modules. `floor`: the parts moved by hand,
-   * changed through `onmove`; `built`: the build list's entries ticked, through `onbuilt`.
+   * changed through `onmove`; `built`: the build list's entries ticked, through `onbuilt`;
+   * `design`: the finished building's seed, through `ondesign`.
    */
   type Props = {
     graph: ChainGraph
@@ -21,8 +22,10 @@
     onmove: (floor: Floor | null) => void
     built: string[]
     onbuilt: (built: string[]) => void
+    design: number | null
+    ondesign: (design: number) => void
   }
-  let { graph, data, tier, floor, onmove, built, onbuilt }: Props = $props()
+  let { graph, data, tier, floor, onmove, built, onbuilt, design, ondesign }: Props = $props()
 
   type RecipeNode = Extract<ChainNode, { kind: 'recipe' }>
   const machineOf = (n: RecipeNode) => data.index.machines.get(n.recipe.machineIds[0] ?? '')
@@ -52,6 +55,9 @@
   // dagre's stages once per chain: a part moved by hand only routes the belts again
   const stages = $derived(floorStages(graph, laidOut))
   const factory = $derived(factoryLayout(graph, laidOut, { lineY: drawnY, floor, stages }))
+  // the building has heights, so its belts meet the rows' lines where they are, not where
+  // the drawing from above moves them
+  const standing = $derived(factoryLayout(graph, laidOut, { floor, stages }))
   const preview = (id: string, place: Place) =>
     factoryLayout(graph, laidOut, {
       lineY: drawnY,
@@ -95,7 +101,7 @@
   )
   const noFootprints = $derived(!data.pack.machines.some((m) => m.footprint))
   const noPorts = $derived(!data.pack.machines.some((m) => m.ports))
-  let tab = $state<'factory' | 'rows' | 'build'>('factory')
+  let tab = $state<'factory' | 'building' | 'rows' | 'build'>('factory')
   const build = $derived(buildList(factory, data.pack, data.index.items, linesOf))
   const done = $derived(build.entries.filter((e) => built.includes(e.key)).length)
   const tick = (key: string) =>
@@ -148,6 +154,7 @@
   {:else}
     <div class="tabs">
       <button class:active={tab === 'factory'} onclick={() => (tab = 'factory')}>Factory</button>
+      <button class:active={tab === 'building'} onclick={() => (tab = 'building')}>Building</button>
       <button class:active={tab === 'rows'} onclick={() => (tab = 'rows')}>Rows</button>
       <button class:active={tab === 'build'} onclick={() => (tab = 'build')}>Build list</button>
     </div>
@@ -167,6 +174,12 @@
         onmove={(id, place) => onmove({ ...$state.snapshot(floor), [id]: place })}
         onreset={() => onmove(null)}
       />
+    {:else if tab === 'building'}
+      {#await import('./BuildingView.svelte') then { default: BuildingView }}
+        <BuildingView factory={standing} {data} seed={design ?? 1} onseed={ondesign} />
+      {:catch}
+        <p class="warn">The 3D view did not load: check the connection and open the tab again.</p>
+      {/await}
     {:else if tab === 'build'}
       <div class="rows">
         <p class="muted">
