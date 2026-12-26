@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { designBuilding, nextSeed, type RoofShape } from '../core/building'
+  import { designBuilding } from '../core/building'
   import type { Factory, Part } from '../core/factory'
   import type { ChainGraph, ChainNode, Lines } from '../core/graph'
   import { FOUNDATION, type Row } from '../core/layout'
   import type { Box } from '../core/pack'
   import { splitFactory } from '../core/split'
+  import { nextSeed, type RoofShape, type StyleName } from '../core/styles'
   import type { LoadedPack } from '../state.svelte'
   import type { BuildingScene } from './building-scene'
   import { itemColour } from './colours.svelte'
@@ -53,6 +54,19 @@
     monitor: 'raised lantern roof',
     stepped: 'stepped roof',
     flat: 'flat roof with skylights',
+    vault: 'vaulted roof',
+    waves: 'waving roof',
+    butterfly: 'butterfly roof',
+    shed: 'roofs sloping one way',
+    basilica: 'high nave over lower aisles',
+  }
+  const STYLE: Record<StyleName, string> = {
+    works: 'Brick-and-steel works',
+    deco: 'Art deco',
+    frame: 'Steel frame and glass',
+    raw: 'Brutalist concrete',
+    garden: 'Timber and green roofs',
+    gothic: 'Industrial gothic',
   }
   const about = $derived.by(() => {
     if (!building) return ''
@@ -67,7 +81,7 @@
     const ground = split
       ? ` It covers ${building.covers} foundations; the floor plan's one floor is ${flat}.`
       : ''
-    return `${building.style.palette.name}, ${ROOF[building.style.roof]}, ${halls}: ${metres(w)} × ${metres(d)}, ${w / FOUNDATION} × ${d / FOUNDATION} foundations, ${metres(max.z)} high.${ground}`
+    return `${STYLE[building.style.name]}, ${building.style.palette.name}: ${ROOF[building.style.roof]}, ${halls}, ${metres(w)} × ${metres(d)}, ${w / FOUNDATION} × ${d / FOUNDATION} foundations, ${metres(max.z)} high.${ground}`
   })
 
   let host = $state<HTMLDivElement>()

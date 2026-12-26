@@ -59,7 +59,7 @@ documentation costs more than none.
 | [docs/roadmap.md](docs/roadmap.md)             | The planner goal, milestones M0–M10 with status and done-when checks       |
 | [docs/planner.md](docs/planner.md)             | The planner's linear programs: supply rules, solve steps, known limits     |
 | [docs/floor-plan.md](docs/floor-plan.md)       | Floor plan: rows of buildings and lines, the chain on one floor; sources   |
-| [docs/building.md](docs/building.md)           | Finished building: seed, style, split over halls and storeys, roofs, walls |
+| [docs/building.md](docs/building.md)           | Finished building: styles, split over halls and storeys, roofs, walls      |
 | [docs/layout-file.md](docs/layout-file.md)     | Layout file: a row in 3D with its ports linked, for the auto-builder mod   |
 | [docs/ui.md](docs/ui.md)                       | Look and feel: dark, Production Modeler-style layout, node cards, colours  |
 | [docs/collaboration.md](docs/collaboration.md) | Shared plans: share links, what syncs, the relay Worker, limits            |
@@ -113,6 +113,8 @@ src/
     layout-file.ts a row as a file the auto-builder mod can build from
     factory.ts     the floor: the rows placed together, belts routed between them
     building.ts    a finished building around the floor, designed from a seed
+    styles.ts      the styles a building can be in, and what a seed picks from them
+    ornament.ts    what gives each style its looks: piers, entrances, towers, trees
     split.ts       the chain split over halls and storeys for that building
     build-list.ts  what a floor or storey takes to build besides buildings, and its cost
     modules.ts     groups of recipes shown as one node

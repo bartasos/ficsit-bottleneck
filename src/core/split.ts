@@ -3,7 +3,7 @@
  * (factory.ts) for each deck, and a spine hall beside the decks where belts and pipes run
  * between them. Rules in docs/building.md.
  */
-import { random, solidsOf, STOREY, stretch, styleOf, type Random, type Solid } from './building'
+import { solidsOf, stretch, type Solid } from './building'
 import {
   factoryLayout,
   floorStages,
@@ -15,6 +15,7 @@ import {
   type Part,
   type Point,
 } from './factory'
+import { random, STOREY, styleOf, type Random } from './styles'
 import type { ChainEdge, ChainGraph, ChainNode, Lines } from './graph'
 import { FOUNDATION, type Row } from './layout'
 import type { Box } from './pack'

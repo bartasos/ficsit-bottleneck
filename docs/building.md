@@ -23,17 +23,32 @@ in 3D ([ui.md](ui.md#floor-plan)).
 > **Partial picture:** pieces are not matched to the game's buildables yet,
 > and are not in the build list. The 1, 2 and 4 m roofs are the base
 > game's; which wall, window and pillar each piece would be is open.
+> Trees and planting are only drawn: the game has nothing to build for
+> them that was checked.
 
 ## From a seed to a style
 
-`styleOf` picks from the seed alone, whatever the floor: one of 6 roofs,
-4 window patterns, 8 palettes, the bay between pilasters, the pitch, how
-many halls at most, an accent stripe, the front, a side wing, towers and
-chimney stacks. "Regenerate" takes a random seed whose roof and palette
-both differ from the ones shown (`nextSeed`).
+`styleOf` in `src/core/styles.ts` picks from the seed alone, whatever the
+floor: first one of six **styles**, then from that style's own lists
+(`SCHOOLS`) a roof, one more for the spine, a window pattern, a palette,
+the bay between piers, how many towers, stacks and trees, and so on.
+"Regenerate" takes a random seed whose style and roof both differ from the
+ones shown (`nextSeed`).
 
-These are the variations of **one style**, a brick-and-steel works. A
-second style means other rules, not more numbers here.
+| Style    | Roofs                                         | Walls                                        | Entrance and towers                         |
+| -------- | --------------------------------------------- | -------------------------------------------- | ------------------------------------------- |
+| `works`  | Pitched, sawtooth, lantern, stepped, flat     | Brick or sheet steel, pilasters              | Canopy; cabin tower, square stacks          |
+| `deco`   | Stepped, vaulted, flat                        | Fins past a stepped parapet, gilt bands      | Stepped portal; tower set back to a needle  |
+| `frame`  | Flat, vaulted, lantern, butterfly             | Glass behind a steel frame with braces       | Glass porch; lift shaft, masts, ducts       |
+| `raw`    | Flat, stepped, sloping one way, sawtooth      | Concrete, buttresses, top storey stands out  | Thrust-out frame; blind tower, light scoops |
+| `garden` | Green: waves, vault, butterfly, one way, flat | Timber and glass, slim posts, deep eaves     | Pergola; glass-topped tower, greenhouse     |
+| `gothic` | High nave over aisles, steep gables           | Stone, pinnacled buttresses, pointed windows | Gabled porch; spires                        |
+
+A new style is a new entry in `SCHOOLS`, plus its parts in
+`src/core/ornament.ts` where no other style has them, and a name in
+`BuildingView.svelte`. Such parts go only outside the walls or over a flat
+roof, where the floor has nothing. A wall that isn't tall or free enough
+for its style's parts gets plain pilasters.
 
 ## Splitting the chain
 
@@ -118,6 +133,7 @@ own.
 4. **Roofs** are one cross-section, a list of slopes over the span, carried
    along the hall. Every shape is such a list, so walls that fill the
    gable ends and glass where the roof steps come from one rule (`cap`).
+   What stands on a roof goes on its flat foundations without glass.
    A lower hall's roof stays under the eaves of a taller neighbour, or is
    flat.
 5. **Walls:** each stretch of wall is composed on its own, symmetric about
@@ -127,12 +143,12 @@ own.
    floor beside each resource, supply or product box that stands at an
    outer wall to the left or right.
 7. **Extras** go only on free ground outside: the wing at the back, towers
-   at hall corners, stacks behind.
+   at hall corners, stacks behind, tanks beside a hall, then trees.
 
 ## Not yet
 
 - Parts moved by hand on the floor plan don't carry over to a split.
 - Halls apart from the spine, joined by bridges.
-- More styles; keeping parts of a design while the rest changes.
+- Choosing a style; keeping parts of a design while the rest changes.
 - Pieces as the game's buildables, for the game mod and the build list,
   which leaves out walls, roofs, windows and columns.

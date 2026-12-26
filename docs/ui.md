@@ -317,7 +317,7 @@ storey's floor drawn as in the Factory tab (`FactoryFloor.svelte` with a
 to other storeys as squares, ▲ to or from above, ▼ below, hollow where one
 passes; a belt picked says what it leads to and on which storey. The view
 stays when the storey changes, as all share one corner. The line beside them
-gives the design's number, colours, roof, halls, size and the foundations it
+gives the design's number, style, colours, roof, halls, size and the foundations it
 covers against the floor plan's. Machines are plain orange boxes, belts and
 pipes in their item's colour. It is drawn again only when something moves or
 changes. three.js loads the first time the tab opens; without WebGL the tab

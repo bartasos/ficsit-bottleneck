@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { designBuilding, random, type Piece, type Solid } from './building'
+import { designBuilding, type Piece, type Solid } from './building'
 import { chain, type Made } from './chain.fixture'
 import type { Point } from './factory'
 import type { Lines } from './graph'
 import { splitFactory, type Split } from './split'
 import type { Box } from './pack'
+import { random } from './styles'
 
 /** `n` recipes, each made of ores and of what a few before it make; every sixth one tall. */
 function made(n: number, seed: number): Made[] {
