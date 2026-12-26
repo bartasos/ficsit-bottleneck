@@ -370,8 +370,20 @@ taller poles along them: before that, 852 poles.
 
 **A finished building** has a list per [storey](building.md#splitting-the-chain),
 and one of all storeys (`joinLists`). Its foundations are the halls' floors
-and the spine's; a lift between storeys counts on the lower one. Walls,
-roofs, windows and columns are not counted.
+and the spine's; a lift between storeys counts on the lower one. Then the
+building's own pieces (`shellLists`):
+
+- By kind and size: columns and beams with their length, walls (8 × 4 m,
+  lower, sloped), windows, gates, roofs and glass roofs by rise, walkways,
+  railings, lamps; what has a shape of its own (canopies, plinths, spires)
+  together as trim. Trees are left out.
+- **No cost,** as a piece is a size and a look, not one of the game's
+  buildables: which wall or roof set to use is the user's choice.
+- A piece counts on the storey it starts on, a column on each it runs
+  through; nothing of a hall above its own top storey, though a taller hall
+  has another one that high.
+- The foundations outside the halls (yard, path, under wing and towers)
+  count on the ground, with their cost.
 
 ## Moving parts by hand
 

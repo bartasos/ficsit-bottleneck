@@ -329,7 +329,8 @@ says so.
 floor, "Building by storey" (`StoreyLists.svelte`): all storeys or one. What
 the floor takes besides its buildings, one row each with the game's name:
 foundations, belts and pipes by Mk in m, lifts by Mk as how many · their
-height in m, splitters, mergers, junctions, poles and supports; below, the
+height in m, splitters, mergers, junctions, poles and supports, and for a
+building its columns, walls, windows, roofs and trim by size; below, the
 build cost per item with its icon, most first, as the Summary lists the
 buildings'. A short note says how belts and poles are counted and that the
 buildings are in the Summary. Game data without costs: the counts, and a

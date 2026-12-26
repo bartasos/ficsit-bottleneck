@@ -25,7 +25,7 @@
   }
   const amount = (e: BuildEntry) => {
     const length = metres(Math.ceil(e.length / 100) * 100)
-    if (e.key.startsWith('lift')) return `${e.count.toLocaleString('en')} · ${length}`
+    if (/^(lift|column|beam)/.test(e.key)) return `${e.count.toLocaleString('en')} · ${length}`
     return e.length ? length : e.count.toLocaleString('en')
   }
 </script>

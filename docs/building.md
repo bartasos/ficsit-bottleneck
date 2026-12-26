@@ -151,5 +151,5 @@ own.
 - Parts moved by hand on the floor plan don't carry over to a split.
 - Halls apart from the spine, joined by bridges.
 - Choosing a style; keeping parts of a design while the rest changes.
-- Pieces as the game's buildables, for the game mod and the build list,
-  which leaves out walls, roofs, windows and columns.
+- Pieces as the game's buildables, for the game mod and for their cost in
+  the [build list](floor-plan.md#build-list), which counts them by size.
