@@ -76,10 +76,19 @@ on as many belts as carry it. In the spine none can run into another:
 The spine has a floor on a storey where belts run on it, left open where
 a lift goes through.
 
-On made-up chains (2026-12-26) of 8, 20, 54 and 120 recipes, the building
-covers mostly 30 to 75 % of the one floor's foundations, yards not
-counted; two storeys save least (to 87 %). A design takes about 0.1 s for 54
-recipes.
+With the default game data (2026-12-26, seeds 1 to 6), foundations covered,
+yards not counted, against the one floor's:
+
+| Plan, a minute                   | One floor | Split          |
+| -------------------------------- | --------- | -------------- |
+| 5 Reinforced Iron Plate, tier 2  | 286       | 168 to 292     |
+| 5 Motor, tier 5                  | 1,696     | 822 to 1,460   |
+| 5 Modular Engine, tier 6         | 3,948     | 1,593 to 3,106 |
+| 5 Adaptive Control Unit, tier 10 | 5,256     | 2,189 to 3,364 |
+
+Four storeys save most, two least; on the smallest plan two save nothing.
+A split takes about 0.2 s for the larger ones. No belt in the spine met
+another item's and no piece met a machine or belt on any of them.
 
 ## From a floor to a building
 
