@@ -18,13 +18,16 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  MOUSE,
   PerspectiveCamera,
   PMREMGenerator,
   Quaternion,
+  Raycaster,
   RepeatWrapping,
   Scene,
   SphereGeometry,
   SRGBColorSpace,
+  Vector2,
   Vector3,
   WebGLRenderer,
   type Material,
@@ -32,6 +35,7 @@ import {
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { Building, Palette, Piece, Solid, Tone } from '../core/building'
+import { EYES, flyControls } from './fly'
 
 type Texture = Palette['texture'] | 'ribs' | 'slab' | 'grass'
 /** The scene is in metres, y up: a floor point (x, y, z) in cm is (x, z, y) / 100. */
@@ -248,7 +252,8 @@ export function buildingScene(host: HTMLElement): BuildingScene {
 
   const camera = new PerspectiveCamera(38, 1, 1, 10_000)
   const controls = new OrbitControls(camera, renderer.domElement)
-  controls.maxPolarAngle = Math.PI / 2 - 0.02
+  // left turns about the target, the middle button moves; the right one looks around (below)
+  controls.mouseButtons = { LEFT: MOUSE.ROTATE, MIDDLE: MOUSE.PAN, RIGHT: null }
   controls.zoomToCursor = true
 
   let frame = 0
@@ -259,7 +264,15 @@ export function buildingScene(host: HTMLElement): BuildingScene {
       renderer.render(scene, camera)
     })
   }
-  controls.addEventListener('change', draw)
+  controls.addEventListener('change', () => {
+    // panned or zoomed under the ground: back up, looking the same way
+    const sunk = EYES - camera.position.y
+    if (sunk > 0) {
+      camera.position.y += sunk
+      controls.target.y += sunk
+    }
+    draw()
+  })
 
   const textures = new Map<Texture, CanvasTexture>()
   const texture = (kind: Texture) => {
@@ -411,7 +424,8 @@ export function buildingScene(host: HTMLElement): BuildingScene {
     camera.far = radius * 40
     camera.updateProjectionMatrix()
     controls.target.copy(middle)
-    controls.minDistance = 8
+    controls.minDistance = 2
+    controls.maxPolarAngle = Math.PI / 2 - 0.02
     controls.maxDistance = far * 4
     controls.update()
     sky.scale.setScalar(radius * 30)
@@ -442,6 +456,15 @@ export function buildingScene(host: HTMLElement): BuildingScene {
     draw()
   }
   resize()
+  const unfly = flyControls(camera, controls, renderer.domElement, {
+    fit,
+    depth() {
+      const ray = new Raycaster()
+      ray.setFromCamera(new Vector2(), camera)
+      const seen = shown.children.filter((o) => o.visible)
+      return ray.intersectObjects([land, ...seen])[0]?.distance ?? null
+    },
+  })
   const watch = new ResizeObserver(resize)
   watch.observe(host)
 
@@ -456,6 +479,7 @@ export function buildingScene(host: HTMLElement): BuildingScene {
     dispose() {
       cancelAnimationFrame(frame)
       watch.disconnect()
+      unfly()
       controls.dispose()
       clear()
       for (const t of textures.values()) t.dispose()
