@@ -11,9 +11,12 @@
 
   /**
    * A part of the floor plan: a row of buildings, or a marker for anything else. `note`
-   * follows the name on its label: how many buildings, or a marker's rate.
+   * follows the name on its label: how many buildings, or a marker's rate. `joined`: as
+   * RowShape's.
    */
-  type Props = { data: { part: Part; name: string; note: string; title: string } }
+  type Props = {
+    data: { part: Part; name: string; note: string; title: string; joined: boolean }
+  }
   let { data }: Props = $props()
 
   const viewport = useViewport()
@@ -32,12 +35,13 @@
   <svg
     width="100%"
     height="100%"
+    class:turned={part.turned}
     viewBox="0 {y0} {part.width} {part.height}"
     preserveAspectRatio="none"
     aria-hidden="true"
   >
     {#if part.row}
-      <RowShape row={part.row} letters={false} />
+      <RowShape row={part.row} letters={false} joined={data.joined} />
     {:else}
       <rect
         class="marker {part.node.kind}"
@@ -60,6 +64,9 @@
   svg {
     display: block;
     overflow: visible;
+  }
+  .turned {
+    transform: rotate(180deg);
   }
   /* a constant 11 px on screen, whatever the zoom; as wide as the row (a marker: 140 px on
      screen), cut short with an ellipsis; edged dark to read over belts */

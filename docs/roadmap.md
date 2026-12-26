@@ -289,7 +289,8 @@ design at each regenerate ([building.md](building.md)).
 - Done (2026-12-26): one style, drawn in 3D around the floor plan as it is.
 - Done (2026-12-26): the chain split over several halls and storeys, belts
   between them in a spine; one floor on request.
-- Next: more styles, each deck drawn from above.
+- Done (2026-12-26): each storey drawn from above, and its build list.
+- Next: more styles.
 - Then: pieces as the game's buildables, for the build list and a game mod
   that builds them.
 

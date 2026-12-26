@@ -294,7 +294,8 @@ buildings themselves, and their cost, are in the Summary.
   stretch of it at the Mk (and number of lines) for what the belts still
   on it carry together. Priced per 2 m, rounded up per belt.
 - **Lifts** by Mk: the floor's, and one per feeder of a row line a level
-  up. Priced per 2 m of height.
+  up. Priced per 2 m of height. One lift is 48 m high at most, so a
+  building's higher ones count as several, chained.
 - **Splitters, mergers, junctions:** one per building on each line, and
   the floor's on trunks.
 - **Poles and supports,** an estimate: a stack wherever a belt turns on
@@ -310,6 +311,11 @@ Pipeline Mk.1; 169 splitters, 161 mergers, 110 junctions; 996 poles and
 776 supports. The foundations' 9,792 Concrete is most of the 13,336.
 Connections kept on one level need fewer lifts but taller poles along
 them: before that, 852 poles.
+
+**A finished building** has a list per [storey](building.md#splitting-the-chain),
+and one of all storeys (`joinLists`). Its foundations are the halls' floors
+and the spine's; a lift between storeys counts on the lower one. Walls,
+roofs, windows and columns are not counted.
 
 ## Moving parts by hand
 
@@ -357,6 +363,11 @@ band, as loops do. Placing parts freely would need a general router.
 - **The last crossings:** a few are left on one level (2 on the Modular
   Engine plan), marked with rings; the order of lanes in a channel is not
   searched. Not a goal in itself ([crossings](#the-floor)).
+- **Lifts under 4 m:** levels are 2 m apart and a lift may go up one, but
+  the game's lifts are 4 to 48 m high
+  ([wiki](https://satisfactory.wiki.gg/wiki/Conveyor_Lifts), read
+  2026-12-26). The spine of a generated building keeps to that; the floor
+  plan and the halls don't yet.
 - **Lift sizes:** a lift is drawn 2 m square at its point; only belts
   through that point count against it, and a stack's splitters and lifts
   at a row edge share one spot in the drawing.

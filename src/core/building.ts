@@ -918,7 +918,7 @@ export function designBuilding(
   const cuts = split ? split.floors.slice(0, -1).map((z) => (z ? z - 100 : 0)) : [0]
   if (split) furnish(split)
 
-  function furnish({ floors, spine }: Split) {
+  function furnish({ floors, spine, storeys, origin }: Split) {
     // by foundation: what stands in it, to look up what a piece would run into
     const here = new Map<string, Solid[]>()
     for (const s of solids) {
@@ -946,16 +946,14 @@ export function designBuilding(
     for (const v of halls) {
       v.floors.forEach((f, i) => {
         const z = f * STOREY
+        const slabs = new Set(
+          storeys[i]?.slabs.map((c) => key(c.x + origin.x / F, c.y + origin.y / F)),
+        )
         const top = (floors[i + 1] ?? v.storeys * STOREY) - (i + 1 < v.floors.length ? 100 : 60)
         for (let x = v.x0; x < v.x1; x++) {
           for (let y = v.y0; y < v.y1; y++) {
             const [x0, y0] = [x * F, y * F]
-            // the spine's floors are where belts run on them, open where one rises through
-            const [through, over] = [
-              box(x0, x0 + F, y0, y0 + F, z - 100, z),
-              box(x0, x0 + F, y0, y0 + F, z, z + 800),
-            ]
-            if (f && (!v.busy || (meets(over) && !meets(through))))
+            if (f && (!v.busy || slabs.has(key(x, y))))
               add('foundation', 'floor', [x0 + F / 2, y0 + F / 2, z - 100], [F, F, 100])
             if (v.busy || x === v.x0 || y === v.y0 || (x - v.x0) % 3 || (y - v.y0) % 3) continue
             if (i + 1 < v.floors.length && !meets(box(x0 - 35, x0 + 35, y0 - 35, y0 + 35, z, top)))

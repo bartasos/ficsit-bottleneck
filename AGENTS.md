@@ -114,7 +114,7 @@ src/
     factory.ts     the floor: the rows placed together, belts routed between them
     building.ts    a finished building around the floor, designed from a seed
     split.ts       the chain split over halls and storeys for that building
-    build-list.ts  what the floor takes to build besides buildings, and its cost
+    build-list.ts  what a floor or storey takes to build besides buildings, and its cost
     modules.ts     groups of recipes shown as one node
     plans.ts       saved plans: file format, game data stamp
   ui/              Svelte components

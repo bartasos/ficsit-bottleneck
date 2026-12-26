@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { designBuilding, random, type Piece, type Solid } from './building'
 import { chain, type Made } from './chain.fixture'
+import type { Point } from './factory'
 import type { Lines } from './graph'
 import { splitFactory, type Split } from './split'
 import type { Box } from './pack'
@@ -135,6 +136,62 @@ describe('splitFactory', () => {
       }
     },
   )
+
+  it.each(NAMES)('draws each recipe of the %s chain on its storey, where it stands', (name) => {
+    for (const { seed, split } of splits(name)) {
+      const drawn = split.storeys.flatMap((s, i) => s.parts.map((p) => [p.node.id, i] as const))
+      const seats = [...split.seats].map(([id, { storey }]) => [id, storey] as const)
+      expect(drawn.toSorted()).toEqual(seats.toSorted())
+      split.storeys.forEach((s, i) => {
+        const slabs = s.slabs.map(({ x, y }) => ({ x0: x, x1: x + 1, y0: y, y1: y + 1 }))
+        const cells = [...s.halls, ...slabs].flatMap(({ x0, x1, y0, y1 }) =>
+          Array.from(
+            { length: (x1 - x0) * (y1 - y0) },
+            (_, n) => `${x0 + (n % (x1 - x0))},${y0 + Math.floor(n / (x1 - x0))}`,
+          ),
+        )
+        const floor = new Set(cells)
+        expect([seed, i, floor.size, s.foundations]).toEqual([seed, i, cells.length, cells.length])
+        for (const p of s.parts) {
+          for (let x = p.x; x < p.x + p.width; x += 800)
+            for (let y = p.y; y < p.y + p.height; y += 800)
+              if (!floor.has(`${Math.floor(x / 800)},${Math.floor(y / 800)}`))
+                throw new Error(`${seed}: ${p.node.id} stands off storey ${i + 1}`)
+        }
+      })
+    }
+  })
+
+  it.each(NAMES)('draws every belt of the %s chain whole, from end to end', (name) => {
+    for (const { seed, split } of splits(name)) {
+      split.storeys.forEach((s, i) => {
+        const at = `${seed}, storey ${i + 1}`
+        const same = (a: Point, b: Point) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 1
+        const parts = new Set(s.parts.map((p) => p.node.id))
+        for (const { edge, points, levels } of s.belts) {
+          expect([at, edge.id, levels.length]).toEqual([at, edge.id, points.length - 1])
+          for (const id of [edge.source, edge.target])
+            expect([at, id, parts.has(id) || split.through.has(id)]).toEqual([at, id, true])
+          if (!edge.id.startsWith('link ')) continue
+          // a link on several storeys has a lift here at the end that goes on
+          const ends = split.through.get(edge.source)
+          const seat = (ids = ['']) => split.seats.get(ids[0] ?? '')?.storey ?? 0
+          for (const [end, to] of [
+            [points[0], seat(ends?.from)],
+            [points.at(-1), seat(ends?.to)],
+          ] as const) {
+            const lifts = s.risers.filter((r) => end && same(r, end) && r.itemId === edge.itemId)
+            expect([at, edge.id, lifts.length > 0]).toEqual([at, edge.id, to !== i])
+          }
+        }
+        for (const r of s.risers) expect(r.from <= i && i <= r.to).toBe(true)
+        // lifts are two levels, 4 m, at least
+        for (const { edge, levels } of s.belts)
+          if (edge.id.startsWith('link '))
+            levels.forEach((l, k) => expect(Math.abs(l - (levels[k + 1] ?? l))).not.toBe(1))
+      })
+    }
+  })
 
   it('takes less ground than one floor for each storey', () => {
     for (const { split } of splits('large')) {

@@ -74,6 +74,8 @@ code {
 
 /* Svelte Flow's canvases: the chain and the floor plan */
 .svelte-flow {
+  /* its own style follows the system's */
+  color-scheme: inherit;
   --xy-background-color: var(--bg);
   --xy-background-pattern-dots-color: var(--border);
   --xy-edge-stroke: var(--muted);

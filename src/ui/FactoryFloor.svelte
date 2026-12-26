@@ -11,6 +11,7 @@
     type Viewport,
   } from '@xyflow/svelte'
   import '@xyflow/svelte/dist/style.css'
+  import { onMount } from 'svelte'
   import { prefersReducedMotion } from 'svelte/motion'
   import { traceOf, type ChainEdge, type Lines } from '../core/graph'
   import {
@@ -27,6 +28,7 @@
     type Stack,
   } from '../core/factory'
   import { FOUNDATION } from '../core/layout'
+  import type { Riser, Storey } from '../core/split'
   import type { LoadedPack } from '../state.svelte'
   import BeltLine from './BeltLine.svelte'
   import { itemColour } from './colours.svelte'
@@ -39,18 +41,33 @@
    * `reasons`: why a recipe drawn as a marker has no row. `preview`: the floor with one part
    * moved, quickly, while it is dragged. `moved`: whether any part was moved by hand;
    * `onmove` moves one, `onreset` puts all back. `linesOf`: the belts or pipes a rate needs.
+   * `storey`: a finished building's storey, `n` the first is 0, drawn in place of the floor
+   * and only to look at; `beyond`: as FloorInspector's.
    */
   type Props = {
     factory: Factory
-    preview: (id: string, place: Place) => Factory
+    storey?: { n: number; floor: Storey }
+    preview?: (id: string, place: Place) => Factory
     reasons: Map<string, string>
     data: LoadedPack
     linesOf: (itemId: string, rate: number) => Lines | null
-    moved: boolean
-    onmove: (id: string, place: Place) => void
-    onreset: () => void
+    beyond?: (id: string, side: 'source' | 'target') => string
+    moved?: boolean
+    onmove?: (id: string, place: Place) => void
+    onreset?: () => void
   }
-  let { factory, preview, reasons, data, linesOf, moved, onmove, onreset }: Props = $props()
+  let {
+    factory,
+    storey,
+    preview,
+    reasons,
+    data,
+    linesOf,
+    beyond,
+    moved = false,
+    onmove,
+    onreset,
+  }: Props = $props()
 
   const nodeTypes = { part: PartNode }
 
@@ -101,6 +118,17 @@
     const n = s.levels.length
     return `${item(s.itemId)?.name ?? s.itemId} · ${n} ${lineName(s.itemId, n)} stacked here, from ${to(low)} to ${to(high)}, ${s.split ? 'split off' : 'merged into'} the line at its row edge`
   }
+  // from where a riser is looked at: the storey at its other end, above or below
+  function riser(r: Riser, n: number) {
+    const what = `${form(r.itemId) === 'solid' ? 'Lift' : 'Pipe'} between storeys · ${item(r.itemId)?.name ?? r.itemId}`
+    const [first, last] = r.up ? [r.from, r.to] : [r.to, r.from]
+    const tall = `${metres(r.height)} ${r.up ? 'up' : 'down'}`
+    if (n === first)
+      return { mark: r.up ? '▲' : '▼', title: `${what} · to storey ${last + 1}, ${tall}` }
+    if (n === last)
+      return { mark: r.up ? '▼' : '▲', title: `${what} · from storey ${first + 1}, ${tall}` }
+    return { mark: '', title: `${what} · passes, from storey ${first + 1} to ${last + 1}` }
+  }
   // a splitter's or merger's box; a lift's
   const JOINT = 400
   const LIFT = 200
@@ -135,6 +163,15 @@
   const off = (low: number, high = low) => shown !== null && (shown < low || shown > high)
   // a row picked lights what feeds it and what it feeds, however far; a belt, its two ends
   let picked = $state<Pick | null>(null)
+  // another storey: what was picked is not on it
+  $effect(() => {
+    void storey?.n
+    picked = null
+  })
+  // nor is an item pinned that no belt here carries: the legend couldn't unpin it
+  $effect(() => {
+    if (pinned && !factory.belts.some((b) => b.edge.itemId === pinned)) pinned = null
+  })
   const traced = $derived.by(() => {
     const p = picked
     const edges = factory.belts.map((b) => b.edge)
@@ -164,7 +201,7 @@
   let dragged = $state<string | null>(null)
   let slot = $state.raw<Place | null>(null)
   let held: Point | null = null
-  const ahead = $derived(dragged && slot ? preview(dragged, slot) : null)
+  const ahead = $derived(dragged && slot ? (preview?.(dragged, slot) ?? null) : null)
   // the columns stay where they are while a part is dragged, so the one under the pointer
   // is the one lit: only the parts in them move
   const columns = $derived(new Map(factory.columns.map((c) => [c.column, c])))
@@ -183,15 +220,15 @@
       position: p.node.id === dragged && held ? held : { x: xOf(p) * CM, y: p.y * CM },
       width: p.width * CM,
       height: p.height * CM,
-      data: { part: p, name: name(p), note: note(p), title: title(p) },
+      data: { part: p, name: name(p), note: note(p), title: title(p), joined: !!storey },
       class:
         picked?.kind === 'part' && picked.id === p.node.id
           ? 'picked'
           : traced && !traced.parts.has(p.node.id)
             ? 'dim'
             : '',
-      ariaRole: 'button',
-      ariaLabel: `Move ${name(p)}`,
+      ariaRole: onmove ? 'button' : 'img',
+      ariaLabel: onmove ? `Move ${name(p)}` : name(p),
     }))
   })
 
@@ -222,7 +259,7 @@
     // the click that ends a drag picks nothing
     dropped = true
     setTimeout(() => (dropped = false))
-    if (place && id) onmove(id, place)
+    if (place && id) onmove?.(id, place)
   }
   // the arrow keys move the focused part (Svelte Flow's own keyboard moves are off); Escape
   // calls a drag off, as Svelte Flow's drag ends on a mouse up anywhere
@@ -242,7 +279,7 @@
     const way = ways[e.key as keyof typeof ways]
     const node = (e.target as HTMLElement | null)?.closest<HTMLElement>('.svelte-flow__node')
     const id = node && el?.contains(node) ? node.dataset.id : undefined
-    if (!way || !id) return
+    if (!way || !id || !onmove) return
     e.preventDefault()
     const place = nudge(factory, id, way)
     if (place) onmove(id, place)
@@ -250,6 +287,15 @@
 
   // bound with a value from the start, or Svelte Flow keeps its viewport to itself
   let viewport = $state<Viewport>({ x: 0, y: 0, zoom: 1 })
+  // Svelte Flow fits its nodes, the rows: a storey is much more floor and spine than rows
+  onMount(() => {
+    if (!storey || !el) return
+    const [width, height] = [factory.width * CM, factory.height * CM]
+    // left of the legend, open from this width on
+    const wide = el.clientWidth - (el.clientWidth >= 1000 ? 270 : 0)
+    const zoom = 0.94 * Math.min(wide / width, el.clientHeight / height)
+    viewport = { x: (wide - width * zoom) / 2, y: (el.clientHeight - height * zoom) / 2, zoom }
+  })
   // the zoom the drawing is styled for (--zoom: strokes, labels, levels), held while the view
   // moves: --zoom restyles every line and row, ~60 ms a step on a big floor
   let moving = $state<number | null>(null)
@@ -281,6 +327,16 @@
     viewBox: `0 0 ${factory.width} ${factory.height}`,
     'aria-hidden': true,
   })
+  /** The storey's floor as a path: its halls, and the spine's foundations. */
+  const ground = $derived(
+    [
+      ...(storey?.floor.halls ?? []),
+      ...(storey?.floor.slabs ?? []).map(({ x, y }) => ({ x0: x, x1: x + 1, y0: y, y1: y + 1 })),
+    ]
+      .map(({ x0, x1, y0, y1 }) => [x0, x1, y0, y1].map((n) => n * FOUNDATION))
+      .map(([x0, x1, y0, y1]) => `M${x0} ${y0}H${x1}V${y1}H${x0}Z`)
+      .join(''),
+  )
   const grid = $derived.by(() => {
     const { width, height } = factory
     const d: string[] = []
@@ -298,16 +354,19 @@
   class:far
   class:moving={moving !== null}
   role="application"
-  aria-label="Floor plan of the whole chain: drag a row or press the arrow keys to move it"
+  aria-label={storey
+    ? `Storey ${storey.n + 1} from above`
+    : 'Floor plan of the whole chain: drag a row or press the arrow keys to move it'}
   style:--zoom={zoom}
 >
   <SvelteFlow
     bind:nodes
     bind:viewport
     {nodeTypes}
-    fitView
+    fitView={!storey}
     minZoom={0.01}
     maxZoom={8}
+    nodesDraggable={!!onmove}
     nodesConnectable={false}
     elementsSelectable={false}
     disableKeyboardA11y
@@ -324,7 +383,21 @@
     <ViewportPortal target="back">
       <svg class="layer" {...box}>
         <!-- the floor, its stages shaded and numbered under it; zoomed in, its foundations -->
-        <rect class="slab" width={factory.width} height={factory.height} />
+        {#if storey}
+          <clipPath id="ground"><path d={ground} /></clipPath>
+          <path class="slab" d={ground} />
+          {#each storey.floor.halls as h, i (i)}
+            <rect
+              class="hall"
+              x={h.x0 * FOUNDATION}
+              y={h.y0 * FOUNDATION}
+              width={(h.x1 - h.x0) * FOUNDATION}
+              height={(h.y1 - h.y0) * FOUNDATION}
+            />
+          {/each}
+        {:else}
+          <rect class="slab" width={factory.width} height={factory.height} />
+        {/if}
         {#each factory.columns as c (c.column)}
           {@const room = c.width * CM * zoom}
           <rect class="stage" x={c.x} width={c.width} height={factory.height} />
@@ -336,7 +409,11 @@
             </g>
           {/if}
         {/each}
-        {#if fine}<path class="foundations" d={grid} />{/if}
+        {#if fine}<path
+            class="foundations"
+            d={grid}
+            clip-path={storey ? 'url(#ground)' : undefined}
+          />{/if}
         {#if band}
           <rect
             class="band"
@@ -443,6 +520,25 @@
               </title>
             </circle>
           {/each}
+          {#each storey?.floor.risers ?? [] as r, i (i)}
+            {@const { mark, title } = riser(r, storey?.n ?? 0)}
+            <g
+              class="stack up"
+              class:lit={lit === r.itemId}
+              class:off={off(r.level)}
+              class:dim={dim(r.itemId)}
+              style:--c={itemColour(r.itemId)}
+              style:--level={r.level}
+            >
+              <title>{title}</title>
+              <g transform="translate({r.x} {r.y})">
+                <g class="badge" class:passing={!mark}>
+                  <rect x={-7} y={-7} width={14} height={14} rx={3} />
+                  <text y={4}>{mark}</text>
+                </g>
+              </g>
+            </g>
+          {/each}
           <!-- a line's belts stacked at its row edge, how many: above the line end -->
           {#each factory.stacks as s, i (i)}
             <g
@@ -477,12 +573,23 @@
     <MiniMap pannable zoomable />
     <Panel position="top-left">
       {#if moved}<button class="reset" onclick={onreset}>Reset layout</button>{/if}
-      <FloorInspector {factory} {data} {reasons} {name} {linesOf} bind:picked bind:pinned />
+      <FloorInspector
+        {factory}
+        {data}
+        {reasons}
+        {name}
+        {linesOf}
+        {beyond}
+        bind:picked
+        bind:pinned
+      />
     </Panel>
     <Panel position="top-right">
       <FloorLegend
         belts={factory.belts}
+        parts={factory.parts}
         clashes={factory.clashes.length > 0}
+        risers={!!storey?.floor.risers.length}
         {data}
         {top}
         bind:hovered
@@ -625,6 +732,11 @@
     fill: var(--raised);
     fill-opacity: 0.25;
   }
+  .hall {
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: var(--w);
+  }
   .stage {
     fill: var(--raised);
     fill-opacity: 0.35;
@@ -642,6 +754,10 @@
   .badge rect {
     fill: var(--c);
     stroke: var(--bg);
+  }
+  .badge.passing rect {
+    fill: var(--bg);
+    stroke: var(--c);
   }
   .badge text {
     fill: var(--bg);

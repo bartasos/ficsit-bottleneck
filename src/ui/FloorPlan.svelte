@@ -1,14 +1,14 @@
 <script lang="ts">
-  import { buildList, type BuildEntry } from '../core/build-list'
+  import { buildList } from '../core/build-list'
   import { canWriteLayouts, rowFile } from '../core/layout-file'
   import { linesAt, type ChainGraph, type ChainNode } from '../core/graph'
-  import { factoryLayout, floorStages, type Floor, type Place } from '../core/factory'
+  import { factoryLayout, floorStages, type Floor, type Part, type Place } from '../core/factory'
   import { ATTACHMENT, FOUNDATION, LEVEL, rowLayout, type Row, type RowLine } from '../core/layout'
   import type { LoadedPack } from '../state.svelte'
+  import BuildList from './BuildList.svelte'
   import { download } from './download'
   import FactoryFloor from './FactoryFloor.svelte'
   import { linesLabel, metres, percent, rate } from './format'
-  import Icon from './Icon.svelte'
   import RowShape, { code, drawnY, px, SCALE } from './RowShape.svelte'
 
   /**
@@ -47,6 +47,7 @@
   type RecipeNode = Extract<ChainNode, { kind: 'recipe' }>
   const machineOf = (n: RecipeNode) => data.index.machines.get(n.recipe.machineIds[0] ?? '')
   const building = (n: RecipeNode) => machineOf(n)?.name ?? '?'
+  const boxesOf = ({ node }: Part) => (node.kind === 'recipe' ? machineOf(node)?.boxes : undefined)
   const linesOf = $derived(linesAt(data.pack, tier))
   const rows = $derived(
     graph.nodes
@@ -119,15 +120,9 @@
   const noFootprints = $derived(!data.pack.machines.some((m) => m.footprint))
   const noPorts = $derived(!data.pack.machines.some((m) => m.ports))
   let tab = $state<'factory' | 'building' | 'rows' | 'build'>('factory')
+  // whose build list: the floor plan's, or the finished building's by storey
+  let whose = $state<'floor' | 'building'>('floor')
   const build = $derived(buildList(factory, data.pack, data.index.items, linesOf))
-  const done = $derived(build.entries.filter((e) => built.includes(e.key)).length)
-  const tick = (key: string) =>
-    onbuilt(built.includes(key) ? built.filter((k) => k !== key) : [...built, key])
-  const amount = (e: BuildEntry) => {
-    const length = metres(Math.ceil(e.length / 100) * 100)
-    if (e.key.startsWith('lift')) return `${e.count.toLocaleString('en')} · ${length}`
-    return e.length ? length : e.count.toLocaleString('en')
-  }
 
   const writable = $derived(canWriteLayouts(data.pack))
 
@@ -200,7 +195,9 @@
           {graph}
           rows={laidOut}
           {linesOf}
+          {boxesOf}
           {data}
+          {reasons}
           seed={design ?? 1}
           onseed={ondesign}
           {oneFloor}
@@ -211,53 +208,42 @@
       {/await}
     {:else if tab === 'build'}
       <div class="rows">
-        <p class="muted">
-          What the floor plan takes besides its buildings (those, and what they cost, are in the
-          Summary): the rows' lines, feeders and splitters, the belts between rows and the floor
-          under them. Belts, pipes and lifts cost their price per 2 m, rounded up; poles stand in
-          stacks where a belt turns and every 48 m along it, as high as the top belt there.
-          {#if reasons.size}Rows that can't be laid out are left out.{/if}
-        </p>
-        {#if !build.priced}
-          <p class="warn">Import the game folder again to read what these cost.</p>
+        {#if !oneFloor}
+          <div class="tabs">
+            <button class:active={whose === 'floor'} onclick={() => (whose = 'floor')}>
+              Floor plan
+            </button>
+            <button class:active={whose === 'building'} onclick={() => (whose = 'building')}>
+              Building by storey
+            </button>
+          </div>
         {/if}
-        <p class="muted">
-          Tick what you have built: {done} of {build.entries.length}, kept with the plan.
-        </p>
-        <table>
-          <tbody>
-            {#each build.entries as e (e.key)}
-              {@const ticked = built.includes(e.key)}
-              <tr class:ticked>
-                <td>
-                  <label class="name">
-                    <input type="checkbox" checked={ticked} onchange={() => tick(e.key)} />
-                    {e.name}
-                  </label>
-                </td>
-                <td class="num">{amount(e)}</td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-        {#if build.cost.length}
-          <h4>Build cost</h4>
-          <table>
-            <tbody>
-              {#each build.cost as c (c.itemId)}
-                {@const it = data.index.items.get(c.itemId)}
-                <tr>
-                  <td>
-                    <span class="name">
-                      <Icon path={it?.icon ?? null} size={20} />
-                      {it?.name ?? c.itemId}
-                    </span>
-                  </td>
-                  <td class="num">{c.amount.toLocaleString('en')}</td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
+        {#if whose === 'building' && !oneFloor}
+          {#await import('./StoreyLists.svelte') then { default: StoreyLists }}
+            <StoreyLists
+              {graph}
+              rows={laidOut}
+              {linesOf}
+              {boxesOf}
+              {data}
+              seed={design ?? 1}
+              {built}
+              {onbuilt}
+            />
+          {:catch}
+            <p class="warn">
+              The building's list did not load: check the connection and open the tab again.
+            </p>
+          {/await}
+        {:else}
+          <p class="muted">
+            What the floor plan takes besides its buildings (those, and what they cost, are in the
+            Summary): the rows' lines, feeders and splitters, the belts between rows and the floor
+            under them. Belts, pipes and lifts cost their price per 2 m, rounded up; poles stand in
+            stacks where a belt turns and every 48 m along it, as high as the top belt there.
+            {#if reasons.size}Rows that can't be laid out are left out.{/if}
+          </p>
+          <BuildList list={build} {data} {built} {onbuilt} />
         {/if}
       </div>
     {:else}
@@ -382,30 +368,5 @@
     display: inline-block;
     width: 14px;
     color: var(--muted);
-  }
-  table {
-    margin: 10px 0 18px;
-    border-collapse: collapse;
-    font-size: 13px;
-  }
-  td {
-    padding: 3px 16px 3px 0;
-  }
-  .name {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .num {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }
-  .ticked td {
-    color: var(--muted);
-    text-decoration: line-through;
-  }
-  input[type='checkbox'] {
-    margin: 0;
-    accent-color: var(--accent);
   }
 </style>
