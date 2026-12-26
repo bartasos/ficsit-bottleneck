@@ -292,23 +292,25 @@ building, then recipe.
   for its building, no ports read, or too few ports for the recipe. A
   plan used as a building points to its own floor plan.
 
-**Building** ([building.md](building.md)): the floor inside a finished
-factory building, in 3D (`BuildingView.svelte`, `building-scene.ts`). The
-camera moves as in the Unity editor's Scene view (asked for 2026-12-26,
-`fly.ts`): hold the right button to look around; WASD or the arrows fly,
-Q and E go down and up, Shift is 4 times faster, and held on it speeds up;
-the wheel while looking sets the speed. The left button (with Alt or
-without) orbits, the middle one pans, the wheel zooms to the pointer, F
-fits. The keys go by their place on the keyboard, work without the right
-button too, and count once the view is clicked; it stops at eye height
-over the ground. On a touch screen one finger orbits, two pan and zoom.
-"Regenerate" gives another design, kept with the plan, so Undo brings the
-last one back; "Look inside" takes the roofs off; "Fit" brings the camera
-back to the front. The line beside them gives the design's number, colours,
-roof, halls and size. Machines are plain orange boxes, belts and pipes in
-their item's colour. It is drawn again only when something moves or
-changes. three.js loads the first time the tab opens; without WebGL the
-tab says so.
+**Building** ([building.md](building.md)): the chain in a finished factory
+building of several halls and storeys, in 3D (`BuildingView.svelte`,
+`building-scene.ts`). The camera moves as in the Unity editor's Scene view
+(asked for 2026-12-26, `fly.ts`): hold the right button to look around; WASD
+or the arrows fly, Q and E go down and up, Shift is 4 times faster, and held
+on it speeds up; the wheel while looking sets the speed. The left button
+(with Alt or without) orbits, the middle one pans, the wheel zooms to the
+pointer, F fits. The keys go by their place on the keyboard, work without
+the right button too, and count once the view is clicked; it stops at eye
+height over the ground. On a touch screen one finger orbits, two pan and
+zoom. "Regenerate" gives another design, kept with the plan, so Undo brings
+the last one back; "Look inside" takes the roofs off, and the numbers beside
+it all over that storey, with the recipes standing on it listed below; "One
+floor" keeps the floor plan as it is, with the building around it; "Fit"
+brings the camera back to the front. The line beside them gives the design's
+number, colours, roof, halls, size and the foundations it covers against the
+floor plan's. Machines are plain orange boxes, belts and pipes in their
+item's colour. It is drawn again only when something moves or changes.
+three.js loads the first time the tab opens; without WebGL the tab says so.
 
 **Build list** ([floor-plan.md](floor-plan.md#build-list)): what the
 floor takes besides its buildings, one row each with the game's name:

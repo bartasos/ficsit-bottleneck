@@ -1,26 +1,38 @@
 <script lang="ts">
   import { designBuilding, nextSeed, type RoofShape } from '../core/building'
   import type { Factory, Part } from '../core/factory'
-  import { FOUNDATION } from '../core/layout'
+  import type { ChainGraph, Lines } from '../core/graph'
+  import { FOUNDATION, type Row } from '../core/layout'
+  import { splitFactory } from '../core/split'
   import type { LoadedPack } from '../state.svelte'
   import type { BuildingScene } from './building-scene'
   import { itemColour } from './colours.svelte'
   import { metres } from './format'
 
-  /** The finished building around the floor, drawn from `seed`; another through `onseed`. */
+  /**
+   * The finished building for the chain, drawn from `seed`; another through `onseed`. It
+   * splits the chain over halls and storeys, or stands around its one floor (`factory`) with
+   * `oneFloor`, changed through `ononefloor`.
+   */
   type Props = {
     factory: Factory
+    graph: ChainGraph
+    rows: Map<string, Row>
+    linesOf: (itemId: string, ratePerMin: number) => Lines | null
     data: LoadedPack
     seed: number
     onseed: (seed: number) => void
+    oneFloor: boolean
+    ononefloor: (oneFloor: boolean) => void
   }
-  let { factory, data, seed, onseed }: Props = $props()
+  let { factory, graph, rows, linesOf, data, seed, onseed, oneFloor, ononefloor }: Props = $props()
 
   const boxesOf = ({ node }: Part) =>
     node.kind === 'recipe'
       ? data.index.machines.get(node.recipe.machineIds[0] ?? '')?.boxes
       : undefined
-  const building = $derived(designBuilding(factory, seed, boxesOf))
+  const split = $derived(oneFloor ? null : splitFactory(graph, rows, seed, linesOf, boxesOf))
+  const building = $derived(designBuilding(split ?? factory, seed, boxesOf))
 
   const ROOF: Record<RoofShape, string> = {
     gable: 'pitched roof',
@@ -34,14 +46,31 @@
     if (!building) return ''
     const { min, max } = building.bounds
     const [w, d] = [max.x - min.x, max.y - min.y]
-    const halls = building.halls === 1 ? 'one hall' : `${building.halls} halls side by side`
-    return `${building.style.palette.name}, ${ROOF[building.style.roof]}, ${halls}: ${metres(w)} × ${metres(d)}, ${w / FOUNDATION} × ${d / FOUNDATION} foundations, ${metres(max.z)} high.`
+    const flat = (factory.width * factory.height) / FOUNDATION ** 2
+    const halls = split
+      ? `${building.halls === 1 ? 'one hall' : `${building.halls} halls`} along a spine, up to ${building.storeys} storeys`
+      : building.halls === 1
+        ? 'one hall'
+        : `${building.halls} halls side by side`
+    const ground = split
+      ? ` It covers ${building.covers} foundations; the floor plan's one floor is ${flat}.`
+      : ''
+    return `${building.style.palette.name}, ${ROOF[building.style.roof]}, ${halls}: ${metres(w)} × ${metres(d)}, ${w / FOUNDATION} × ${d / FOUNDATION} foundations, ${metres(max.z)} high.${ground}`
   })
 
   let host = $state<HTMLDivElement>()
   let scene = $state.raw<BuildingScene>()
   let error = $state('')
-  let open = $state(false)
+  // the storey looked into from above, 0 the ground's; null: the building closed
+  let open = $state<number | null>(null)
+  const inside = $derived(building && open !== null ? Math.min(open, building.storeys - 1) : null)
+  const here = $derived.by(() => {
+    if (!split || inside === null) return ''
+    const names = graph.nodes
+      .filter((n) => split.seats.get(n.id)?.storey === inside)
+      .map((n) => (n.kind === 'recipe' ? n.recipe.name : n.kind === 'plan' ? n.run.embed.name : ''))
+    return [...new Set(names.filter(Boolean))].join(', ')
+  })
 
   $effect(() => {
     const el = host
@@ -75,20 +104,49 @@
     scene.show(building, itemColour, view !== fitted)
     fitted = view
   })
-  $effect(() => scene?.open(open))
+  $effect(() => scene?.open(inside))
 </script>
 
 {#if building}
   <div class="bar">
     <button class="primary" onclick={() => onseed(nextSeed(seed))}>Regenerate</button>
-    <button class:active={open} aria-pressed={open} onclick={() => (open = !open)}>
+    <button
+      class:active={inside !== null}
+      aria-pressed={inside !== null}
+      onclick={() => (open = inside === null ? building.storeys - 1 : null)}
+    >
       Look inside
     </button>
+    {#if inside !== null && building.storeys > 1}
+      <span class="storeys" role="group" aria-label="Storey">
+        {#each building.cuts as _, i (i)}
+          <button
+            class:active={inside === i}
+            aria-pressed={inside === i}
+            title="Take away all above storey {i + 1}"
+            onclick={() => (open = i)}
+          >
+            {i + 1}
+          </button>
+        {/each}
+      </span>
+    {/if}
     <button onclick={() => scene?.fit()}>Fit</button>
+    <label title="Keep the floor plan as it is, with the building around it">
+      <input
+        type="checkbox"
+        checked={oneFloor}
+        onchange={(e) => ononefloor(e.currentTarget.checked)}
+      />
+      One floor
+    </label>
     <p class="muted">
       Design {seed}: {about}
     </p>
   </div>
+  {#if here}
+    <p class="muted">Storey {(inside ?? 0) + 1}: {here}</p>
+  {/if}
   {#if error}
     <p class="warn">{error}</p>
   {/if}
@@ -116,6 +174,10 @@
   .bar .active {
     border-color: var(--accent);
     color: var(--accent);
+  }
+  .storeys {
+    display: flex;
+    gap: 2px;
   }
   .scene {
     position: relative;

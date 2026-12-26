@@ -117,7 +117,7 @@ const liftsOf = (b: Belt): Spot[] => {
 }
 
 /** Lane `k`'s distance from the edge of its channel or band. */
-const laneAt = (k: number) => Math.floor(k / 3) * FOUNDATION + ((k % 3) + 1) * LANE
+export const laneAt = (k: number) => Math.floor(k / 3) * FOUNDATION + ((k % 3) + 1) * LANE
 /** Whole foundations holding `n` lanes, at least `least`. */
 const room = (n: number, least: number) => Math.max(least, Math.ceil(n / 3) * FOUNDATION)
 /** Whether `a` comes before `b`, compared value by value. */

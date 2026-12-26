@@ -6,6 +6,7 @@
 import { STACK, type Factory, type Part } from './factory'
 import { ATTACHMENT, FOUNDATION, LEVEL, turnedBox, type Row } from './layout'
 import type { Box } from './pack'
+import type { Split } from './split'
 
 /** A wall's height, cm: buildings are as many of these high. */
 export const STOREY = 400
@@ -112,12 +113,18 @@ export type Building = {
   solids: Solid[]
   style: Style
   halls: number
+  /** The most storeys with a floor of their own in any hall. */
+  storeys: number
+  /** Where each storey is cut off from the one below to look inside, cm: 0 for the ground. */
+  cuts: number[]
+  /** The foundations it covers, the grounds left out. */
+  covers: number
   /** What it covers, the grounds left out, and how high it reaches, cm. */
   bounds: Box
 }
 
 /** Numbers from 0 to 1 from a seed (mulberry32): the same ones every time. */
-function random(seed: number) {
+export function random(seed: number) {
   let a = seed >>> 0
   return () => {
     a = (a + 0x6d2b79f5) >>> 0
@@ -127,7 +134,7 @@ function random(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }
-type Random = () => number
+export type Random = () => number
 const pick = <T>(r: Random, from: readonly [T, ...T[]]): T =>
   from[Math.floor(r() * from.length)] ?? from[0]
 
@@ -169,29 +176,32 @@ const CARRY = 100
 /** Half a belt's width, cm; a pipe is drawn as thick. */
 const HALF = 60
 
+type Spot = { x: number; y: number }
+/** A straight piece of belt or pipe, or a lift where `to` is another height, cm. */
+export const stretch = (
+  kind: 'belt' | 'pipe',
+  itemId: string,
+  a: Spot,
+  b: Spot,
+  z: number,
+  to = z,
+): Solid => ({
+  kind,
+  itemId,
+  ...box(
+    Math.min(a.x, b.x) - HALF,
+    Math.max(a.x, b.x) + HALF,
+    Math.min(a.y, b.y) - HALF,
+    Math.max(a.y, b.y) + HALF,
+    Math.min(z, to) - 20,
+    Math.max(z, to) + (kind === 'pipe' ? HALF : 20),
+  ),
+})
+
 /** Everything on the floor as boxes; `boxesOf` gives a row's building's solid boxes, if read. */
 export function solidsOf(factory: Factory, boxesOf: (part: Part) => Box[] | undefined): Solid[] {
   const solids: Solid[] = []
-  const run = (
-    kind: 'belt' | 'pipe',
-    itemId: string,
-    a: { x: number; y: number },
-    b: { x: number; y: number },
-    z: number,
-    to = z,
-  ) =>
-    solids.push({
-      kind,
-      itemId,
-      ...box(
-        Math.min(a.x, b.x) - HALF,
-        Math.max(a.x, b.x) + HALF,
-        Math.min(a.y, b.y) - HALF,
-        Math.max(a.y, b.y) + HALF,
-        Math.min(z, to) - 20,
-        Math.max(z, to) + (kind === 'pipe' ? HALF : 20),
-      ),
-    })
+  const run = (...of: Parameters<typeof stretch>) => solids.push(stretch(...of))
   const rowSolids = (part: Part, row: Row) => {
     const read = boxesOf(part)
     const boxes = read ? (row.turn ? read.map(turnedBox) : read) : [row.footprint]
@@ -273,7 +283,11 @@ type Volume = {
   x1: number
   y0: number
   y1: number
+  /** Walls' heights, as `floors`: where each floor inside it is, the ground's 0 first. */
   storeys: number
+  floors: number[]
+  /** Kept clear inside: belts run along its walls. */
+  busy?: boolean
   across: 'x' | 'y'
   slopes: Slope[]
 }
@@ -439,24 +453,35 @@ function hallsOf(factory: Factory, solids: Solid[], style: Style, r: Random): Vo
         eaves[i] = eaves[i + 1] = Math.max(s, next)
     })
   }
+  return roofed(
+    halls.map((h, i) => ({ ...h, storeys: eaves[i] ?? 2, floors: [0] })),
+    style,
+    r,
+  )
+}
+
+type Walls = Pick<Volume, 'x0' | 'x1' | 'y0' | 'y1' | 'storeys' | 'floors' | 'busy'>
+/** Halls with a roof each. */
+function roofed(halls: Walls[], style: Style, r: Random): Volume[] {
   const flip = r() < 0.3
-  return halls.map((h, i) => {
-    const storeys = eaves[i] ?? 2
-    const [w, d] = [h.x1 - h.x0, h.y1 - h.y0]
+  return halls.map(({ x0, x1, y0, y1, storeys, floors, busy = false }) => {
+    const [w, d] = [x1 - x0, y1 - y0]
     // ridges run the long way; rows of small roofs may run either way
     const long = w >= d ? 'y' : 'x'
     const rows = style.roof === 'sawtooth' || style.roof === 'gables'
     const across = rows ? (flip ? long : long === 'y' ? 'x' : 'y') : long
     const n = across === 'x' ? w : d
     // a lower hall's roof stays under the eaves of a taller one beside it
-    const beside = [eaves[i - 1], eaves[i + 1]].filter((s): s is number => s !== undefined)
-    const over = beside.filter((s) => s > storeys).map((s) => (s - storeys) * STOREY)
-    const most = Math.min(storeys * STOREY * 0.8, ...over)
+    const over = halls
+      .filter((o) => o.storeys > storeys)
+      .filter((o) => o.x0 <= x1 && x0 <= o.x1 && o.y0 <= y1 && y0 <= o.y1)
+      .map((o) => (o.storeys - storeys) * STOREY)
+    const most = Math.min(storeys * STOREY * 0.8, 1600, ...over)
     let slopes = slopesOf(style.roof, n, style.pitch, most)
     if (Math.max(...slopes.flatMap((s) => [s.a, s.b])) > Math.min(Infinity, ...over)) {
       slopes = slopesOf('flat', n, 1, most)
     }
-    return { role: 'hall', x0: h.x0, x1: h.x1, y0: h.y0, y1: h.y1, storeys, across, slopes }
+    return { role: 'hall', x0, x1, y0, y1, storeys, floors, busy, across, slopes }
   })
 }
 
@@ -474,16 +499,33 @@ const edgeCells = (v: Volume, { dx, dy }: Side) =>
     ? Array.from({ length: v.x1 - v.x0 }, (_, i) => ({ x: v.x0 + i, y: dy > 0 ? v.y1 - 1 : v.y0 }))
     : Array.from({ length: v.y1 - v.y0 }, (_, i) => ({ x: dx > 0 ? v.x1 - 1 : v.x0, y: v.y0 + i }))
 
+/** The spine and the halls of a split chain, the spine first. */
+function splitHalls(split: Split, style: Style, r: Random): Volume[] {
+  const at = (n: number) => (split.floors[n] ?? 0) / STOREY
+  const tallest = Math.max(...split.halls.map((h) => h.storeys))
+  // as high as the halls or well over them: one wall's step leaves no room for their roofs
+  const raised = pick(r, [0, 2, 2, 3])
+  const walls = split.halls.map(({ storeys, ...h }) => ({
+    ...h,
+    storeys: at(storeys),
+    floors: split.floors.slice(0, storeys).map((z) => z / STOREY),
+  }))
+  const floors = split.floors.slice(0, tallest).map((z) => z / STOREY)
+  const spine = { ...split.spine, storeys: at(tallest) + raised, floors, busy: true }
+  return roofed([spine, ...walls], style, r)
+}
+
 /**
- * The building a seed gives for a floor, or null when nothing stands on it. The same floor
- * and seed always give the same building.
+ * The building a seed gives for a floor, or for a chain split over halls and storeys, or null
+ * when nothing stands on it. The same floor and seed always give the same building.
  */
 export function designBuilding(
-  factory: Factory,
+  site: Factory | Split,
   seed: number,
   boxesOf: (part: Part) => Box[] | undefined = () => undefined,
 ): Building | null {
-  const solids = solidsOf(factory, boxesOf)
+  const split = 'spine' in site ? site : null
+  const solids = 'spine' in site ? site.solids : solidsOf(site, boxesOf)
   if (!solids.length) return null
   const style = styleOf(seed)
   const r = random(seed ^ 0x9e3779b9)
@@ -509,7 +551,7 @@ export function designBuilding(
       ...more,
     })
 
-  const halls = hallsOf(factory, solids, style, r)
+  const halls = 'spine' in site ? splitHalls(site, style, r) : hallsOf(site, solids, style, r)
   const volumes = [...halls]
   const covered = new Map<string, Volume>()
   const cover = (v: Volume) => {
@@ -528,7 +570,7 @@ export function designBuilding(
   const doorKey = (x: number, y: number, s: Side) => `${key(x, y)}|${s.dx},${s.dy}`
 
   // docks: where items come in and leave, a gate beside each marker that has a wall there
-  for (const p of factory.parts) {
+  for (const p of 'spine' in site ? [] : site.parts) {
     if (p.row) continue
     const [x, y] = [cell(p.x), cell(p.y)]
     for (const dx of [-1, 1] as const) {
@@ -539,10 +581,20 @@ export function designBuilding(
     }
   }
 
-  // the main entrance: in the middle of the largest hall's front
+  if (split) {
+    const dy = style.front > 0 ? -1 : 1
+    const y = dy > 0 ? split.spine.y1 - 1 : split.spine.y0
+    for (const x of split.docks) {
+      doors.set(doorKey(x, y, { dx: 0, dy }), 'dock')
+      for (let k = 1; k <= 3; k++) reserved.add(key(x, y + k * dy))
+    }
+  }
+
+  // the main entrance: in the middle of the largest hall's front, or the spine's
   const main = halls.reduce((a, b) =>
-    (b.x1 - b.x0) * b.storeys > (a.x1 - a.x0) * a.storeys ? b : a,
+    !split && (b.x1 - b.x0) * b.storeys > (a.x1 - a.x0) * a.storeys ? b : a,
   )
+  const longest = halls.reduce((a, b) => (b.x1 - b.x0 > a.x1 - a.x0 ? b : a))
   const front: Side = { dx: 0, dy: style.front }
   const frontY = style.front > 0 ? main.y1 : main.y0 - 1
   const doorWidth = (main.x1 - main.x0) % 2 ? 1 : 2
@@ -555,7 +607,7 @@ export function designBuilding(
   if (style.annex) {
     // a low wing along the back, leaning on the longest wall there
     const back = -style.front
-    const host = halls.reduce((a, b) => (b.x1 - b.x0 > a.x1 - a.x0 ? b : a))
+    const host = longest
     const depth = 1 + Math.floor(r() * 2)
     const length = Math.max(3, Math.round((host.x1 - host.x0) * (0.4 + 0.6 * r())))
     const spare = host.x1 - host.x0 - length
@@ -570,6 +622,7 @@ export function designBuilding(
         y0,
         y1: y0 + depth,
         storeys: Math.max(1, Math.min(2, host.storeys - 2)),
+        floors: [0],
         across: 'y',
         slopes: back > 0 ? up.map(({ a, b }) => ({ a: b, b: a })).reverse() : up,
       }
@@ -600,6 +653,7 @@ export function designBuilding(
       y0: at.y,
       y1: at.y + 2,
       storeys: towerTop - (style.towers - left) * 2,
+      floors: [0],
       across: r() < 0.5 ? 'x' : 'y',
       slopes: style.roof === 'gable' || style.roof === 'gables' ? gable(2, 400) : gable(2, 0),
     }
@@ -638,6 +692,9 @@ export function designBuilding(
           const [x, y] = at(c)
           for (let s = open; s < v.storeys; s++) {
             const z = s * STOREY
+            // each floor's windows are composed on their own, as if it were the ground's
+            const base = v.floors.findLast((f) => f <= s) ?? 0
+            const ceiling = v.floors.find((f) => f > s) ?? v.storeys
             const isGate =
               (door === 'dock' && s === 0) || (door === 'main' && s < 2 && s < v.storeys - 1)
             const isGlass =
@@ -646,7 +703,7 @@ export function designBuilding(
                 : door === 'main' ||
                   (v.role === 'annex'
                     ? s === v.storeys - 1 && k % 4 !== 3
-                    : glazed(style.facade, style.bay, k, n, s, v.storeys))
+                    : glazed(style.facade, style.bay, k, n, s - base, ceiling - base))
             const kind = isGate ? 'gate' : isGlass && z >= shut ? 'window' : 'wall'
             const striped =
               (style.stripe === 'top' && s === v.storeys - 1) ||
@@ -660,6 +717,9 @@ export function designBuilding(
             add('beam', 'frame', [bx, by, STOREY - 25], [F, 50, 50], { turn })
           if (open < v.storeys) {
             add('beam', 'frame', [bx, by, eaves - 40], [F, 90, 80], { turn })
+          }
+          for (const f of v.floors) {
+            if (f > open) add('beam', 'frame', [bx, by, f * STOREY - 100], [F, 60, 100], { turn })
           }
           // a flat roof hides behind a parapet
           if (open < v.storeys && !peak(v))
@@ -685,7 +745,7 @@ export function designBuilding(
           )
         }
         // a walkway along the inside of the long walls, a storey up, clear of doors
-        if (v.role === 'hall' && side.dy && !open && v.storeys > 2) {
+        if (v.role === 'hall' && !v.busy && side.dy && !open && (v.floors[1] ?? v.storeys) > 2) {
           for (const c of run) {
             if (doors.has(doorKey(c.x, c.y, side))) continue
             const [x, y] = at(c, -130)
@@ -794,11 +854,14 @@ export function designBuilding(
     add('lamp', 'light', [x, wallY + out * 200, STOREY * 0.75], [40, 40, 80])
   }
   for (const v of halls) {
-    for (const side of SIDES.filter((s) => s.dx)) {
+    for (const side of SIDES) {
       for (const c of edgeCells(v, side)) {
         if (doors.get(doorKey(c.x, c.y, side)) !== 'dock') continue
-        const [x, y] = [(c.x + 0.5 + side.dx / 2) * F, (c.y + 0.5) * F]
-        add('roof', 'accent', [x + side.dx * 170, y, STOREY], [340, F, 30])
+        const [x, y] = [(c.x + 0.5 + side.dx / 2) * F, (c.y + 0.5 + side.dy / 2) * F]
+        const turn = side.dx ? 0 : 90
+        add('roof', 'accent', [x + side.dx * 170, y + side.dy * 170, STOREY], [340, F, 30], {
+          turn,
+        })
       }
     }
   }
@@ -808,11 +871,12 @@ export function designBuilding(
   const stackTop = Math.ceil((highest * 1.25) / STOREY) * STOREY + STOREY
   const stackY =
     back > 0 ? Math.max(...volumes.map((v) => v.y1)) : Math.min(...volumes.map((v) => v.y0)) - 1
-  const stackX = main.x0 + 1 + Math.floor(r() * Math.max(1, main.x1 - main.x0 - 2 * style.stacks))
+  const rear = split ? longest : main
+  const stackX = rear.x0 + 1 + Math.floor(r() * Math.max(1, rear.x1 - rear.x0 - 2 * style.stacks))
   let standing = 0
   for (let i = 0; i < style.stacks; i++) {
     const cx = stackX + 2 * i
-    if (cx >= main.x1 || !isFree(cx, cx + 1, stackY, stackY + 1)) continue
+    if (cx >= rear.x1 || !isFree(cx, cx + 1, stackY, stackY + 1)) continue
     const [x, y] = [(cx + 0.5) * F, (stackY + 0.5) * F]
     add('pillar', 'base', [x, y, 0], [600, 600, STOREY])
     add('pillar', 'wall', [x, y, STOREY], [400, 400, stackTop - STOREY])
@@ -850,14 +914,90 @@ export function designBuilding(
     }
   }
 
+  // the floors over the ground, the columns under them and railings where they end
+  const cuts = split ? split.floors.slice(0, -1).map((z) => (z ? z - 100 : 0)) : [0]
+  if (split) furnish(split)
+
+  function furnish({ floors, spine }: Split) {
+    // by foundation: what stands in it, to look up what a piece would run into
+    const here = new Map<string, Solid[]>()
+    for (const s of solids) {
+      for (let x = cell(s.min.x); x < cellEnd(s.max.x); x++) {
+        for (let y = cell(s.min.y); y < cellEnd(s.max.y); y++) {
+          const list = here.get(key(x, y))
+          if (list) list.push(s)
+          else here.set(key(x, y), [s])
+        }
+      }
+    }
+    const meets = (b: Box) => {
+      for (let x = cell(b.min.x); x < cellEnd(b.max.x); x++) {
+        for (let y = cell(b.min.y); y < cellEnd(b.max.y); y++) {
+          const hit = here
+            .get(key(x, y))
+            ?.some((s) =>
+              (['x', 'y', 'z'] as const).every((k) => s.min[k] < b.max[k] && b.min[k] < s.max[k]),
+            )
+          if (hit) return true
+        }
+      }
+      return false
+    }
+    for (const v of halls) {
+      v.floors.forEach((f, i) => {
+        const z = f * STOREY
+        const top = (floors[i + 1] ?? v.storeys * STOREY) - (i + 1 < v.floors.length ? 100 : 60)
+        for (let x = v.x0; x < v.x1; x++) {
+          for (let y = v.y0; y < v.y1; y++) {
+            const [x0, y0] = [x * F, y * F]
+            // the spine's floors are where belts run on them, open where one rises through
+            const [through, over] = [
+              box(x0, x0 + F, y0, y0 + F, z - 100, z),
+              box(x0, x0 + F, y0, y0 + F, z, z + 800),
+            ]
+            if (f && (!v.busy || (meets(over) && !meets(through))))
+              add('foundation', 'floor', [x0 + F / 2, y0 + F / 2, z - 100], [F, F, 100])
+            if (v.busy || x === v.x0 || y === v.y0 || (x - v.x0) % 3 || (y - v.y0) % 3) continue
+            if (i + 1 < v.floors.length && !meets(box(x0 - 35, x0 + 35, y0 - 35, y0 + 35, z, top)))
+              add('pillar', 'frame', [x0, y0, z], [60, 60, top - z])
+          }
+        }
+        if (!f || (v.x0 !== spine.x1 && v.x1 !== spine.x0)) return
+        const x = v.x0 === spine.x1 ? v.x0 * F + 20 : v.x1 * F - 20
+        for (let y = v.y0; y < v.y1; y++) {
+          if (!meets(box(x - 10, x + 10, y * F, (y + 1) * F, z, z + 110)))
+            add('railing', 'accent', [x, (y + 0.5) * F, z], [F, 10, 110], { turn: 90 })
+        }
+      })
+    }
+  }
+
   const X = volumes.flatMap((v) => [v.x0 * F, v.x1 * F])
   const Y = volumes.flatMap((v) => [v.y0 * F, v.y1 * F])
   const top = Math.max(...pieces.map((p) => p.z + p.size.z + p.rise))
+  /** Cut where each storey ends, so that a storey can be looked into from above. */
+  const cut = <T>(of: T, from: number, to: number, part: (of: T, z: number, h: number) => T) => {
+    const at = [from, ...cuts.filter((z) => z > from && z < to), to]
+    return at.slice(1).map((z, i) => part(of, at[i] ?? from, z - (at[i] ?? from)))
+  }
   return {
-    pieces,
-    solids,
+    pieces: pieces.flatMap((p) =>
+      p.kind === 'pillar'
+        ? cut(p, p.z, p.z + p.size.z, (p, z, h) => ({ ...p, z, size: { ...p.size, z: h } }))
+        : [p],
+    ),
+    solids: solids.flatMap((s) =>
+      cut(s, s.min.z, s.max.z, (s, z, h) => ({
+        ...s,
+        min: { ...s.min, z },
+        max: { ...s.max, z: z + h },
+      })),
+    ),
     style,
-    halls: halls.length,
+    halls: split ? new Set(split.halls.map((h) => h.hall)).size : halls.length,
+    storeys: cuts.length,
+    cuts,
+    covers: covered.size,
     bounds: box(Math.min(...X), Math.max(...X), Math.min(...Y), Math.max(...Y), 0, top),
   }
 }

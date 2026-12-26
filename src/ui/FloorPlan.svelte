@@ -12,7 +12,8 @@
   /**
    * `graph`: the chain recipe by recipe, without modules. `floor`: the parts moved by hand,
    * changed through `onmove`; `built`: the build list's entries ticked, through `onbuilt`;
-   * `design`: the finished building's seed, through `ondesign`.
+   * `design`: the finished building's seed, through `ondesign`; `oneFloor`: whether it keeps
+   * the floor plan's one floor, through `ononefloor`.
    */
   type Props = {
     graph: ChainGraph
@@ -24,8 +25,22 @@
     onbuilt: (built: string[]) => void
     design: number | null
     ondesign: (design: number) => void
+    oneFloor: boolean
+    ononefloor: (oneFloor: boolean) => void
   }
-  let { graph, data, tier, floor, onmove, built, onbuilt, design, ondesign }: Props = $props()
+  let {
+    graph,
+    data,
+    tier,
+    floor,
+    onmove,
+    built,
+    onbuilt,
+    design,
+    ondesign,
+    oneFloor,
+    ononefloor,
+  }: Props = $props()
 
   type RecipeNode = Extract<ChainNode, { kind: 'recipe' }>
   const machineOf = (n: RecipeNode) => data.index.machines.get(n.recipe.machineIds[0] ?? '')
@@ -176,7 +191,17 @@
       />
     {:else if tab === 'building'}
       {#await import('./BuildingView.svelte') then { default: BuildingView }}
-        <BuildingView factory={standing} {data} seed={design ?? 1} onseed={ondesign} />
+        <BuildingView
+          factory={standing}
+          {graph}
+          rows={laidOut}
+          {linesOf}
+          {data}
+          seed={design ?? 1}
+          onseed={ondesign}
+          {oneFloor}
+          {ononefloor}
+        />
       {:catch}
         <p class="warn">The 3D view did not load: check the connection and open the tab again.</p>
       {/await}

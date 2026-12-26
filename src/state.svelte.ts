@@ -300,7 +300,7 @@ class AppState {
   /** Sets shared fields on the open plan, each only if it differs. */
   private assign(
     plan: PlanDoc,
-    { name, modules, hand, floor, built, design, madeWith: _, ...input }: Partial<Shared>,
+    { name, modules, hand, floor, built, design, oneFloor, madeWith: _, ...input }: Partial<Shared>,
   ) {
     if (name !== undefined && plan.name !== name) {
       plan.name = name
@@ -311,6 +311,7 @@ class AppState {
     if (floor !== undefined && !same(plan.floor ?? null, floor)) plan.floor = floor
     if (built !== undefined && !same(plan.built ?? [], built)) plan.built = built
     if (design !== undefined && (plan.design ?? null) !== design) plan.design = design
+    if (oneFloor !== undefined && (plan.oneFloor ?? false) !== oneFloor) plan.oneFloor = oneFloor
     for (const key of Object.keys(input) as (keyof PlanInput)[]) {
       if (!same(plan.input[key], input[key])) Object.assign(plan.input, { [key]: input[key] })
     }

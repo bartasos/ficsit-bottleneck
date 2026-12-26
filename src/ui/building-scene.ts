@@ -191,8 +191,8 @@ function paint(kind: Texture): CanvasTexture {
 export type BuildingScene = {
   /** Shows a building; the camera moves only when `fit`. `colourOf`: an item's belts. */
   show: (building: Building, colourOf: (itemId: string) => string | null, fit: boolean) => void
-  /** Takes the roof away, or puts it back. */
-  open: (open: boolean) => void
+  /** Takes away the roof and all storeys over `storey`, 0 the ground's; null puts them back. */
+  open: (storey: number | null) => void
   fit: () => void
   dispose: () => void
 }
@@ -284,8 +284,9 @@ export function buildingScene(host: HTMLElement): BuildingScene {
   land.material.map = grass
   let shown = new Group()
   let overhead = new Group()
+  let storeys: Group[] = []
   let current: Building | null = null
-  let isOpen = false
+  let inside: number | null = null
 
   const clear = () => {
     const materials = new Set<Material>()
@@ -299,13 +300,24 @@ export function buildingScene(host: HTMLElement): BuildingScene {
     scene.remove(shown)
   }
 
+  const look = () => {
+    overhead.visible = inside === null
+    storeys.forEach((g, i) => (g.visible = inside === null || i <= inside))
+  }
+
   function show(building: Building, colourOf: (itemId: string) => string | null, fitted: boolean) {
     clear()
     current = building
     shown = new Group()
     overhead = new Group()
-    overhead.visible = !isOpen
-    shown.add(overhead)
+    storeys = building.cuts.map(() => new Group())
+    shown.add(overhead, ...storeys)
+    const storeyAt = (z: number) =>
+      Math.max(
+        0,
+        building.cuts.findLastIndex((c) => c <= z),
+      )
+    look()
 
     const { colours, texture: wall } = building.style.palette
     const plain = (color: string, map: Texture | null, roughness = 0.85, metalness = 0) =>
@@ -339,7 +351,16 @@ export function buildingScene(host: HTMLElement): BuildingScene {
 
     const alike = new Map<string, Piece[]>()
     for (const p of building.pieces) {
-      const k = [p.kind, p.tone, p.size.x, p.size.y, p.size.z, p.rise, p.overhead].join()
+      const k = [
+        p.kind,
+        p.tone,
+        p.size.x,
+        p.size.y,
+        p.size.z,
+        p.rise,
+        p.overhead,
+        storeyAt(p.z),
+      ].join()
       const same = alike.get(k)
       if (same) same.push(p)
       else alike.set(k, [p])
@@ -361,12 +382,17 @@ export function buildingScene(host: HTMLElement): BuildingScene {
         })
         mesh.castShadow = tone !== 'glass' && tone !== 'light' && first.kind !== 'foundation'
         mesh.receiveShadow = tone !== 'light' && tone !== 'glass'
-        ;(first.overhead ? overhead : shown).add(mesh)
+        ;(first.overhead ? overhead : storeys[storeyAt(first.z)])?.add(mesh)
       }
     }
 
     // what the floor holds: one unit box, stretched, a colour each
-    const inside = (solids: Solid[], material: Material, colour: (s: Solid) => string) => {
+    const stand = (
+      into: Group,
+      solids: Solid[],
+      material: Material,
+      colour: (s: Solid) => string,
+    ) => {
       const mesh = new InstancedMesh(new BoxGeometry(1, 1, 1), material, solids.length)
       const tint = new Color()
       solids.forEach(({ min, max, ...s }, i) => {
@@ -380,17 +406,18 @@ export function buildingScene(host: HTMLElement): BuildingScene {
         mesh.setColorAt(i, tint.set(colour({ min, max, ...s })))
       })
       mesh.castShadow = mesh.receiveShadow = true
-      shown.add(mesh)
+      into.add(mesh)
     }
-    const metal = () => new MeshStandardMaterial({ roughness: 0.55, metalness: 0.15 })
-    const of = (kinds: Solid['kind'][]) => building.solids.filter((s) => kinds.includes(s.kind))
-    inside(of(['machine']), metal(), () => '#d98a3d')
-    inside(
-      of(['belt', 'pipe', 'marker']),
-      metal(),
+    const metal = new MeshStandardMaterial({ roughness: 0.55, metalness: 0.15 })
+    storeys.forEach((into, storey) => {
+      const here = building.solids.filter((s) => storeyAt(s.min.z) === storey)
       // three reads hsl() only in its older form, with commas
-      (s) => (s.itemId && colourOf(s.itemId)?.replaceAll(' ', ',')) || '#c4c6cc',
-    )
+      stand(into, here, metal, (s) =>
+        s.kind === 'machine'
+          ? '#d98a3d'
+          : (s.itemId && colourOf(s.itemId)?.replaceAll(' ', ',')) || '#c4c6cc',
+      )
+    })
     scene.add(shown)
     if (fitted) fit()
     draw()
@@ -471,9 +498,9 @@ export function buildingScene(host: HTMLElement): BuildingScene {
   return {
     show,
     fit,
-    open(open) {
-      isOpen = open
-      overhead.visible = !open
+    open(storey) {
+      inside = storey
+      look()
       draw()
     },
     dispose() {
