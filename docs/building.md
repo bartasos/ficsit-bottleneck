@@ -1,18 +1,20 @@
 # Finished building
 
-A finished factory building drawn around the [floor plan](floor-plan.md):
-walls, windows, roof, entrance and grounds, another design at a click
-(asked for 2026-12-26). `designBuilding` in `src/core/building.ts` turns
-the floor and a **seed** into pieces; `src/ui/building-scene.ts` draws them
+A finished factory building for the chain: walls, windows, roof, entrance
+and grounds, another design at a click (asked for 2026-12-26). The chain is
+split over several halls and storeys (`splitFactory` in
+`src/core/split.ts`), or, with "One floor", stays on the
+[floor plan](floor-plan.md) as it is. `designBuilding` in
+`src/core/building.ts` turns either and a **seed** into pieces; `src/ui/building-scene.ts` draws them
 in 3D ([ui.md](ui.md#floor-plan)).
 
 ## What holds for every design
 
-- **The floor is not changed.** Machines, belts and pipes stay where the
-  floor plan puts them, and no piece runs into one (tested over 150 seeds
-  on three floors).
+- **No piece runs into a machine, belt or pipe** (tested over many seeds,
+  on one floor and split). With "One floor" they stay where the floor plan
+  puts them.
 - **The same floor and seed give the same building.** The plan keeps only
-  the seed (`design`), so a design is shared and undone like any edit. A
+  the seed (`design`) and `oneFloor`, so a design is shared and undone like any edit. A
   change to the generator changes what an old seed looks like.
 - **On the game's grid:** foundations and roofs 8 × 8 m, walls 8 × 4 m,
   roofs that climb 1, 2 or 4 m per foundation. Pillars, beams, canopies,
@@ -33,7 +35,57 @@ both differ from the ones shown (`nextSeed`).
 These are the variations of **one style**, a brick-and-steel works. A
 second style means other rules, not more numbers here.
 
+## Splitting the chain
+
+The 2026-12-04 decision for one floor holds for the floor plan; the user
+chose halls and storeys for generated buildings on 2026-12-26. A chain of
+one recipe is not split. All rules are in `split.ts`:
+
+1. **How many:** the seed picks 2 to 3 storeys (to 4 over 5 recipes, to 5
+   over 60) and 2 to 5 recipes a deck, which gives the halls (10 at most).
+   A **deck** is one storey of one hall.
+2. **Which recipe where:** makers are listed right before what uses them,
+   the list is cut into decks of about even area, then each recipe moves
+   to the deck it has most connections to, where there is room. A seed
+   tries this 4 times and keeps the split covering the least ground.
+3. **A deck is a floor of its own:** `factoryLayout` with the deck's
+   recipes, what comes in entering at the edge by the spine. What leaves
+   runs back to that edge along an aisle beyond the rows.
+4. **Stacking:** the decks with the tallest machines stand on the ground,
+   as one tall machine makes its whole storey tall: storeys are level
+   across all halls. In a storey the longest decks go to the same halls,
+   so upper storeys end short of lower ones as terraces (3 foundations at
+   least). A storey is as high as its tallest thing, the slab over it and
+   a metre of air, in whole walls.
+5. **The spine:** a hall along y with the others at right angles to it, on
+   one side or both, 2 or 3 foundations apart. Halls on its left are
+   turned 180°. Resources and products come and go at docks at its back
+   end; the main entrance is at its front.
+
+**Between decks,** all of an item from one deck to another runs together,
+on as many belts as carry it. In the spine none can run into another:
+
+- Each has a lane, shared only where the two don't meet; the spine is as
+  wide as its lanes need.
+- On each storey, belts from the halls on the left cross to their lane on
+  level 0, all run along the spine on level 1, belts from the right cross
+  on level 2.
+- Lifts between storeys stand where foundations meet; belts out of the
+  halls are 2 m from there at least.
+
+The spine has a floor on a storey where belts run on it, left open where
+a lift goes through.
+
+On made-up chains (2026-12-26) of 8, 20, 54 and 120 recipes, the building
+covers mostly 30 to 75 % of the one floor's foundations, yards not
+counted; two storeys save least (to 87 %). A design takes about 0.1 s for 54
+recipes.
+
 ## From a floor to a building
+
+Steps 2 and 3 are for one floor; a split chain brings its halls, their
+heights and floors along, and each storey's windows are composed on their
+own.
 
 1. **Solids** (`solidsOf`): every machine, belt, pipe and marker as a box
    with its height. Lifts and splitters are not drawn as such.
@@ -51,16 +103,18 @@ second style means other rules, not more numbers here.
    flat.
 5. **Walls:** each stretch of wall is composed on its own, symmetric about
    its middle.
-6. **Doors:** the main entrance in the middle of the main hall's front; a
-   gate beside each resource, supply or product box that stands at an
+6. **Doors:** the main entrance in the middle of the main hall's front (the
+   spine's, when split); a gate at each dock, or on one
+   floor beside each resource, supply or product box that stands at an
    outer wall to the left or right.
 7. **Extras** go only on free ground outside: the wing at the back, towers
    at hall corners, stacks behind.
 
 ## Not yet
 
-- Splitting a plan over several buildings or storeys. The user allowed it
-  for generated buildings (2026-12-26); the floor plan itself stays one
-  floor.
+- **A drawing of each deck from above,** and a build list for a split
+  building: both the Factory tab and the build list are the one floor's.
+- Parts moved by hand on the floor plan don't carry over to a split.
+- Halls apart from the spine, joined by bridges.
 - More styles; keeping parts of a design while the rest changes.
 - Pieces as the game's buildables, for a build list and the game mod.

@@ -347,7 +347,8 @@ band, as loops do. Placing parts freely would need a general router.
 
 - **Floors are left to the user** (decided 2026-12-04): the plan is one
   floor; stacking parts of it is theirs to do. A generated
-  [building](building.md#not-yet) may split it later (2026-12-26).
+  [building](building.md#splitting-the-chain) splits the chain on its own
+  (2026-12-26).
 - **The last crossings:** a few are left on one level (2 on the Modular
   Engine plan), marked with rings; the order of lanes in a channel is not
   searched. Not a goal in itself ([crossings](#the-floor)).

@@ -59,7 +59,7 @@ documentation costs more than none.
 | [docs/roadmap.md](docs/roadmap.md)             | The planner goal, milestones M0–M10 with status and done-when checks       |
 | [docs/planner.md](docs/planner.md)             | The planner's linear programs: supply rules, solve steps, known limits     |
 | [docs/floor-plan.md](docs/floor-plan.md)       | Floor plan: rows of buildings and lines, the chain on one floor; sources   |
-| [docs/building.md](docs/building.md)           | Finished building around the floor plan: seed, style, halls, roofs, walls  |
+| [docs/building.md](docs/building.md)           | Finished building: seed, style, split over halls and storeys, roofs, walls |
 | [docs/ui.md](docs/ui.md)                       | Look and feel: dark, Production Modeler-style layout, node cards, colours  |
 | [docs/collaboration.md](docs/collaboration.md) | Shared plans: share links, what syncs, the relay Worker, limits            |
 | [docs/build.md](docs/build.md)                 | Toolchain setup, scripts, the gate before "done"                           |
@@ -111,6 +111,7 @@ src/
     layout.ts      the floor plan's rows: buildings side by side, a line per item
     factory.ts     the floor: the rows placed together, belts routed between them
     building.ts    a finished building around the floor, designed from a seed
+    split.ts       the chain split over halls and storeys for that building
     build-list.ts  what the floor takes to build besides buildings, and its cost
     modules.ts     groups of recipes shown as one node
     plans.ts       saved plans: file format, game data stamp

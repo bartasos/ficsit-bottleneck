@@ -20,6 +20,8 @@ export type PlanDoc = {
   built?: string[]
   /** The seed its finished building is drawn from; null (or missing in plans saved before) = the first one. */
   design?: number | null
+  /** Its finished building keeps the floor plan's one floor; missing in plans saved before = no: it is split. */
+  oneFloor?: boolean
   /** The chain's recipes as last seen, so new game data that changes them is flagged. */
   stamp: Stamp
   /** The share link's key while the plan is shared. Kept by this browser: never in a file. */
@@ -67,6 +69,7 @@ export const blankPlan = (id: string, name: string, progress?: Progress): PlanDo
   floor: null,
   built: [],
   design: null,
+  oneFloor: false,
   stamp: {},
 })
 
@@ -105,7 +108,17 @@ export function changes(stamp: Stamp, pack: DataPack): { changed: string[]; gone
 const FORMAT = 'bottleneck-plan'
 const VERSION = 1
 
-export const planFile = ({ name, input, modules, hand, floor, built, design, stamp }: PlanDoc) =>
+export const planFile = ({
+  name,
+  input,
+  modules,
+  hand,
+  floor,
+  built,
+  design,
+  oneFloor,
+  stamp,
+}: PlanDoc) =>
   JSON.stringify(
     {
       format: FORMAT,
@@ -118,6 +131,7 @@ export const planFile = ({ name, input, modules, hand, floor, built, design, sta
         floor: floor ?? null,
         built: built ?? [],
         design: design ?? null,
+        oneFloor: oneFloor ?? false,
         stamp,
       },
     },
@@ -247,6 +261,7 @@ const FloorPlaces = v.nullish(
 )
 const Built = v.optional(v.array(v.string()), [])
 const Design = v.nullish(v.pipe(Num, v.integer(), v.minValue(0), v.maxValue(2 ** 32 - 1)), null)
+const OneFloor = v.optional(v.boolean(), false)
 const SavedPlan = v.object({
   name: v.string(),
   input: Input,
@@ -255,6 +270,7 @@ const SavedPlan = v.object({
   floor: FloorPlaces,
   built: Built,
   design: Design,
+  oneFloor: OneFloor,
   stamp: v.optional(v.record(v.string(), v.object({ name: v.string(), hash: v.string() })), {}),
 })
 const PlanFile = v.object({ format: v.literal(FORMAT), version: v.number(), plan: v.unknown() })
@@ -350,6 +366,7 @@ export type Shared = Required<Omit<PlanInput, 'alternates' | 'researched'>> &
     floor: Floor | null
     built: string[]
     design: number | null
+    oneFloor: boolean
     madeWith?: MadeWith
   }
 
@@ -361,6 +378,7 @@ export const sharedOf = ({
   floor,
   built,
   design,
+  oneFloor,
 }: PlanDoc): Shared => ({
   name,
   ...input,
@@ -379,6 +397,7 @@ export const sharedOf = ({
   floor: floor ?? null,
   built: built ?? [],
   design: design ?? null,
+  oneFloor: oneFloor ?? false,
 })
 
 const SharedFields = v.object({
@@ -389,6 +408,7 @@ const SharedFields = v.object({
   floor: FloorPlaces,
   built: Built,
   design: Design,
+  oneFloor: OneFloor,
   madeWith: v.optional(v.object({ mods: v.array(v.string()), hash: v.string() })),
 })
 

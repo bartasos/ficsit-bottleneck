@@ -292,13 +292,15 @@ building, then recipe.
   for its building, no ports read, or too few ports for the recipe. A
   plan used as a building points to its own floor plan.
 
-**Building** ([building.md](building.md)): the floor inside a finished
-factory building, in 3D (`BuildingView.svelte`, `building-scene.ts`). Drag
+**Building** ([building.md](building.md)): the chain in a finished factory
+building of several halls and storeys, in 3D (`BuildingView.svelte`, `building-scene.ts`). Drag
 turns it, the right button moves it, the wheel zooms to the pointer.
 "Regenerate" gives another design, kept with the plan, so Undo brings the
-last one back; "Look inside" takes the roofs off; "Fit" brings the camera
+last one back; "Look inside" takes the roofs off, and the numbers beside it
+all over that storey, with the recipes standing on it listed below; "One
+floor" keeps the floor plan as it is, with the building around it; "Fit" brings the camera
 back to the front. The line beside them gives the design's number, colours,
-roof, halls and size. Machines are plain orange boxes, belts and pipes in
+roof, halls, size and the foundations it covers against the floor plan's. Machines are plain orange boxes, belts and pipes in
 their item's colour. It is drawn again only when something moves or
 changes. three.js loads the first time the tab opens; without WebGL the
 tab says so.

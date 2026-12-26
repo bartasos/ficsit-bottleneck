@@ -982,6 +982,8 @@
           onbuilt={(built) => (plan.built = built)}
           design={plan.design ?? null}
           ondesign={(design) => (plan.design = design)}
+          oneFloor={plan.oneFloor ?? false}
+          ononefloor={(oneFloor) => (plan.oneFloor = oneFloor)}
         />
       {:else}
         <div class="table">

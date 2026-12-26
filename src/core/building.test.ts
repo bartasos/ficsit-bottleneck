@@ -1,73 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { designBuilding, nextSeed, PALETTES, styleOf, type Piece } from './building'
 import { factoryLayout, type Factory } from './factory'
-import type { ChainEdge, ChainNode } from './graph'
-import { FOUNDATION, rowLayout, type Row } from './layout'
-import type { Box, Item, Machine, Port } from './pack'
-
-const port = (name: string, direction: 'in' | 'out', x: number, y: number): Port => ({
-  kind: 'belt',
-  direction,
-  name,
-  position: { x, y, z: 100 },
-  facing: { x: 0, y: Math.sign(y), z: 0 },
-})
-/** An Assembler-like building, 10 × 15 m and `high` cm: two belts in, one out. */
-const machine = (high: number) =>
-  ({
-    name: 'Assembler',
-    footprint: { min: { x: -500, y: -750, z: 0 }, max: { x: 500, y: 750, z: high } },
-    ports: [
-      port('Input0', 'in', -200, -750),
-      port('Input1', 'in', 200, -750),
-      port('Output0', 'out', 0, 750),
-    ],
-  }) as Machine
-
-const flow = (itemId: string) => ({ itemId, ratePerMin: 60 })
-const items = new Map(['Ore', 'A', 'B', 'C'].map((id) => [id, { id, form: 'solid' } as Item]))
-const node = (id: string, kind: string, inputs: string[], outputs: string[]) =>
-  ({ id, kind, inputs: inputs.map(flow), outputs: outputs.map(flow) }) as ChainNode
-const edge = (source: string, target: string, itemId: string): ChainEdge => ({
-  ...{ id: `${source}>${target}>${itemId}`, source, target, itemId },
-  ...{ ratePerMin: 60, lines: null },
-})
+import { chain } from './chain.fixture'
+import { FOUNDATION } from './layout'
+import type { Box } from './pack'
 
 /** Ore → a → b → c, a also straight to c; `counts` buildings in each row. */
-function floor(counts: [number, number, number], high = 1100): Factory {
-  const makes: [string, string[], string[]][] = [
-    ['a', ['Ore'], ['A']],
-    ['b', ['A'], ['B']],
-    ['c', ['B', 'A'], ['C']],
-  ]
-  const rows = new Map<string, Row>()
-  makes.forEach(([id, inputs, outputs], i) => {
-    const row = rowLayout(
-      {
-        recipe: { name: id, inputs: inputs.map(flow), outputs: outputs.map(flow) },
-        machines: counts[i],
-        build: { count: counts[i] },
-      } as Parameters<typeof rowLayout>[0],
-      machine(high),
-      items,
-      () => null,
-    )
-    if ('reason' in row) throw new Error(row.reason)
-    rows.set(id, row)
-  })
-  const nodes = [
-    node('ore', 'resource', [], ['Ore']),
-    ...makes.map(([id, i, o]) => node(id, 'recipe', i, o)),
-    node('out', 'product', ['C'], []),
-  ]
-  const edges = [
-    edge('ore', 'a', 'Ore'),
-    edge('a', 'b', 'A'),
-    edge('b', 'c', 'B'),
-    edge('a', 'c', 'A'),
-    edge('c', 'out', 'C'),
-  ]
-  return factoryLayout({ nodes, edges }, rows)
+function floor([a, b, c]: [number, number, number], high = 1100): Factory {
+  const { graph, rows } = chain([
+    ['A', ['Ore'], a, high],
+    ['B', ['A'], b, high],
+    ['C', ['B', 'A'], c, high],
+  ])
+  return factoryLayout(graph, rows)
 }
 const FLOORS = { small: floor([1, 1, 1]), uneven: floor([3, 14, 4]), tall: floor([5, 8, 2], 2600) }
 const SEEDS = Array.from({ length: 150 }, (_, i) => i * 7919)
