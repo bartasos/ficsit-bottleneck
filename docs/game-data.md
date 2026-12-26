@@ -170,6 +170,11 @@ takes under 0.1 s in Node and gives:
   Splitter and Merger, Pipeline Junction (the cross), Stackable Conveyor
   Pole and Pipeline Support, Foundation (1 m). In SF+ the three foundation
   heights cost the same.
+- Each of these keeps its class's asset path (`id`), and the splitter,
+  merger and junction get their `ports` from the game folder like a
+  building, for the [layout file](layout-file.md). Data imported before
+  2026-12-26 has neither. **Unverified:** those three's ports have not been
+  looked at on a real folder yet.
 - Their cost items are kept like a building's. Data imported before
   2026-12-04 has neither: the floor plan's build list shows counts without
   costs until the game folder is imported again.

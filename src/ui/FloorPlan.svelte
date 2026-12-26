@@ -1,9 +1,11 @@
 <script lang="ts">
   import { buildList, type BuildEntry } from '../core/build-list'
+  import { canWriteLayouts, rowFile } from '../core/layout-file'
   import { linesAt, type ChainGraph, type ChainNode } from '../core/graph'
   import { factoryLayout, floorStages, type Floor, type Place } from '../core/factory'
   import { ATTACHMENT, FOUNDATION, LEVEL, rowLayout, type Row, type RowLine } from '../core/layout'
   import type { LoadedPack } from '../state.svelte'
+  import { download } from './download'
   import FactoryFloor from './FactoryFloor.svelte'
   import { linesLabel, metres, percent, rate } from './format'
   import Icon from './Icon.svelte'
@@ -126,6 +128,8 @@
     if (e.key.startsWith('lift')) return `${e.count.toLocaleString('en')} · ${length}`
     return e.length ? length : e.count.toLocaleString('en')
   }
+
+  const writable = $derived(canWriteLayouts(data.pack))
 
   // room for the line letters
   const MARGIN = px(18)
@@ -260,7 +264,12 @@
       <div class="rows">
         <p class="muted">
           Each card as a row of its buildings, with a line per item along it. {alone} foundations in all,
-          if every row stood on its own.
+          if every row stood on its own. A layout file holds one row with every building, belt and port
+          in 3D, for the game mod that is to build it.
+          {#if !writable}
+            To save layout files, import the game folder again: this game data lacks the classes of
+            belts and splitters.
+          {/if}
         </p>
         {#each rows as { node, machine, row } (node.id)}
           <section>
@@ -277,6 +286,7 @@
               <p class="warn">{row.reason}</p>
             {:else}
               {@const v = view(row)}
+              {@const file = writable && machine && rowFile(node, machine, row, data.pack)}
               <div class="drawing">
                 <svg
                   role="img"
@@ -293,6 +303,16 @@
                   <li><b>{code(row, l)}</b> {itemName(l.itemId)} · {describe(row, l)}</li>
                 {/each}
               </ul>
+              {#if file && 'reason' in file}
+                <p class="muted">No layout file: {file.reason}</p>
+              {:else if file}
+                <button
+                  onclick={() =>
+                    download(JSON.stringify(file, null, 2), `${node.recipe.name}.layout.json`)}
+                >
+                  Save layout file
+                </button>
+              {/if}
             {/if}
           </section>
         {/each}

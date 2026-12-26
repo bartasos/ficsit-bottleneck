@@ -296,6 +296,18 @@ design at each regenerate ([building.md](building.md)).
 **Done when:** regenerating a real plan keeps giving buildings worth
 building.
 
+### M12 — Built by a game mod
+
+A mod, in a repo of its own, that builds a planned layout in the game.
+
+- Done (2026-12-26): one recipe row as a [layout file](layout-file.md).
+- Next: build one such row in the game with an existing mod, to choose
+  between extending it and writing one.
+- Then: whole floors, power, a finished building's storeys and walls.
+
+**Done when:** a row planned here runs in the game without building it by
+hand.
+
 ## Later / ideas
 
 - **Waiting on export data** (KModelerExporter marks these unsupported or

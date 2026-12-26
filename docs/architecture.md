@@ -89,7 +89,10 @@ plus the mod list and a source stamp.
   or pipe and its lift with their cost per 2 m.
 - **Fittings:** splitter, merger, junction, stackable pole and support,
   foundation, each with its cost: what a floor plan places besides
-  buildings.
+  buildings. These, belts, pipes and lifts carry their class's asset path
+  as `id`, and the first three their `ports` from the game folder (both
+  absent in data imported before 2026-12-26), for the
+  [layout file](layout-file.md).
 
 `indexPack` builds the lookups (made by, used in); `availableAtTier` says
 whether a recipe is unlocked at a tier.

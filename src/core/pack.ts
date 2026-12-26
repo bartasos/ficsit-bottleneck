@@ -34,7 +34,14 @@ export type Flow = { itemId: string; ratePerMin: number }
 /** What building one of something costs: an item and how many. */
 export type Cost = { itemId: string; amount: number }
 /** A buildable by its game name, and what one costs. */
-export type Buildable = { name: string; cost: Cost[] }
+export type Buildable = {
+  name: string
+  cost: Cost[]
+  /** Its class's asset path, as a machine's id; absent in data imported before it was read. */
+  id?: string
+  /** A splitter's, merger's or junction's, read from the game folder as a machine's are. */
+  ports?: Port[]
+}
 
 export type Recipe = {
   id: string

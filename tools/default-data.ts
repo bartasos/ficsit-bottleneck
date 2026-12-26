@@ -22,8 +22,8 @@ export async function main(dir: string | undefined) {
   const wasm = readFileSync('src/core/import/game-files/kraken.wasm')
   const folder = await openFolder(nodeFiles(dir), await loadKraken(wasm))
   const { pack: exported, icons, warnings } = importKdata(readFileSync(kdata), folder.data)
-  const { machines, warnings: unread } = await folder.built(exported.machines)
-  const { meta, parts, art } = defaultParts({ ...exported, machines }, icons)
+  const { pack, warnings: unread } = await folder.built(exported)
+  const { meta, parts, art } = defaultParts(pack, icons)
 
   const binary = (key: string, value: Uint8Array) => ({
     key,
@@ -39,11 +39,11 @@ export async function main(dir: string | undefined) {
   writeFileSync(OUT, JSON.stringify(entries))
 
   for (const w of [...warnings, ...folder.warnings, ...unread]) console.warn(`Warning: ${w}`)
-  const withPorts = machines.filter((m) => m.ports?.length).length
+  const withPorts = pack.machines.filter((m) => m.ports?.length).length
   console.log(
     [
       `${OUT} written: ${exported.items.length} items, ${exported.recipes.length} recipes, ` +
-        `${machines.length} buildings (${withPorts} with ports), ${icons.size} icons`,
+        `${pack.machines.length} buildings (${withPorts} with ports), ${icons.size} icons`,
       `${(meta.bytes / 1024 / 1024).toFixed(1)} MB in ${meta.parts} part(s), ${art.length} icons on their own · ${meta.mods.join(', ')}`,
       'Publish it with: pnpm default-data:publish',
     ].join('\n'),
